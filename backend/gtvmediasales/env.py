@@ -6,8 +6,20 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
+ROOT_DIR = BASE_DIR.parent  # racine du projet : .env partagés avec le frontend (Vite)
+
+# Mode aligné sur Vite : "production" pour settings.prod (wsgi/asgi), sinon "development".
+ENV_MODE = (
+    "production"
+    if os.environ.get("DJANGO_SETTINGS_MODULE", "").endswith(".prod")
+    else "development"
+)
+
+# Priorité : variables système > .env.<mode> > .env (load_dotenv n'écrase jamais l'existant,
+# le fichier de mode est donc chargé en premier).
+load_dotenv(ROOT_DIR / f".env.{ENV_MODE}")
+load_dotenv(ROOT_DIR / ".env")
 
 SECRET_KEY_MIN_LENGTH = 32
 _TRUE = {"1", "true", "yes", "on"}

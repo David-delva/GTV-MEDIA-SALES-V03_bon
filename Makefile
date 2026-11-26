@@ -1,56 +1,53 @@
 # =============================================================================
-# GTV Media Sales — Makefile
+# GTV Media Sales — Makefile (portable Windows / Linux / macOS)
 #   Backend  : Django 6 + DRF + PostgreSQL        (backend/)
 #   Frontend : React + Vite + Tailwind (workspace) (frontend/)
 #   Legacy   : ancien backend Express (à retirer)  (legacy-express/)
 #
+# Aucune syntaxe shell : fonctionne avec cmd.exe, PowerShell et bash.
+# Les tâches complexes sont dans scripts/tasks.py.
 # Usage : make help
 # =============================================================================
 
 .DEFAULT_GOAL := help
-SHELL := /bin/bash
 
 # --- Variables ---------------------------------------------------------------
-BACKEND_DIR   := backend
-FRONTEND_DIR  := frontend
-LEGACY_DIR    := legacy-express
+BACKEND_DIR    := backend
+FRONTEND_DIR   := frontend
+LEGACY_DIR     := legacy-express
+VENV           := $(BACKEND_DIR)/.venv
 
-VENV          := $(BACKEND_DIR)/.venv
-PY            := $(abspath $(VENV))/bin/python
-PIP           := uv pip
-PYTHON_VERSION := 3.14
+ifeq ($(OS),Windows_NT)
+  VENV_PY := $(VENV)/Scripts/python.exe
+  SYSPY   := python
+else
+  VENV_PY := $(VENV)/bin/python
+  SYSPY   := python3
+endif
+
+# Python utilisé pour Django : backend/.venv s'il existe, sinon le python actif
+# (ex. environnement conda/venv déjà activé). Forçable : make serve PY=python
+PY ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),python)
+
+TASKS    := $(SYSPY) scripts/tasks.py
 
 # Réglages Django (dev par défaut ; make X SETTINGS=gtvmediasales.settings.prod)
-SETTINGS      ?= gtvmediasales.settings.dev
-HOST          ?= 127.0.0.1
-PORT          ?= 8000
-MANAGE        := cd $(BACKEND_DIR) && DJANGO_SETTINGS_MODULE=$(SETTINGS) $(PY) manage.py
-
-# Base de données : valeurs lues dans backend/.env si présent
--include $(BACKEND_DIR)/.env
-DB_HOST ?= localhost
-DB_PORT ?= 5432
-DB_NAME ?= gtv_media_sales
-DB_USER ?= postgres
-PSQL_OPTS := -h $(DB_HOST) -p $(DB_PORT) -U $(DB_USER)
+SETTINGS ?= gtvmediasales.settings.dev
+HOST     ?= 127.0.0.1
+PORT     ?= 8000
+MANAGE   := $(PY) $(BACKEND_DIR)/manage.py
+DJ       := --settings=$(SETTINGS)
 
 # Arguments libres : make test ARGS="-k login", make migrate APP=quotes ...
-ARGS ?=
-APP  ?=
-NAME ?=
-
-# Couleurs
-C_B := \033[1m
-C_G := \033[32m
-C_R := \033[0m
+ARGS  ?=
+APP   ?=
+NAME  ?=
+FILE  ?=
+EMAIL ?=
 
 .PHONY: help
 help: ## Affiche cette aide
-	@printf "$(C_B)GTV Media Sales — commandes disponibles$(C_R)\n"
-	@awk 'BEGIN {FS = ":.*##"} \
-		/^##@/ { printf "\n$(C_B)%s$(C_R)\n", substr($$0, 5); next } \
-		/^[a-zA-Z0-9_.-]+:.*##/ { printf "  $(C_G)%-26s$(C_R) %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
-	@printf "\nVariables : SETTINGS, HOST, PORT, APP, NAME, ARGS (ex: make test ARGS=\"-k login\")\n"
+	 @$(TASKS) help
 
 # =============================================================================
 ##@ Installation & configuration
@@ -58,171 +55,149 @@ help: ## Affiche cette aide
 
 .PHONY: setup
 setup: env install secret-key db-create migrate ## Installation complète (env, dépendances, clé, base, migrations)
-	@echo "✔ Projet prêt. Lancez : make dev (après avoir renseigné backend/.env)"
+	 @echo Projet pret. Lancez : make dev
 
 .PHONY: install
 install: install-backend install-frontend ## Installe backend + frontend
 
 .PHONY: venv
-venv: ## Crée le venv Python (uv, sinon python -m venv)
-	@test -d $(VENV) || (uv venv --python $(PYTHON_VERSION) $(VENV) 2>/dev/null || python$(PYTHON_VERSION) -m venv $(VENV))
+venv: ## Crée le venv Python backend/.venv (uv, sinon python -m venv)
+	 @$(TASKS) venv
 
 .PHONY: install-backend
-install-backend: venv ## Installe les dépendances Python (dev incluses)
-	@if command -v uv >/dev/null 2>&1; then \
-		cd $(BACKEND_DIR) && VIRTUAL_ENV=$(abspath $(VENV)) uv pip install -r requirements-dev.txt; \
-	else \
-		$(PY) -m pip install -r $(BACKEND_DIR)/requirements-dev.txt; \
-	fi
+install-backend: ## Installe les dépendances Python (dev incluses)
+	 @$(TASKS) install-backend
 
 .PHONY: install-backend-prod
-install-backend-prod: venv ## Installe uniquement les dépendances de production
-	@if command -v uv >/dev/null 2>&1; then \
-		cd $(BACKEND_DIR) && VIRTUAL_ENV=$(abspath $(VENV)) uv pip install -r requirements.txt; \
-	else \
-		$(PY) -m pip install -r $(BACKEND_DIR)/requirements.txt; \
-	fi
+install-backend-prod: ## Installe uniquement les dépendances de production
+	 @$(TASKS) install-backend-prod
 
 .PHONY: install-frontend
 install-frontend: ## Installe les dépendances npm (workspaces, depuis la racine)
-	npm install
+	 npm install
 
 .PHONY: install-legacy
 install-legacy: ## Installe les dépendances de l'ancien backend Express
-	npm --prefix $(LEGACY_DIR) install
-
-.PHONY: bootstrap-backend
-bootstrap-backend: ## Script de bootstrap Python 3.14 + gel des versions (scripts/bootstrap_backend.sh)
-	bash scripts/bootstrap_backend.sh
+	 npm --prefix $(LEGACY_DIR) install
 
 .PHONY: freeze
-freeze: ## Recompile requirements.txt et requirements-dev.txt depuis les .in
-	cd $(BACKEND_DIR) && uv pip compile requirements.in -o requirements.txt --python-version $(PYTHON_VERSION)
-	cd $(BACKEND_DIR) && uv pip compile requirements-dev.in -o requirements-dev.txt --python-version $(PYTHON_VERSION)
+freeze: ## Recompile requirements.txt et requirements-dev.txt depuis les .in (uv)
+	 @$(TASKS) freeze
 
 .PHONY: upgrade-deps
 upgrade-deps: ## Met à jour les dépendances Python (recompile avec --upgrade)
-	cd $(BACKEND_DIR) && uv pip compile requirements.in -o requirements.txt --python-version $(PYTHON_VERSION) --upgrade
-	cd $(BACKEND_DIR) && uv pip compile requirements-dev.in -o requirements-dev.txt --python-version $(PYTHON_VERSION) --upgrade
+	 @$(TASKS) upgrade-deps
 
 .PHONY: outdated-frontend
 outdated-frontend: ## Liste les paquets npm obsolètes
-	npm outdated --workspaces --include-workspace-root || true
+	 -npm outdated --workspaces --include-workspace-root
 
 .PHONY: env
-env: ## Crée backend/.env et frontend/.env depuis les .env.example (sans écraser)
-	@test -f $(BACKEND_DIR)/.env  || (cp $(BACKEND_DIR)/.env.example  $(BACKEND_DIR)/.env  && echo "✔ backend/.env créé")
-	@test -f $(FRONTEND_DIR)/.env || (cp $(FRONTEND_DIR)/.env.example $(FRONTEND_DIR)/.env && echo "✔ frontend/.env créé")
+env: ## Crée .env (racine, partagé backend + frontend) depuis .env.example (sans écraser)
+	 @$(TASKS) env
 
 .PHONY: secret-key
-secret-key: ## Génère DJANGO_SECRET_KEY dans backend/.env si elle est vide
-	@test -f $(BACKEND_DIR)/.env || $(MAKE) env
-	@if grep -qE '^DJANGO_SECRET_KEY=$$' $(BACKEND_DIR)/.env; then \
-		KEY=$$($(PY) -c 'import secrets; print(secrets.token_urlsafe(64))'); \
-		sed -i.bak "s|^DJANGO_SECRET_KEY=$$|DJANGO_SECRET_KEY=$$KEY|" $(BACKEND_DIR)/.env && rm -f $(BACKEND_DIR)/.env.bak; \
-		echo "✔ DJANGO_SECRET_KEY générée"; \
-	else echo "DJANGO_SECRET_KEY déjà définie"; fi
+secret-key: ## Génère DJANGO_SECRET_KEY dans .env (racine) si elle est vide
+	 @$(TASKS) secret-key
 
 .PHONY: print-secret
 print-secret: ## Affiche une clé secrète aléatoire (sans l'écrire)
-	@$(PY) -c 'import secrets; print(secrets.token_urlsafe(64))'
+	 @$(TASKS) print-secret
 
 # =============================================================================
 ##@ Développement
 # =============================================================================
 
 .PHONY: dev
-dev: ## Lance backend Django + frontend Vite en parallèle
-	@$(MAKE) -j2 --no-print-directory serve vite
+dev: ## Lance Django + Vite en parallèle
+	 @$(MAKE) -j2 --no-print-directory serve vite
 
 .PHONY: serve
 serve: ## Serveur Django (HOST:PORT, défaut 127.0.0.1:8000)
-	$(MANAGE) runserver $(HOST):$(PORT)
+	 $(MANAGE) runserver $(HOST):$(PORT) $(DJ)
 
 .PHONY: vite
 vite: ## Serveur Vite (http://localhost:5173)
-	npm run dev:frontend
+	 npm run dev:frontend
 
 .PHONY: preview
 preview: ## Prévisualise le build du frontend
-	npm run preview -w $(FRONTEND_DIR)
+	 npm run preview -w $(FRONTEND_DIR)
 
 .PHONY: legacy-dev
 legacy-dev: ## Ancien backend Express en watch (port 3000)
-	npm --prefix $(LEGACY_DIR) run dev
+	 npm --prefix $(LEGACY_DIR) run dev
 
 .PHONY: shell
 shell: ## Shell Django
-	$(MANAGE) shell
+	 $(MANAGE) shell $(DJ)
 
 .PHONY: dbshell
 dbshell: ## Console psql via Django
-	$(MANAGE) dbshell
+	 $(MANAGE) dbshell $(DJ)
+
+# =============================================================================
+##@ Base de données (PostgreSQL & migrations Django)
+# =============================================================================
 
 .PHONY: db-create
-db-create: ## Crée la base PostgreSQL (DB_NAME) si absente
-	@psql $(PSQL_OPTS) -tc "SELECT 1 FROM pg_database WHERE datname='$(DB_NAME)'" | grep -q 1 \
-		|| createdb $(PSQL_OPTS) $(DB_NAME)
-	@echo "✔ Base $(DB_NAME) disponible"
+db-create: ## Crée la base PostgreSQL (DB_NAME de .env à la racine) si absente
+	 @$(TASKS) db-create
 
 .PHONY: db-drop
 db-drop: ## Supprime la base (confirmation demandée)
-	@read -p "Supprimer la base '$(DB_NAME)' ? [y/N] " a; [ "$$a" = "y" ] && dropdb $(PSQL_OPTS) --if-exists $(DB_NAME) || echo "Annulé"
+	 @$(TASKS) db-drop
 
 .PHONY: db-reset
 db-reset: db-drop db-create migrate ## Recrée la base puis applique les migrations
 
 .PHONY: db-backup
 db-backup: ## Sauvegarde SQL vers backups/<DB_NAME>_<date>.sql
-	@mkdir -p backups
-	pg_dump $(PSQL_OPTS) $(DB_NAME) > backups/$(DB_NAME)_$$(date +%Y%m%d_%H%M%S).sql
-	@echo "✔ Sauvegarde dans backups/"
+	 @$(TASKS) db-backup
 
 .PHONY: db-restore
 db-restore: ## Restaure un dump : make db-restore FILE=backups/xxx.sql
-	@test -n "$(FILE)" || (echo "Précisez FILE=chemin.sql" && exit 1)
-	psql $(PSQL_OPTS) -d $(DB_NAME) -f $(FILE)
+	 @$(TASKS) db-restore $(FILE)
 
 .PHONY: legacy-db-apply
 legacy-db-apply: ## Applique les anciennes migrations SQL 001→010 (legacy-express/db)
-	@for f in $(LEGACY_DIR)/db/*.sql; do echo "→ $$f"; psql $(PSQL_OPTS) -d $(DB_NAME) -f "$$f"; done
+	 @$(TASKS) legacy-db-apply
 
 .PHONY: makemigrations
 makemigrations: ## Génère les migrations (APP=quotes NAME=ma_migration optionnels)
-	$(MANAGE) makemigrations $(APP) $(if $(NAME),--name $(NAME),)
+	 $(MANAGE) makemigrations $(APP) $(if $(NAME),--name $(NAME),) $(DJ)
 
 .PHONY: migrate
 migrate: ## Applique les migrations (APP=quotes optionnel)
-	$(MANAGE) migrate $(APP)
+	 $(MANAGE) migrate $(APP) $(DJ)
 
 .PHONY: showmigrations
 showmigrations: ## Liste l'état des migrations
-	$(MANAGE) showmigrations $(APP)
+	 $(MANAGE) showmigrations $(APP) $(DJ)
 
 .PHONY: sqlmigrate
 sqlmigrate: ## SQL d'une migration : make sqlmigrate APP=quotes NAME=0001
-	$(MANAGE) sqlmigrate $(APP) $(NAME)
+	 $(MANAGE) sqlmigrate $(APP) $(NAME) $(DJ)
 
 .PHONY: migrate-check
 migrate-check: ## Échoue si des modèles n'ont pas de migration (utile en CI)
-	$(MANAGE) makemigrations --check --dry-run
+	 $(MANAGE) makemigrations --check --dry-run $(DJ)
 
 .PHONY: rollback
-rollback: ## Annule les migrations d'une app : make rollback APP=quotes NAME=zero
-	$(MANAGE) migrate $(APP) $(or $(NAME),zero)
+rollback: ## Annule les migrations d'une app : make rollback APP=quotes [NAME=0003]
+	 $(MANAGE) migrate $(APP) $(or $(NAME),zero) $(DJ)
 
 .PHONY: flush
 flush: ## Vide toutes les données (garde le schéma)
-	$(MANAGE) flush
+	 $(MANAGE) flush $(DJ)
 
 .PHONY: dumpdata
-dumpdata: ## Exporte les données en JSON : make dumpdata APP=catalog > data.json
-	$(MANAGE) dumpdata $(APP) --indent 2
+dumpdata: ## Exporte en JSON : make dumpdata APP=catalog > data.json
+	 $(MANAGE) dumpdata $(APP) --indent 2 $(DJ)
 
 .PHONY: loaddata
 loaddata: ## Importe des fixtures : make loaddata FILE=fixtures/x.json
-	@test -n "$(FILE)" || (echo "Précisez FILE=chemin.json" && exit 1)
-	$(MANAGE) loaddata $(abspath $(FILE))
+	 $(MANAGE) loaddata $(FILE) $(DJ)
 
 # =============================================================================
 ##@ Comptes & apps Django
@@ -230,24 +205,23 @@ loaddata: ## Importe des fixtures : make loaddata FILE=fixtures/x.json
 
 .PHONY: superuser
 superuser: ## Crée un superutilisateur Django (interactif)
-	$(MANAGE) createsuperuser
+	 $(MANAGE) createsuperuser $(DJ)
 
 .PHONY: changepassword
-changepassword: ## Change un mot de passe : make changepassword USER=email
-	$(MANAGE) changepassword $(USER)
+changepassword: ## Change un mot de passe : make changepassword EMAIL=admin@gtv.ga
+	 $(MANAGE) changepassword $(EMAIL) $(DJ)
 
 .PHONY: startapp
 startapp: ## Nouvelle app Django : make startapp APP=monapp
-	@test -n "$(APP)" || (echo "Précisez APP=nom" && exit 1)
-	$(MANAGE) startapp $(APP)
+	 @$(TASKS) startapp $(APP)
 
 .PHONY: clearsessions
 clearsessions: ## Purge les sessions expirées
-	$(MANAGE) clearsessions
+	 $(MANAGE) clearsessions $(DJ)
 
 .PHONY: legacy-create-user
-legacy-create-user: ## (Express) Crée un compte : make legacy-create-user ARGS='--email a@b.ga --name "X" --role ADMIN'
-	npm --prefix $(LEGACY_DIR) run create-user -- $(ARGS)
+legacy-create-user: ## (Express) make legacy-create-user ARGS="--email a@b.ga --name X --role ADMIN"
+	 npm --prefix $(LEGACY_DIR) run create-user -- $(ARGS)
 
 # =============================================================================
 ##@ Qualité : tests, lint, typage
@@ -258,74 +232,68 @@ test: test-backend test-frontend ## Lance tous les tests
 
 .PHONY: test-backend
 test-backend: ## Tests pytest (ARGS="-k nom" pour filtrer)
-	cd $(BACKEND_DIR) && $(PY) -m pytest $(ARGS)
+	 $(PY) -m pytest $(BACKEND_DIR) $(ARGS)
 
 .PHONY: test-backend-fresh
 test-backend-fresh: ## Tests pytest en recréant la base de test
-	cd $(BACKEND_DIR) && $(PY) -m pytest --create-db $(ARGS)
+	 $(PY) -m pytest $(BACKEND_DIR) --create-db $(ARGS)
 
 .PHONY: test-cov
-test-cov: ## Tests avec couverture (rapport terminal + HTML)
-	cd $(BACKEND_DIR) && $(PY) -m pytest --cov --cov-report=term-missing --cov-report=html $(ARGS)
+test-cov: ## Tests avec couverture (terminal + HTML dans backend/htmlcov)
+	 $(PY) -m pytest $(BACKEND_DIR) --cov=$(BACKEND_DIR) --cov-report=term-missing --cov-report=html:$(BACKEND_DIR)/htmlcov $(ARGS)
 
 .PHONY: test-app
 test-app: ## Tests d'une seule app : make test-app APP=quotes
-	@test -n "$(APP)" || (echo "Précisez APP=nom" && exit 1)
-	cd $(BACKEND_DIR) && $(PY) -m pytest $(APP) $(ARGS)
+	 $(PY) -m pytest $(BACKEND_DIR)/$(APP) $(ARGS)
 
 .PHONY: test-frontend
-test-frontend: ## Tests frontend (aucun script de test défini : typecheck à la place)
-	@$(MAKE) --no-print-directory typecheck-frontend
+test-frontend: typecheck-frontend ## Frontend : aucun script de test, exécute le typecheck
 
 .PHONY: test-legacy
 test-legacy: ## Tests Jest de l'ancien backend Express (avec couverture)
-	npm --prefix $(LEGACY_DIR) test
+	 npm --prefix $(LEGACY_DIR) test
 
 .PHONY: lint
 lint: lint-backend ## Lint (ruff)
 
 .PHONY: lint-backend
 lint-backend: ## ruff check
-	cd $(BACKEND_DIR) && $(PY) -m ruff check .
+	 $(PY) -m ruff check $(BACKEND_DIR)
 
 .PHONY: lint-fix
 lint-fix: ## ruff check --fix
-	cd $(BACKEND_DIR) && $(PY) -m ruff check . --fix
+	 $(PY) -m ruff check $(BACKEND_DIR) --fix
 
 .PHONY: format
 format: ## ruff format
-	cd $(BACKEND_DIR) && $(PY) -m ruff format .
+	 $(PY) -m ruff format $(BACKEND_DIR)
 
 .PHONY: format-check
 format-check: ## Vérifie le formatage sans modifier
-	cd $(BACKEND_DIR) && $(PY) -m ruff format . --check
+	 $(PY) -m ruff format $(BACKEND_DIR) --check
 
 .PHONY: check
 check: ## Vérifications système Django
-	$(MANAGE) check
+	 $(MANAGE) check $(DJ)
 
 .PHONY: check-deploy
 check-deploy: ## Vérifications de déploiement (réglages prod)
-	$(MAKE) --no-print-directory check-deploy-run SETTINGS=gtvmediasales.settings.prod
-
-.PHONY: check-deploy-run
-check-deploy-run:
-	$(MANAGE) check --deploy
+	 $(MANAGE) check --deploy --settings=gtvmediasales.settings.prod
 
 .PHONY: check-warnings
 check-warnings: ## manage.py check avec dépréciations en erreur
-	cd $(BACKEND_DIR) && DJANGO_SETTINGS_MODULE=$(SETTINGS) $(PY) -W error::DeprecationWarning manage.py check
+	 $(PY) -W error::DeprecationWarning $(BACKEND_DIR)/manage.py check $(DJ)
 
 .PHONY: typecheck
 typecheck: typecheck-frontend ## Vérification TypeScript
 
 .PHONY: typecheck-frontend
 typecheck-frontend: ## tsc --noEmit (frontend)
-	npm run typecheck
+	 npm run typecheck
 
 .PHONY: typecheck-legacy
 typecheck-legacy: ## tsc --noEmit (Express)
-	npm --prefix $(LEGACY_DIR) run typecheck
+	 npm --prefix $(LEGACY_DIR) run typecheck
 
 .PHONY: ci
 ci: lint format-check check migrate-check test typecheck build ## Pipeline complète (lint, checks, tests, typage, build)
@@ -339,27 +307,27 @@ build: build-frontend ## Build de production
 
 .PHONY: build-frontend
 build-frontend: ## vite build -> frontend/dist
-	npm run build
+	 npm run build
 
 .PHONY: build-legacy
 build-legacy: ## Compile l'ancien backend Express (tsc -> dist/)
-	npm --prefix $(LEGACY_DIR) run build
+	 npm --prefix $(LEGACY_DIR) run build
 
 .PHONY: start-legacy
 start-legacy: ## Lance l'ancien backend Express compilé
-	npm --prefix $(LEGACY_DIR) start
+	 npm --prefix $(LEGACY_DIR) start
 
 .PHONY: collectstatic
 collectstatic: ## Collecte les fichiers statiques Django (STATIC_ROOT)
-	$(MANAGE) collectstatic --noinput
+	 $(MANAGE) collectstatic --noinput $(DJ)
 
 .PHONY: deploy-prep
 deploy-prep: ## Prépare un déploiement : deps prod, build, statiques, migrations, check
-	$(MAKE) --no-print-directory install-backend-prod
-	$(MAKE) --no-print-directory build-frontend
-	$(MAKE) --no-print-directory collectstatic SETTINGS=gtvmediasales.settings.prod
-	$(MAKE) --no-print-directory migrate SETTINGS=gtvmediasales.settings.prod
-	$(MAKE) --no-print-directory check-deploy
+	 @$(MAKE) --no-print-directory install-backend-prod
+	 @$(MAKE) --no-print-directory build-frontend
+	 @$(MAKE) --no-print-directory collectstatic SETTINGS=gtvmediasales.settings.prod
+	 @$(MAKE) --no-print-directory migrate SETTINGS=gtvmediasales.settings.prod
+	 @$(MAKE) --no-print-directory check-deploy
 
 # =============================================================================
 ##@ Nettoyage
@@ -370,13 +338,12 @@ clean: clean-py clean-frontend ## Supprime caches et builds
 
 .PHONY: clean-py
 clean-py: ## Supprime __pycache__, .pytest_cache, .ruff_cache, htmlcov, .coverage
-	find $(BACKEND_DIR) -type d -name __pycache__ -not -path '*/.venv/*' -prune -exec rm -rf {} +
-	rm -rf $(BACKEND_DIR)/.pytest_cache $(BACKEND_DIR)/.ruff_cache $(BACKEND_DIR)/htmlcov $(BACKEND_DIR)/.coverage
+	 @$(TASKS) clean-py
 
 .PHONY: clean-frontend
 clean-frontend: ## Supprime frontend/dist et le cache Vite
-	rm -rf $(FRONTEND_DIR)/dist $(FRONTEND_DIR)/node_modules/.vite
+	 @$(TASKS) clean-frontend
 
 .PHONY: clean-all
-clean-all: clean ## Supprime aussi venv et node_modules (réinstallation nécessaire)
-	rm -rf $(VENV) node_modules $(FRONTEND_DIR)/node_modules $(LEGACY_DIR)/node_modules $(LEGACY_DIR)/dist
+clean-all: ## Supprime aussi venv et node_modules (réinstallation nécessaire)
+	 @$(TASKS) clean-all
