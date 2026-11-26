@@ -167,6 +167,9 @@ legacy-db-apply: ## Applique les anciennes migrations SQL 001→010 (legacy-expr
 makemigrations: ## Génère les migrations (APP=quotes NAME=ma_migration optionnels)
 	 $(MANAGE) makemigrations $(APP) $(if $(NAME),--name $(NAME),) $(DJ)
 
+.PHONY: migrations
+migrations: makemigrations ## Alias de makemigrations (APP=quotes NAME=ma_migration optionnels)
+
 .PHONY: migrate
 migrate: ## Applique les migrations (APP=quotes optionnel)
 	 $(MANAGE) migrate $(APP) $(DJ)
