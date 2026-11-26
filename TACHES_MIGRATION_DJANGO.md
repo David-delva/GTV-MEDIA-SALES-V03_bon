@@ -142,7 +142,7 @@
 - [x] `AudienceDataset` : FK format, daypart, channel, period_start, period_end, source, target_segment, grp, reach_pct, affinity_index (nullables), imported_at
   - [x] `CheckConstraint` period_end > period_start
   - [x] `CheckConstraint` reach_pct entre 0 et 100 ou NULL
-  - [x] `Index(format, daypart, channel, target_segment, -period_end)`
+  - [x] `Index(format, daypart, channel, target_segment, period_end)`
 
 ### C5. `scoring` (← `003`)
 - [x] `ScoringWeightSet` : version_label, `weights`, `objective_matrix`, `repetition_targets` (JSON), is_active, FK created_by, created_at
