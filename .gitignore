@@ -1,6 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node
 node_modules/
 dist/
 coverage/
-.env
-charge.pdf
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+staticfiles/
+
+# Divers
 *.log
+charge.pdf
+*.dump

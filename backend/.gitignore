@@ -1,5 +1,9 @@
 .env
-node_modules/
-dist/
-coverage/
-*.log
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+staticfiles/

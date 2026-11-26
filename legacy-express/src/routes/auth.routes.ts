@@ -37,6 +37,7 @@ export function authRoutes(service: AuthService): Router {
   const router = Router();
   const perAccount = new AttemptLimiter(MAX_FAILURES_PER_ACCOUNT_AND_IP, WINDOW_MS);
   const perIp = new AttemptLimiter(MAX_FAILURES_PER_IP, WINDOW_MS);
+  console.log(5)
 
   router.post(
     '/login',

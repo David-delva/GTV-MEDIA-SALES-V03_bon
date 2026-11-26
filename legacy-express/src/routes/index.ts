@@ -8,7 +8,7 @@ import { authRoutes } from './auth.routes';
 
 export function buildRouter(db: Pool, env: AppEnv): Router {
   const router = Router();
-
+  console.log(router)
   const authService = createAuthService({
     db,
     jwtSecret: env.jwtSecret,

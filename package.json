@@ -4,20 +4,12 @@
   "private": true,
   "description": "GTV Media Sales — Plateforme commerciale interactive de vente d'espaces publicitaires",
   "workspaces": [
-    "backend",
     "frontend"
   ],
   "scripts": {
-    "dev": "concurrently -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
-    "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
-    "build": "npm run build -w backend && npm run build -w frontend",
-    "build:backend": "npm run build -w backend",
-    "build:frontend": "npm run build -w frontend",
-    "start": "npm run start -w backend",
-    "test": "npm run test -w backend",
-    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
-    "create-user": "npm run create-user -w backend --"
+    "build": "npm run build -w frontend",
+    "typecheck": "npm run typecheck -w frontend"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

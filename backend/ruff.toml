@@ -1,0 +1,6 @@
+line-length = 100
+target-version = "py314"
+extend-exclude = ["**/migrations"]
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
