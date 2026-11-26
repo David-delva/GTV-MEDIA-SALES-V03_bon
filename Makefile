@@ -133,18 +133,18 @@ print-secret: ## Affiche une clé secrète aléatoire (sans l'écrire)
 
 .PHONY: dev
 dev: ## Lance backend Django + frontend Vite en parallèle
-	@$(MAKE) -j2 --no-print-directory backend-run frontend-dev
+	@$(MAKE) -j2 --no-print-directory serve vite
 
-.PHONY: backend-run
-backend-run: ## Serveur Django (HOST:PORT, défaut 127.0.0.1:8000)
+.PHONY: serve
+serve: ## Serveur Django (HOST:PORT, défaut 127.0.0.1:8000)
 	$(MANAGE) runserver $(HOST):$(PORT)
 
-.PHONY: frontend-dev
-frontend-dev: ## Serveur Vite (http://localhost:5173)
+.PHONY: vite
+vite: ## Serveur Vite (http://localhost:5173)
 	npm run dev:frontend
 
-.PHONY: frontend-preview
-frontend-preview: ## Prévisualise le build du frontend
+.PHONY: preview
+preview: ## Prévisualise le build du frontend
 	npm run preview -w $(FRONTEND_DIR)
 
 .PHONY: legacy-dev
