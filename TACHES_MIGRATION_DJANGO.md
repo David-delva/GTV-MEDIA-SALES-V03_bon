@@ -367,14 +367,14 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 ## Partie P — Racine du dépôt, documentation et mise en production
 
 - [x] P1. `package.json` racine : ne gère plus que `frontend` (workspace `backend` retiré) ⏳ relancer `npm install` pour régénérer `package-lock.json`
-- [ ] P2. Scripts racine (ou `Makefile`) : `dev:backend` (`python manage.py runserver`), `dev:frontend`, `test`, `migrate`, `create-user`
-- [ ] P3. `docker-compose.yml` (optionnel) : PostgreSQL + Django + Vite
-- [ ] P4. `.gitignore` racine mis à jour
-- [ ] P5. CI (optionnel) : `ruff`, `pytest`, `python manage.py check --deploy`
-- [ ] P6. Réécrire `README.md` : structure, démarrage (venv Python 3.14, `pip install -r`, `migrate`, `create_user`, `runserver`), variables d'environnement, tests, fonctionnement de l'authentification par session
-- [ ] P7. Documenter la table SQL → models
-- [ ] P8. Contrat d'API : OpenAPI via `drf-spectacular` (optionnel mais recommandé, vérifier sa compatibilité Python 3.14)
-- [ ] P9. `settings/prod.py` : `DEBUG=False`, `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `ALLOWED_HOSTS`, Gunicorn derrière un reverse proxy servant frontend et `/api` sur le **même domaine**
+- [x] P2. Scripts racine (ou `Makefile`) : `dev:backend` (`python manage.py runserver`), `dev:frontend`, `test`, `migrate`, `create-user` ✅ `package.json` racine + `Makefile` (cible `create-user`) + `scripts/tasks.py` (qui manquait à l'archive)
+- [x] P3. `docker-compose.yml` (optionnel) : PostgreSQL + Django + Vite ✅ + `backend/Dockerfile`, `frontend/Dockerfile` ⏳ non exécuté (pas de Docker ici)
+- [x] P4. `.gitignore` racine mis à jour ✅ (+ `.dockerignore`)
+- [x] P5. CI (optionnel) : `ruff`, `pytest`, `python manage.py check --deploy` ✅ `.github/workflows/ci.yml` + `backend/pyproject.toml` (config ruff) ⏳ à valider au premier run ; `ruff` peut signaler des corrections de style sur le code existant
+- [x] P6. Réécrire `README.md` ✅ : structure, démarrage (venv Python 3.14, `pip install -r`, `migrate`, `create_user`, `runserver`), variables d'environnement, tests, fonctionnement de l'authentification par session
+- [x] P7. Documenter la table SQL → models ✅ `docs/SQL_TO_MODELS.md`
+- [ ] P8. Contrat d'API : OpenAPI via `drf-spectacular` (optionnel mais recommandé, vérifier sa compatibilité Python 3.14) ⏳ non fait : compatibilité Python 3.14 / DRF 3.18 à vérifier avec le réseau, et les rendus `{data}` + camelCase demanderont un hook de post-traitement
+- [x] P9. `settings/prod.py` ✅ (+ `deploy/nginx.conf`, refus de démarrer sans `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS`, `gunicorn` ajouté aux dépendances) ⏳ `make check-deploy` à lancer : `DEBUG=False`, `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `ALLOWED_HOSTS`, Gunicorn derrière un reverse proxy servant frontend et `/api` sur le **même domaine**
 - [ ] P10. Recette complète : parcours visiteur → demande de devis → suivi par jeton → traitement interne → grille tarifaire → activation → déconnexion / expiration de session
 - [ ] P11. Supprimer `legacy-express/` une fois la recette validée
 - [ ] P12. Fusionner `migration-django` dans `main`

@@ -1,66 +1,67 @@
-# GTV-MEDIA-SALES
+# GTV Media Sales
 
 Plateforme commerciale interactive de vente d'espaces publicitaires.
+
+- **Backend** : Python 3.14, Django 6.1, Django REST Framework, PostgreSQL (`backend/`)
+- **Frontend** : React, Vite, Tailwind (`frontend/`)
+- **Authentification** : formulaire de connexion React → session Django (cookie `sessionid`, HttpOnly) + protection CSRF. Plus de JWT.
+- **`legacy-express/`** : ancien backend Express, conservé en lecture seule jusqu'à la recette (supprimé ensuite).
 
 ## Structure
 
 ```
-Projet/
-├── package.json             Workspaces npm (un seul node_modules à la racine)
-├── .env.example             Modèle des variables (backend + frontend), commité
-├── .env                     Valeurs réelles et secrets (jamais commité)
-├── .env.development         Surcharges du mode développement (sans secret)
-├── backend/                 API Express + PostgreSQL
-│   ├── db/                  Migrations SQL (001 → 010)
-│   ├── src/
-│   │   ├── config/          database.ts (pool pg) · env.ts (variables validées)
-│   │   ├── routes/          index.ts (/api/health) · auth.routes.ts (/api/auth/*)
-│   │   ├── services/        authService.ts (login, vérification des sessions)
-│   │   ├── middleware/      authenticate/requireRole, errorHandler, attemptLimiter
-│   │   ├── errors/          AppError
-│   │   ├── scripts/         createUser.ts (création de comptes)
-│   │   ├── engine/          Moteurs de scoring / simulation + tests Jest
-│   │   ├── types/           Types TypeScript
-│   │   ├── app.ts           Création de l'application Express
-│   │   └── server.ts        Point d'entrée (écoute sur PORT)
-│   └── package.json
-└── frontend/                Interface React + Vite + Tailwind
-    ├── public/              Images statiques
-    ├── src/
-    │   ├── components/  hooks/  pages/  services/  store/  utils/
-    │   ├── engine/          simulatorEngine (calcul des prix côté client)
-    │   ├── types/
-    │   ├── AppRouter.tsx  main.tsx  index.css
-    ├── index.html  vite.config.ts  tailwind.config.cjs
-    └── package.json
+.
+├── backend/                 Django + DRF
+│   ├── gtvmediasales/       projet : settings/ (base, dev, prod), urls, env.py
+│   ├── core/                socle : modèles de base, format de réponse {data}/{error}, camelCase, audit
+│   ├── accounts/            utilisateurs, login/logout/me, limiteur de tentatives, gestion des comptes
+│   ├── catalog/ pricing/ audience/ scoring/    référentiels, grilles tarifaires, scoring
+│   ├── crm/ projects/ assistant/ quotes/ api/  clients, projets, simulations, devis, espace visiteur
+│   └── requirements*.in / *.txt                dépendances
+├── frontend/                React + Vite (src/pages, components, services/api.ts, store)
+├── deploy/nginx.conf        reverse proxy de production
+├── docs/SQL_TO_MODELS.md    correspondance SQL → models Django
+├── scripts/tasks.py         tâches multiplateformes appelées par le Makefile
+├── docker-compose.yml       développement : PostgreSQL + Django + Vite
+├── Makefile                 point d'entrée de toutes les commandes (make help)
+└── .env.example             modèle des variables d'environnement
 ```
 
-## Démarrage
+## Démarrage (développement)
 
-Un seul `node_modules`, à la racine (npm workspaces). Toutes les commandes se lancent depuis la racine :
+Prérequis : Python 3.14, Node.js 22, PostgreSQL, `make` (`uv` recommandé).
 
 ```bash
-npm install                          # installe backend + frontend (un seul node_modules)
-cp .env.example .env                 # renseigner DB_USER, DB_PASSWORD, DJANGO_SECRET_KEY
-
-npm run dev                # backend (:3000) + frontend (:5173) en parallèle
-npm run dev:backend        # backend seul
-npm run dev:frontend       # frontend seul (proxy /api -> :3000)
-npm test                   # tests Jest (backend/engine)
-npm run typecheck          # TypeScript backend + frontend
-npm run build              # build des deux
-npm start                  # lance le backend compilé
+make setup          # .env, venv, dépendances, DJANGO_SECRET_KEY, base, migrations
+# Renseigner DB_PASSWORD dans .env avant make db-create / migrate si nécessaire
+make create-user ARGS='--email admin@gtv.ga --name "Admin GTV" --role ADMIN'
+make dev            # Django (:8000) + Vite (:5173)
 ```
 
-Ajouter une dépendance à un workspace précis :
-```bash
-npm install <paquet> -w backend
-npm install <paquet> -w frontend
-```
+Sans `make` : `npm run dev`, `npm run migrate`, `npm run create-user -- --email … --name … --role ADMIN`
+(les scripts racine délèguent au Makefile / à `manage.py`).
+
+Avec Docker : `cp .env.example .env`, renseigner `DB_PASSWORD` et `DJANGO_SECRET_KEY`, puis `docker compose up --build`.
+
+Sans NEW_USER_PASSWORD dans l'environnement, `create_user` génère un mot de passe aléatoire affiché **une seule fois**.
+
+## Commandes utiles
+
+| Commande | Rôle |
+|---|---|
+| `make help` | liste toutes les cibles |
+| `make test` / `make test-backend ARGS="-k login"` | tests (pytest) + typecheck frontend |
+| `make test-cov` | couverture (HTML dans `backend/htmlcov`) |
+| `make lint` / `make format` | ruff |
+| `make migrate` / `make makemigrations` / `make migrate-check` | migrations Django |
+| `make check-deploy` | `manage.py check --deploy` avec les réglages de production |
+| `make db-backup` / `make db-restore FILE=…` | sauvegarde / restauration SQL |
+| `make freeze` | fige `requirements*.txt` depuis les `.in` (uv) |
+| `make ci` | pipeline locale complète |
 
 ## Variables d'environnement
 
-Un seul jeu de fichiers, à la racine, lu par Django (`backend/gtvmediasales/env.py`) et par Vite (`envDir: '..'`) :
+Un seul jeu de fichiers, à la racine, lu par Django (`backend/gtvmediasales/env.py`) et par Vite (`envDir: '..'`).
 
 | Fichier | Rôle | Commité |
 |---|---|---|
@@ -69,40 +70,59 @@ Un seul jeu de fichiers, à la racine, lu par Django (`backend/gtvmediasales/env
 | `.env.development` | surcharges du mode développement | oui (sans secret) |
 | `.env.production` | surcharges de production (optionnel) | non |
 
-Priorité : variables du système > `.env.<mode>` > `.env`. Seules les variables `VITE_*` sont exposées au navigateur.
+Priorité : variables du système > `.env.<mode>` > `.env`. Seules les variables `VITE_*` sont visibles dans le navigateur.
+Variables principales : `DJANGO_SECRET_KEY` (≥ 32 car., obligatoire), `DB_*`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`,
+`SESSION_COOKIE_AGE_HOURS` (8 par défaut), `TRUST_PROXY`, `PUBLIC_SITE_URL`, `TRACKING_TOKEN_TTL_DAYS`,
+`EXPIRY_REMINDER_DAYS`, `DEFAULT_FROM_EMAIL`.
+
+## Authentification par session
+
+1. Au démarrage, le frontend appelle `GET /api/auth/csrf` : Django pose le cookie `csrftoken`.
+2. Le formulaire envoie `POST /api/auth/login` `{ "email", "password" }` (`credentials: 'include'`, en-tête `X-CSRFToken`).
+   Django ouvre une session (cookie `sessionid`, HttpOnly, SameSite=Lax, 8 h fixes, stockée en base).
+3. `GET /api/auth/me` restaure l'utilisateur après un rafraîchissement de page ; `POST /api/auth/logout` ferme la session (204).
+4. Toute requête non sûre (POST, PUT, PATCH, DELETE) doit porter `X-CSRFToken`. Un 401 renvoie vers la page de connexion.
+
+Erreurs au format `{ "error": { "code", "message" } }` : `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401),
+`ACCOUNT_DISABLED` (403), `TOO_MANY_ATTEMPTS` (429, en-tête `Retry-After`). 5 échecs par couple IP + e-mail ou 30 par IP bloquent
+la connexion 15 minutes. Un mot de passe modifié ou un compte désactivé invalide les sessions existantes (comportement natif de Django).
+Les connexions sont journalisées dans `core.AuditLog`. Réponses de succès : `{ "data": … }`, JSON en camelCase.
+
+## Rôles
+
+`ADMIN`, `COMMERCIAL`, `VIEWER`. L'espace `/admin` est réservé à `ADMIN` ; le dernier administrateur actif ne peut être ni désactivé ni supprimé.
+Les grilles tarifaires ne sont modifiables qu'en brouillon ; l'activation archive la grille précédente.
+L'espace visiteur (`/api/public/*`) fonctionne sans connexion, avec limitation de débit par IP.
 
 ## Base de données
 
-Créer la base puis appliquer les migrations dans l'ordre (`001` à `010`) :
+PostgreSQL uniquement (contraintes CHECK, index partiels, `DISTINCT ON`). Le schéma est géré par les migrations Django :
 
 ```bash
-createdb gtv_media_sales
-for f in backend/db/*.sql; do psql -d gtv_media_sales -f "$f"; done
+make db-create && make migrate
 ```
 
-Le nom de la base se règle uniquement par `DB_NAME` dans `.env` (racine).
+Ancienne base Express à reprendre : voir `docs/SQL_TO_MODELS.md` et la question Q1 de `TACHES_MIGRATION_DJANGO.md` (comptes bcrypt).
+Les anciens scripts SQL ne sont plus utilisés (`make legacy-db-apply` seulement pour recréer l'ancienne base).
 
-## Connexion (authentification)
+## Tests
 
-`POST /api/auth/login` avec `{ "email", "password" }` renvoie `{ "data": { "token", "user" } }` (JWT HS256, durée `JWT_EXPIRES_IN`).
-Les erreurs ont toujours la forme `{ "error": { "code", "message" } }` :
-`VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `ACCOUNT_DISABLED` (403), `TOO_MANY_ATTEMPTS` (429, en-tête `Retry-After`).
+`make test-backend` (pytest + pytest-django, base PostgreSQL de test, `--reuse-db`). Les tests ne tournent pas sur SQLite.
+Couverture ≥ 80 % exigée sur `scoring/engine`, `projects/engine` et `accounts` (CI).
 
-- `GET /api/auth/me` (en-tête `Authorization: Bearer <token>`) renvoie l'utilisateur courant.
-- Chaque requête authentifiée revérifie le compte en base : un compte désactivé ou un mot de passe réinitialisé (`password_version`) révoque immédiatement les sessions existantes.
-- 5 échecs par couple IP + email, ou 30 par IP, bloquent la connexion 15 minutes (limiteur en mémoire : un seul processus).
-- Les connexions réussies, refusées et échouées sur un compte existant sont écrites dans `audit_log`.
-- Pour protéger une route : `router.get('/x', authenticate(authService), requireRole('ADMIN'), handler)`.
+## Mise en production
 
-### Créer le premier compte
+1. Variables : `DJANGO_SETTINGS_MODULE=gtvmediasales.settings.prod`, `DJANGO_SECRET_KEY` neuf, `DB_*` avec un mot de passe fort,
+   `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` (`https://votre-domaine`), `TRUST_PROXY=true`, `PUBLIC_SITE_URL`.
+   `settings/prod.py` refuse de démarrer si `ALLOWED_HOSTS` ou `CSRF_TRUSTED_ORIGINS` manquent.
+2. `make deploy-prep SETTINGS=gtvmediasales.settings.prod` (dépendances prod, build frontend, collectstatic, migrations, check --deploy),
+   puis une seule fois `python backend/manage.py createcachetable` (cache du limiteur de connexion, partagé entre workers).
+3. Lancer Gunicorn : `cd backend && gunicorn gtvmediasales.wsgi:application --bind 127.0.0.1:8000 --workers 3`.
+4. nginx (`deploy/nginx.conf`) sert `frontend/dist` et proxifie `/api` sur le **même domaine** : cookies et CSRF restent simples, pas de CORS.
+5. Tâche planifiée quotidienne : `python manage.py send_expiry_reminders` (rappels d'expiration) et `python manage.py clearsessions`.
+6. Transport e-mail (question Q7) et accès à `/django-admin` (question Q8) restent à décider.
 
-```bash
-npm run create-user -- --email admin@gtv.ga --name "Admin GTV" --role ADMIN
-```
-Sans `NEW_USER_PASSWORD` dans l'environnement, un mot de passe aléatoire est généré et affiché une seule fois.
+## Documentation complémentaire
 
-## Espace d'administration
-
-La route `/admin` est réservée au rôle `ADMIN`. Elle regroupe les indicateurs, la gestion des grilles tarifaires, des comptes, des projets et des demandes visiteurs. Les grilles restent modifiables uniquement en brouillon; l'activation archive la grille précédente. La désactivation d'un compte prend effet sur les requêtes suivantes et ne peut pas supprimer le dernier administrateur actif.
-
-Après les migrations `001` à `004`, appliquer `backend/db/005_admin_management.sql` pour garantir l'unicité des adresses e-mail sans distinction de casse et des lignes tarifaires sans support associé.
+- `docs/SQL_TO_MODELS.md` — correspondance SQL → models, moteurs TypeScript → Python
+- `TACHES_MIGRATION_DJANGO.md` — plan de migration et état d'avancement

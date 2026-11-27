@@ -8,6 +8,7 @@
 node_modules/
 dist/
 coverage/
+*.tsbuildinfo
 
 # Python
 .venv/
@@ -20,7 +21,17 @@ __pycache__/
 htmlcov/
 staticfiles/
 
+# Sauvegardes et exports
+backups/
+*.dump
+*.sql.gz
+
+# IDE / système
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
 # Divers
 *.log
 charge.pdf
-*.dump

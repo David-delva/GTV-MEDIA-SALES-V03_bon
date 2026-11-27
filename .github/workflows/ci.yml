@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main, migration-django]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: gtv_media_sales
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else-0123456789
+      DB_HOST: localhost
+      DB_USER: postgres
+      DB_PASSWORD: ci-password
+      DB_NAME: gtv_media_sales
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: pytest --create-db --cov=projects.engine --cov=scoring.engine --cov=accounts --cov-fail-under=80
+      - name: check --deploy (réglages de production)
+        env:
+          DJANGO_SETTINGS_MODULE: gtvmediasales.settings.prod
+          ALLOWED_HOSTS: ventes.example.ga
+          CSRF_TRUSTED_ORIGINS: https://ventes.example.ga
+          TRUST_PROXY: "true"
+        run: python manage.py check --deploy --fail-level WARNING
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

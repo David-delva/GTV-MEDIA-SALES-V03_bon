@@ -1,18 +1,38 @@
 # backend/gtvmediasales/settings/prod.py
-from .base import *  # noqa: F403
+"""Production : Gunicorn derrière un reverse proxy (nginx...) qui sert le frontend ET ``/api``
+sur le MÊME domaine (cookies de session et CSRF simples, pas de CORS). Voir deploy/nginx.conf."""
+
+import os
+
+from django.core.exceptions import ImproperlyConfigured
+
 from gtvmediasales.env import get_bool, get_int
+from .base import *  # noqa: F403
 
 DEBUG = False
 
+# ALLOWED_HOSTS doit être fourni explicitement (pas de valeur localhost implicite en production).
+if not os.environ.get("ALLOWED_HOSTS", "").strip() or ALLOWED_HOSTS == ["localhost", "127.0.0.1"]:  # noqa: F405
+    raise ImproperlyConfigured("ALLOWED_HOSTS doit être défini en production (ex. ventes.gtv.ga).")
+if not CSRF_TRUSTED_ORIGINS:  # noqa: F405
+    raise ImproperlyConfigured("CSRF_TRUSTED_ORIGINS doit être défini en production (ex. https://ventes.gtv.ga).")
+
+# Cookies et HTTPS
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = get_bool("SECURE_SSL_REDIRECT", True)
+SECURE_REDIRECT_EXEMPT = [r"^api/health$"]  # sondes de santé du reverse proxy / Docker (HTTP interne)
 SECURE_HSTS_SECONDS = get_int("SECURE_HSTS_SECONDS", 31536000)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = get_bool("SECURE_HSTS_PRELOAD", False)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
 if TRUST_PROXY:  # noqa: F405
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-# Transport e-mail à définir en production (question Q7)
+# Transport e-mail à définir en production (question Q7). Exemple SMTP (Django 6.1, MAILERS) :
+# MAILERS = {"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend", "OPTIONS": {...}}}
 
 # Cache en base, partagé entre les workers Gunicorn (limiteur de connexion, Q6).
 # Table à créer UNE fois : python manage.py createcachetable
@@ -21,4 +41,11 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "django_cache",
     }
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
 }

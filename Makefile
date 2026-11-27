@@ -2,7 +2,7 @@
 # GTV Media Sales — Makefile (portable Windows / Linux / macOS)
 #   Backend  : Django 6 + DRF + PostgreSQL        (backend/)
 #   Frontend : React + Vite + Tailwind (workspace) (frontend/)
-#   Legacy   : ancien backend Express (à retirer)  (legacy-express/)
+#   Legacy   : ancien backend Express (supprimé après recette, P11) (legacy-express/)
 #
 # Aucune syntaxe shell : fonctionne avec cmd.exe, PowerShell et bash.
 # Les tâches complexes sont dans scripts/tasks.py.
@@ -209,6 +209,10 @@ loaddata: ## Importe des fixtures : make loaddata FILE=fixtures/x.json
 .PHONY: superuser
 superuser: ## Crée un superutilisateur Django (interactif)
 	 $(MANAGE) createsuperuser $(DJ)
+
+.PHONY: create-user
+create-user: ## Crée un compte : make create-user ARGS="--email a@b.ga --name X --role ADMIN"
+	$(MANAGE) create_user $(ARGS) $(DJ)
 
 .PHONY: changepassword
 changepassword: ## Change un mot de passe : make changepassword EMAIL=admin@gtv.ga
