@@ -1,3 +1,4 @@
+# backend/audience/models.py
 """Données d'audience (C4) — SQL 001. Toutes les métriques sont nullables (mode dégradé)."""
 
 from django.db import models
@@ -31,7 +32,6 @@ class AudienceDataset(UUIDModel):
             ),
         ]
         indexes = [
-            # "-period_end" = ordre décroissant : fields et expressions s'excluent mutuellement
             models.Index(
                 fields=["format", "daypart", "channel", "target_segment", "-period_end"],
                 name="audience_lookup_idx",

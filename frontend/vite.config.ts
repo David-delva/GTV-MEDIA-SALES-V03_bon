@@ -7,9 +7,13 @@ export default defineConfig({
   envDir: '..',
   server: {
     port: 5173,
-    // Redirige les appels /api vers le backend Express
+    // Même origine : cookies de session et jeton CSRF fonctionnent sans CORS.
+    // Redirige les appels /api vers le backend Django
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: false,
+      },
     },
   },
   build: {

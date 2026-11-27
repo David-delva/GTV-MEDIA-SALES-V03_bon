@@ -1,0 +1,180 @@
+# backend/projects/views.py
+"""Projets et relances (K2 à K6, K10).
+
+    GET    /api/projects                              liste (filtres : status, clientId, ownerId, q)
+    GET    /api/projects/:id
+    POST   /api/projects                              ADMIN, COMMERCIAL
+    PATCH  /api/projects/:id/status                   ADMIN, COMMERCIAL (propriétaire)
+    POST   /api/projects/:id/submit                   fige scoring_snapshot, statut SUBMITTED
+    GET    /api/projects/:id/follow-ups               tous rôles (projet visible)
+    POST   /api/projects/:id/follow-ups               ADMIN, COMMERCIAL (propriétaire)
+    PATCH  /api/projects/:id/follow-ups/:followUpId
+    DELETE /api/projects/:id/follow-ups/:followUpId
+
+Visibilité : voir ``projects.services.visible_projects``.
+"""
+
+from django.db import transaction
+from django.db.models import F, Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from core.audit import write_audit
+from core.drf.permissions import HasRole
+from core.references import next_reference
+from pricing.services import get_default_rate_card
+
+from .models import Project, ProjectFollowUp
+from .serializers import (
+    FollowUpCreateSerializer,
+    FollowUpSerializer,
+    FollowUpUpdateSerializer,
+    ProjectCreateSerializer,
+    ProjectListQuerySerializer,
+    ProjectSerializer,
+    ProjectStatusSerializer,
+    ProjectSubmitSerializer,
+)
+from .services import (
+    change_status,
+    ensure_can_write,
+    get_visible_project,
+    submit_project,
+    visible_projects,
+)
+
+WRITERS = HasRole("ADMIN", "COMMERCIAL")
+
+
+class ProjectListCreateView(APIView):
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [WRITERS()]
+
+    def get(self, request):
+        query = ProjectListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        qs = visible_projects(request.user).order_by("-created_at")
+        if "status" in params:
+            qs = qs.filter(status=params["status"])
+        if "clientId" in params:
+            qs = qs.filter(client_id=params["clientId"])
+        if "ownerId" in params:  # sans effet de plus pour un COMMERCIAL : déjà limité aux siens
+            qs = qs.filter(owner_id=params["ownerId"])
+        if params.get("q"):
+            qs = qs.filter(
+                Q(title__icontains=params["q"]) | Q(reference__icontains=params["q"])
+            )
+        return Response(ProjectSerializer(qs, many=True).data)
+
+    def post(self, request):
+        serializer = ProjectCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rate_card = get_default_rate_card()  # 404 NO_ACTIVE_RATE_CARD si aucune grille active
+        with transaction.atomic():
+            project = Project.objects.create(
+                reference=next_reference(Project, "PRJ"),
+                owner=request.user,
+                rate_card=rate_card,
+                **serializer.validated_data,
+            )
+            write_audit(
+                "PROJECT_CREATED",
+                entity="project",
+                entity_id=project.id,
+                user=request.user,
+                request=request,
+                after={"reference": project.reference, "title": project.title},
+            )
+        return Response({"id": project.id}, status=201)
+
+
+class ProjectDetailView(APIView):
+    def get(self, request, project_id):
+        return Response(ProjectSerializer(get_visible_project(request.user, project_id)).data)
+
+
+class ProjectStatusView(APIView):
+    permission_classes = [WRITERS]
+
+    def patch(self, request, project_id):
+        serializer = ProjectStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = change_status(
+            project_id, serializer.validated_data["status"], user=request.user, request=request
+        )
+        return Response({"id": project.id, "status": project.status})
+
+
+class ProjectSubmitView(APIView):
+    permission_classes = [WRITERS]
+
+    def post(self, request, project_id):
+        serializer = ProjectSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = submit_project(
+            project_id,
+            serializer.validated_data["scoring_snapshot"],
+            user=request.user,
+            request=request,
+        )
+        return Response({"id": project.id, "status": project.status})
+
+
+class FollowUpListCreateView(APIView):
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [WRITERS()]
+
+    def get(self, request, project_id):
+        project = get_visible_project(request.user, project_id)
+        follow_ups = (
+            project.follow_ups.select_related("author")
+            # relances ouvertes d'abord (échéance la plus proche en tête), puis les terminées
+            .order_by(F("completed_at").asc(nulls_first=True), "due_date", "created_at")
+        )
+        return Response(FollowUpSerializer(follow_ups, many=True).data)
+
+    def post(self, request, project_id):
+        serializer = FollowUpCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = get_visible_project(request.user, project_id)
+        ensure_can_write(request.user, project)
+        follow_up = ProjectFollowUp.objects.create(
+            project=project, author=request.user, **serializer.validated_data
+        )
+        return Response(FollowUpSerializer(follow_up).data, status=201)
+
+
+class FollowUpDetailView(APIView):
+    permission_classes = [WRITERS]
+
+    def _get(self, request, project_id, follow_up_id):
+        project = get_visible_project(request.user, project_id)
+        ensure_can_write(request.user, project)
+        return get_object_or_404(
+            ProjectFollowUp.objects.select_related("author"), pk=follow_up_id, project=project
+        )
+
+    def patch(self, request, project_id, follow_up_id):
+        serializer = FollowUpUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        follow_up = self._get(request, project_id, follow_up_id)
+        data = serializer.validated_data
+        if "note" in data:
+            follow_up.note = data["note"]
+        if "due_date" in data:
+            follow_up.due_date = data["due_date"]
+        if "completed" in data:
+            if data["completed"]:
+                follow_up.completed_at = follow_up.completed_at or timezone.now()
+            else:
+                follow_up.completed_at = None
+        follow_up.save()
+        return Response(FollowUpSerializer(follow_up).data)
+
+    def delete(self, request, project_id, follow_up_id):
+        self._get(request, project_id, follow_up_id).delete()
+        return Response(status=204)

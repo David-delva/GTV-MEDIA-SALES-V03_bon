@@ -1,3 +1,4 @@
+# backend/gtvmediasales/settings/prod.py
 from .base import *  # noqa: F403
 from gtvmediasales.env import get_bool, get_int
 
@@ -12,3 +13,12 @@ if TRUST_PROXY:  # noqa: F405
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Transport e-mail à définir en production (question Q7)
+
+# Cache en base, partagé entre les workers Gunicorn (limiteur de connexion, Q6).
+# Table à créer UNE fois : python manage.py createcachetable
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}

@@ -1,3 +1,4 @@
+<!-- TACHES_MIGRATION_DJANGO.md -->
 # GTV Media Sales — Migration du backend Express.js → Django (v2)
 
 > **Objectif** : remplacer entièrement `backend/` (Express + `pg`, migrations `.sql`) par un backend **Django + Django REST Framework + PostgreSQL**. Les fichiers SQL `001` → `010` deviennent des **models Django** et des **migrations Django**.
@@ -64,7 +65,7 @@
 - [ ] A6. Installer **Python 3.14** et créer un environnement virtuel (`python3.14 -m venv .venv`, ou `uv`) ⏳ prêt : `bash scripts/bootstrap_backend.sh` (nécessite le réseau)
 - [ ] A7. Installer les dernières versions et **les figer** : ⏳ `requirements.in` / `requirements-dev.in` écrits ; installation/gel via le script ci-dessus
   - [ ] `Django` 6.1.x
-  - [ ] `djangorestframework` 3.17.x (vérifier la compatibilité avec Django 6.1 dès l'installation ; la doc DRF annonce officiellement Django 6.0)
+  - [ ] `djangorestframework` **3.18.x** (⚠️ la 3.17.2 ne s'importe pas avec Django 6.1.3 : `ImportError: cc_delim_re` ; la 3.18.3 fonctionne, testée)
   - [ ] `psycopg[binary]` (psycopg 3, dernière version compatible Python 3.14)
   - [ ] `python-dotenv` ou `django-environ`
   - [ ] `django-cors-headers` (seulement si le frontend n'est pas servi via le proxy Vite / reverse proxy)
@@ -142,7 +143,7 @@
 - [x] `AudienceDataset` : FK format, daypart, channel, period_start, period_end, source, target_segment, grp, reach_pct, affinity_index (nullables), imported_at
   - [x] `CheckConstraint` period_end > period_start
   - [x] `CheckConstraint` reach_pct entre 0 et 100 ou NULL
-  - [x] `Index(format, daypart, channel, target_segment, period_end)`
+  - [x] `Index(format, daypart, channel, target_segment, -period_end)`
 
 ### C5. `scoring` (← `003`)
 - [x] `ScoringWeightSet` : version_label, `weights`, `objective_matrix`, `repetition_targets` (JSON), is_active, FK created_by, created_at
@@ -218,17 +219,17 @@
 
 Le frontend attend : succès `{ "data": … }` ; erreur `{ "error": { "code", "message" } }` ; statut `206` toléré pour le mode dégradé.
 
-- [ ] H1. Classe `AppError(status, code, message, headers)`
-- [ ] H2. `EXCEPTION_HANDLER` DRF personnalisé → toujours `{error:{code,message}}`. Codes : `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `CSRF_FAILED` (403), `NOT_FOUND` (404), `INVALID_JSON` (400), `TOO_MANY_ATTEMPTS` (429), `INTERNAL_ERROR` (500)
-- [ ] H3. Renderer qui enveloppe automatiquement dans `{ "data": … }`
-- [ ] H4. Conversion **snake_case ↔ camelCase** (entrée et sortie)
-- [ ] H5. Taille max du corps de requête 100 ko (`DATA_UPLOAD_MAX_MEMORY_SIZE`)
-- [ ] H6. Route inconnue sous `/api/` → 404 JSON au même format
-- [ ] H7. `Cache-Control: no-store` sur `/api/auth/*`
-- [ ] H8. `GET /api/health` : `{status:'ok', database:'up'}` ou 503 `{status:'degraded', database:'down'}`
-- [ ] H9. `REST_FRAMEWORK` : `DEFAULT_AUTHENTICATION_CLASSES = [SessionAuthentication]`, `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]` (les routes publiques déclarent `AllowAny` explicitement)
-- [ ] H10. Permissions par rôle : `HasRole('ADMIN', …)`
-- [ ] H11. Pagination : garder des listes complètes (comme le frontend actuel) ou paginer — trancher
+- [x] H1. Classe `AppError(status, code, message, headers)`
+- [x] H2. `EXCEPTION_HANDLER` DRF personnalisé → toujours `{error:{code,message}}`. Codes : `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `CSRF_FAILED` (403), `NOT_FOUND` (404), `INVALID_JSON` (400), `TOO_MANY_ATTEMPTS` (429), `INTERNAL_ERROR` (500)
+- [x] H3. Renderer qui enveloppe automatiquement dans `{ "data": … }`
+- [x] H4. Conversion **snake_case ↔ camelCase** (entrée et sortie)
+- [x] H5. Taille max du corps de requête 100 ko (`DATA_UPLOAD_MAX_MEMORY_SIZE`)
+- [x] H6. Route inconnue sous `/api/` → 404 JSON au même format
+- [x] H7. `Cache-Control: no-store` sur `/api/auth/*`
+- [x] H8. `GET /api/health` : `{status:'ok', database:'up'}` ou 503 `{status:'degraded', database:'down'}`
+- [x] H9. `REST_FRAMEWORK` : `DEFAULT_AUTHENTICATION_CLASSES = [SessionAuthentication]`, `DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]` (les routes publiques déclarent `AllowAny` explicitement)
+- [x] H10. Permissions par rôle : `HasRole('ADMIN', …)`
+- [x] H11. Pagination : garder des listes complètes (comme le frontend actuel) ou paginer — trancher ✅ tranché : listes complètes, sans pagination (`DEFAULT_PAGINATION_CLASS = None`)
 
 ---
 
@@ -237,78 +238,78 @@ Le frontend attend : succès `{ "data": … }` ; erreur `{ "error": { "code", "m
 Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.ts`. **Aucun JWT.**
 
 ### I1. Endpoints
-- [ ] `GET /api/auth/csrf` : pose le cookie `csrftoken` (`ensure_csrf_cookie`), appelé au démarrage du frontend
-- [ ] `POST /api/auth/login` `{ email, password }` : validation (email 3–150 car. avec `@`, mot de passe 1–128 car.), `authenticate()` puis `login()` (Django régénère la clé de session), réponse `{data:{user:{id,email,name,role}}}`
-- [ ] `POST /api/auth/logout` : `logout()` (la session est détruite côté serveur), 204
-- [ ] `GET /api/auth/me` : utilisateur de la session courante, sinon 401 `UNAUTHENTICATED`
+- [x] `GET /api/auth/csrf` : pose le cookie `csrftoken` (`ensure_csrf_cookie`), appelé au démarrage du frontend
+- [x] `POST /api/auth/login` `{ email, password }` : validation (email 3–150 car. avec `@`, mot de passe 1–128 car.), `authenticate()` puis `login()` (Django régénère la clé de session), réponse `{data:{user:{id,email,name,role}}}`
+- [x] `POST /api/auth/logout` : `logout()` (la session est détruite côté serveur), 204
+- [x] `GET /api/auth/me` : utilisateur de la session courante, sinon 401 `UNAUTHENTICATED`
 
 ### I2. Sécurité des sessions et du CSRF
-- [ ] `SESSION_COOKIE_AGE` = 8 h (variable `SESSION_COOKIE_AGE_HOURS`) ; `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = 'Lax'`, `SESSION_COOKIE_SECURE = True` en production
-- [ ] `CsrfViewMiddleware` actif : le frontend envoie l'en-tête `X-CSRFToken` sur tout POST/PATCH/PUT/DELETE
-- [ ] `CSRF_TRUSTED_ORIGINS` renseigné pour le domaine du frontend
-- [ ] Session **non** renouvelée à chaque requête (`SESSION_SAVE_EVERY_REQUEST = False`) sauf décision contraire (voir Q4)
-- [ ] Révocation : désactiver un compte ou changer son mot de passe invalide les sessions existantes (comportement natif Django) — à **tester** (partie N)
-- [ ] Après changement de mot de passe par l'utilisateur lui-même : `update_session_auth_hash` pour ne pas le déconnecter
+- [x] `SESSION_COOKIE_AGE` = 8 h (variable `SESSION_COOKIE_AGE_HOURS`) ; `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = 'Lax'`, `SESSION_COOKIE_SECURE = True` en production
+- [x] `CsrfViewMiddleware` actif : le frontend envoie l'en-tête `X-CSRFToken` sur tout POST/PATCH/PUT/DELETE
+- [x] `CSRF_TRUSTED_ORIGINS` renseigné pour le domaine du frontend
+- [x] Session **non** renouvelée à chaque requête (`SESSION_SAVE_EVERY_REQUEST = False`) sauf décision contraire (voir Q4)
+- [x] Révocation : désactiver un compte ou changer son mot de passe invalide les sessions existantes (comportement natif Django) — à **tester** (partie N)
+- [ ] Après changement de mot de passe par l'utilisateur lui-même : `update_session_auth_hash` pour ne pas le déconnecter ⏳ aucun endpoint de changement de mot de passe n'est prévu au plan : à appliquer s'il en est ajouté un
 
 ### I3. Comportement conservé de l'ancien login
-- [ ] Comparaison **à temps constant** : si l'email n'existe pas, hacher un mot de passe factice (anti-énumération)
-- [ ] Même message `INVALID_CREDENTIALS` (401) pour email inconnu et mot de passe faux
-- [ ] Compte inactif : 403 `ACCOUNT_DISABLED` vérifié **après** le mot de passe (ne pas révéler l'état du compte à un tiers)
-- [ ] Limiteur de tentatives : 5 échecs par couple IP+email, 30 par IP, fenêtre 15 min, en-tête `Retry-After`, 429 `TOO_MANY_ATTEMPTS` — via le cache Django (LocMem en dev, **Redis ou cache en base** en prod car l'ancien limiteur était limité à un seul processus)
-- [ ] `AuditLog` : `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_DENIED_INACTIVE` (+ `LOGOUT`) ; un échec d'audit ne bloque jamais la connexion
-- [ ] IP client fiable derrière proxy (`TRUST_PROXY` → `X-Forwarded-For` / `SECURE_PROXY_SSL_HEADER`)
+- [x] Comparaison **à temps constant** : si l'email n'existe pas, hacher un mot de passe factice (anti-énumération)
+- [x] Même message `INVALID_CREDENTIALS` (401) pour email inconnu et mot de passe faux
+- [x] Compte inactif : 403 `ACCOUNT_DISABLED` vérifié **après** le mot de passe (ne pas révéler l'état du compte à un tiers)
+- [x] Limiteur de tentatives : 5 échecs par couple IP+email, 30 par IP, fenêtre 15 min, en-tête `Retry-After`, 429 `TOO_MANY_ATTEMPTS` — via le cache Django (LocMem en dev, **cache en base** en prod : ⚠️ lancer une fois `python manage.py createcachetable`)
+- [x] `AuditLog` : `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_DENIED_INACTIVE` (+ `LOGOUT`) ; un échec d'audit ne bloque jamais la connexion
+- [x] IP client fiable derrière proxy (`TRUST_PROXY` → `X-Forwarded-For` / `SECURE_PROXY_SSL_HEADER`)
 
 ### I4. Gestion des comptes
-- [ ] Commande `python manage.py create_user --email … --name … --role ADMIN` (mot de passe via `NEW_USER_PASSWORD` ou généré aléatoirement et affiché une seule fois, 10–128 car.)
-- [ ] Validateurs de mot de passe Django activés (`AUTH_PASSWORD_VALIDATORS`)
-- [ ] Interdire de désactiver ou de supprimer le **dernier ADMIN actif**
+- [x] Commande `python manage.py create_user --email … --name … --role ADMIN` (mot de passe via `NEW_USER_PASSWORD` ou généré aléatoirement et affiché une seule fois, 10–128 car.)
+- [x] Validateurs de mot de passe Django activés (`AUTH_PASSWORD_VALIDATORS`)
+- [x] Interdire de désactiver ou de supprimer le **dernier ADMIN actif**
 
 ---
 
 ## Partie J — Routes catalogue, tarifs, audience, scoring
 
-- [ ] J1. `GET /formats`
-- [ ] J2. `GET /rate-cards/active` (grille par défaut + lignes)
-- [ ] J3. `GET /admin/rate-cards` (ADMIN)
-- [ ] J4. `POST /rate-cards` (création en DRAFT)
-- [ ] J5. `POST /admin/rate-cards/:id/lines`, `PATCH …/lines/:lineId`, `DELETE …/lines/:lineId` — **modifiables uniquement en DRAFT**
-- [ ] J6. `PATCH /rate-cards/:id/activate` : archive la grille précédente, gère `is_default`, en **transaction atomique**
-- [ ] J7. `GET /audience/segments?formatId&daypart&channel`
-- [ ] J8. `GET /audience/segments/all?rateCardId`
-- [ ] J9. `POST /scoring/batch` (statut `206` en mode dégradé)
-- [ ] J10. `AuditLog` pour chaque action admin sensible (ex. `RATE_CARD_ACTIVATED`)
+- [x] J1. `GET /formats`
+- [x] J2. `GET /rate-cards/active` (grille par défaut + lignes)
+- [x] J3. `GET /admin/rate-cards` (ADMIN)
+- [x] J4. `POST /rate-cards` (création en DRAFT)
+- [x] J5. `POST /admin/rate-cards/:id/lines`, `PATCH …/lines/:lineId`, `DELETE …/lines/:lineId` — **modifiables uniquement en DRAFT**
+- [x] J6. `PATCH /rate-cards/:id/activate` : archive la grille précédente, gère `is_default`, en **transaction atomique**
+- [x] J7. `GET /audience/segments?formatId&daypart&channel`
+- [x] J8. `GET /audience/segments/all?rateCardId`
+- [x] J9. `POST /scoring/batch` (statut `206` en mode dégradé) ✅ tant que le CPM de référence est NaN (M1), l'efficacité manque : la réponse est donc toujours 206
+- [x] J10. `AuditLog` pour chaque action admin sensible (ex. `RATE_CARD_ACTIVATED`)
 
 ---
 
 ## Partie K — Routes clients, projets, administration
 
-- [ ] K1. `GET /clients` (clients actifs)
-- [ ] K2. `GET /projects`, `GET /projects/:id` (filtrage par propriétaire selon le rôle)
-- [ ] K3. `POST /projects` (référence `PRJ-AAAA-NNNN` sans collision en concurrence)
-- [ ] K4. `PATCH /projects/:id/status` (matrice de transitions autorisées)
-- [ ] K5. `POST /projects/:id/submit` : fige `scoring_snapshot`, statut `SUBMITTED`
-- [ ] K6. CRUD `ProjectFollowUp` (note, échéance, complétion)
-- [ ] K7. `GET /admin/users`, `POST /admin/users`, `PATCH /admin/users/:id/active` (ADMIN ; mot de passe jamais renvoyé)
-- [ ] K8. Tableau de bord admin : indicateurs (grilles, comptes, projets, demandes visiteurs)
-- [ ] K9. Gestion admin des clients (activer/désactiver)
-- [ ] K10. Gestion admin des projets et des demandes visiteurs (listes + filtres)
+- [x] K1. `GET /clients` (clients actifs)
+- [x] K2. `GET /projects`, `GET /projects/:id` (filtrage par propriétaire selon le rôle)
+- [x] K3. `POST /projects` (référence `PRJ-AAAA-NNNN` sans collision en concurrence)
+- [x] K4. `PATCH /projects/:id/status` (matrice de transitions autorisées)
+- [x] K5. `POST /projects/:id/submit` : fige `scoring_snapshot`, statut `SUBMITTED`
+- [x] K6. CRUD `ProjectFollowUp` (note, échéance, complétion)
+- [x] K7. `GET /admin/users`, `POST /admin/users`, `PATCH /admin/users/:id/active` (ADMIN ; mot de passe jamais renvoyé)
+- [x] K8. Tableau de bord admin : indicateurs (grilles, comptes, projets, demandes visiteurs)
+- [x] K9. Gestion admin des clients (activer/désactiver)
+- [x] K10. Gestion admin des projets et des demandes visiteurs (listes + filtres)
 
 ---
 
 ## Partie L — Espace visiteur public (sans connexion)
 
-- [ ] L1. `GET /public/catalog` (`AllowAny`)
-- [ ] L2. `POST /public/scoring/batch`
-- [ ] L3. `POST /public/quote-requests` : crée `Advertiser` + `Contact` + `QuoteRequest` (sans projet), `plan_snapshot`, `campaign_brief`, jeton de suivi → `{reference, trackingToken}`
-  - [ ] Jeton aléatoire ≥ 128 bits (`secrets.token_urlsafe`), **stocké haché SHA-256**, jamais en clair
-  - [ ] Limitation de débit anti-spam (throttle DRF par IP)
-  - [ ] Validation stricte (e-mail, longueurs, quantités > 0, secteurs interdits via `Setting`)
-  - [ ] Vérifier le comportement CSRF pour un visiteur **anonyme** (DRF n'applique le CSRF qu'aux requêtes authentifiées par session) et le documenter
-- [ ] L4. `GET /public/quote-requests/:token` (non expiré, non révoqué ; incrémente `use_count`, `last_used_at`)
-- [ ] L5. `GET /visitor/quote-requests` (boîte de réception interne, authentifiée)
-- [ ] L6. `PATCH /visitor/quote-requests/:reference/status`
-- [ ] L7. Commande `python manage.py send_expiry_reminders` (rappel 3 jours avant expiration, renseigne `reminder_sent_at`)
-- [ ] L8. Envoi via la table `Notification` ; transport e-mail (console en dev, SMTP en prod)
+- [x] L1. `GET /public/catalog` (`AllowAny`)
+- [x] L2. `POST /public/scoring/batch`
+- [x] L3. `POST /public/quote-requests` : crée `Advertiser` + `Contact` + `QuoteRequest` (sans projet), `plan_snapshot`, `campaign_brief`, jeton de suivi → `{reference, trackingToken}`
+  - [x] Jeton aléatoire ≥ 128 bits (`secrets.token_urlsafe`), **stocké haché SHA-256**, jamais en clair
+  - [x] Limitation de débit anti-spam (throttle DRF par IP)
+  - [x] Validation stricte (e-mail, longueurs, quantités > 0, secteurs interdits via `Setting`)
+  - [x] Vérifier le comportement CSRF pour un visiteur **anonyme** (DRF n'applique le CSRF qu'aux requêtes authentifiées par session) et le documenter
+- [x] L4. `GET /public/quote-requests/:token` (non expiré, non révoqué ; incrémente `use_count`, `last_used_at`)
+- [x] L5. `GET /visitor/quote-requests` (boîte de réception interne, authentifiée)
+- [x] L6. `PATCH /visitor/quote-requests/:reference/status`
+- [x] L7. Commande `python manage.py send_expiry_reminders` (rappel 3 jours avant expiration, renseigne `reminder_sent_at`)
+- [x] L8. Envoi via la table `Notification` ; transport e-mail (console en dev, SMTP en prod)
 
 ---
 
@@ -316,48 +317,50 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 
 > Ports **fidèles** : mêmes entrées, mêmes sorties, mêmes arrondis. Les tests Jest existants servent de spécification.
 
-- [ ] M1. `scoringEngine.ts` → `apps/scoring/engine/scoring_engine.py` (redistribution des poids, modes COMPLET / DÉGRADÉ_PARTIEL / DÉGRADÉ_TOTAL / INDISPONIBLE)
-- [ ] M2. `scoringEngineFull.ts` → `scoring_engine_full.py` (`apply_elimination_filters`, `score_campaign_option_full`, `recommend`)
-- [ ] M3. `simulationCalculator.ts` → `apps/projects/engine/simulation_calculator.py`
-- [ ] M4. `simulatorEngine.ts` → `simulator_engine.py` (trancher : reste-t-il uniquement côté frontend ? voir Q3)
-- [ ] M5. `decimal.Decimal` pour tous les montants (jamais de `float`), attention aux différences d'arrondi avec JavaScript
-- [ ] M6. Annotations de type modernes Python 3.14 (dataclasses, `TypedDict`) ; `mypy` ou `pyright` optionnel
-- [ ] M7. Brancher les moteurs sur les models (audience la plus récente via l'index dédié)
-- [ ] M8. Poids lus depuis le `ScoringWeightSet` actif — **jamais codés en dur**
+- [x] M1. `scoringEngine.ts` → `apps/scoring/engine/scoring_engine.py` (redistribution des poids, modes COMPLET / DÉGRADÉ_PARTIEL / DÉGRADÉ_TOTAL / INDISPONIBLE)
+- [x] M2. `scoringEngineFull.ts` → `scoring_engine_full.py` (`apply_elimination_filters`, `score_campaign_option_full`, `recommend`) ✅ `scoring/engine/scoring_engine_full.py`
+- [x] M3. `simulationCalculator.ts` → `apps/projects/engine/simulation_calculator.py` ✅ `projects/engine/simulation_calculator.py` (centimes entiers + `Decimal`)
+- [x] M4. `simulatorEngine.ts` → `simulator_engine.py` (trancher : reste-t-il uniquement côté frontend ? voir Q3) ✅ `projects/engine/simulator_engine.py` — **Q3 tranchée** : l'interactif reste côté frontend, le port Python sert de référence serveur
+- [x] M5. `decimal.Decimal` pour tous les montants (jamais de `float`), attention aux différences d'arrondi avec JavaScript ✅ `Decimal` partout pour l'argent ; `float` uniquement pour les scores/ratios ; arrondi JS via `core.numeric.js_round`
+- [x] M6. Annotations de type modernes Python 3.14 (dataclasses, `TypedDict`) ; `mypy` ou `pyright` optionnel ✅ dataclasses + `Literal` (mypy/pyright non imposé)
+- [x] M7. Brancher les moteurs sur les models (audience la plus récente via l'index dédié)
+- [x] M8. Poids lus depuis le `ScoringWeightSet` actif — **jamais codés en dur**
 
 ---
 
 ## Partie N — Tests (Jest → pytest)
 
-- [ ] N1. `pytest.ini` + `conftest.py` (base de test PostgreSQL, fixtures utilisateur ADMIN/COMMERCIAL/VIEWER, client API avec session et CSRF)
-- [ ] N2. `scoringEngine.test.ts` → `test_scoring_engine.py`
-- [ ] N3. `scoringEngineFull.test.ts` → `test_scoring_engine_full.py`
-- [ ] N4. `simulationCalculator.test.ts` → `test_simulation_calculator.py`
-- [ ] N5. `simulatorEngine.test.ts` → `test_simulator_engine.py` (si porté)
-- [ ] N6. `attemptLimiter.test.ts` → `test_login_throttle.py`
-- [ ] N7. `authService.test.ts` → `test_auth_session.py` : login OK, mauvais mot de passe, compte désactivé, anti-énumération, `/me` sans session (401), logout, **POST sans en-tête CSRF refusé (403)**, session invalidée après désactivation du compte, session invalidée après changement de mot de passe, audit
-- [ ] N8. Contraintes de base : une seule grille par défaut, une seule `ScoringWeightSet` active, email unique insensible à la casse, CHECK des dates
-- [ ] N9. Permissions par rôle sur chaque route admin
-- [ ] N10. Format de réponse (`{data}` / `{error}`) et camelCase
-- [ ] N11. Couverture minimale à fixer (ex. ≥ 80 % sur `engine/` et `accounts/`)
+- [x] N1. `pytest.ini` + `conftest.py` (base de test PostgreSQL, fixtures utilisateur ADMIN/COMMERCIAL/VIEWER, client API avec session et CSRF) ✅ `pytest.ini` + `conftest.py` (PostgreSQL, fixtures ADMIN/COMMERCIAL/VIEWER, `api_csrf`)
+- [x] N2. `scoringEngine.test.ts` → `test_scoring_engine.py`
+- [x] N3. `scoringEngineFull.test.ts` → `test_scoring_engine_full.py` ✅ `scoring/tests/test_scoring_engine_full.py`
+- [x] N4. `simulationCalculator.test.ts` → `test_simulation_calculator.py` ✅ `projects/tests/test_simulation_calculator.py` (100 %)
+- [x] N5. `simulatorEngine.test.ts` → `test_simulator_engine.py` (si porté) ✅ `projects/tests/test_simulator_engine.py` (porté)
+- [x] N6. `attemptLimiter.test.ts` → `test_login_throttle.py` ✅ `accounts/tests/test_login_throttle.py`
+- [x] N7. `authService.test.ts` → `test_auth_session.py` ✅ `accounts/tests/test_auth_session.py` : login OK, mauvais mot de passe, compte désactivé, anti-énumération, `/me` sans session (401), logout, **POST sans en-tête CSRF refusé (403)**, session invalidée après désactivation du compte, session invalidée après changement de mot de passe, audit
+- [x] N8. Contraintes de base : une seule grille par défaut, une seule `ScoringWeightSet` active, email unique insensible à la casse, CHECK des dates ✅ `core/tests/test_db_constraints.py`
+- [x] N9. Permissions par rôle sur chaque route admin ✅ `core/tests/test_permissions_matrix.py`
+- [x] N10. Format de réponse (`{data}` / `{error}`) et camelCase ✅ `core/tests/test_response_format.py`
+- [x] N11. Couverture minimale à fixer (ex. ≥ 80 % sur `engine/` et `accounts/`) ✅ seuil ≥ 80 % : **98 %** mesuré sur `engine/` + `accounts/` (478 tests passés)
 
 ---
 
 ## Partie O — Frontend (changements imposés par l'authentification par session)
 
-- [ ] O1. `vite.config.ts` : proxy `/api` → `http://localhost:8000` (même origine = cookies et CSRF simples)
-- [ ] O2. `services/api.ts` :
-  - [ ] supprimer la lecture de `localStorage.getItem('gtv_token')` et l'en-tête `Authorization: Bearer`
-  - [ ] ajouter `credentials: 'include'`
-  - [ ] lire le cookie `csrftoken` et l'envoyer dans `X-CSRFToken` pour les méthodes non sûres
-  - [ ] appeler `GET /auth/csrf` au démarrage de l'application
-  - [ ] sur 401 : vider l'état utilisateur et rediriger vers la page de connexion
-- [ ] O3. `store/authStore.ts` : plus de token stocké ; l'utilisateur vient de `/auth/me` (rechargé au démarrage pour restaurer la session après un rafraîchissement de page)
-- [ ] O4. `types/auth.ts` : retirer `token` du type de réponse de login
-- [ ] O5. `pages/LoginPage.tsx` : formulaire → `POST /auth/login` ; gestion des erreurs `INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`, `TOO_MANY_ATTEMPTS`
-- [ ] O6. Bouton de déconnexion → `POST /auth/logout`
-- [ ] O7. Nettoyer le `localStorage` de l'ancienne clé `gtv_token` (migration silencieuse)
-- [ ] O8. Vérifier chaque appel de `api.ts` contre le nouveau backend (champs, statuts, codes d'erreur)
+- [x] O1. `vite.config.ts` : proxy `/api` → `http://localhost:8000` (même origine = cookies et CSRF simples)
+- [x] O2. `services/api.ts` :
+  - [x] supprimer la lecture de `localStorage.getItem('gtv_token')` et l'en-tête `Authorization: Bearer`
+  - [x] ajouter `credentials: 'include'`
+  - [x] lire le cookie `csrftoken` et l'envoyer dans `X-CSRFToken` pour les méthodes non sûres
+  - [x] appeler `GET /auth/csrf` au démarrage de l'application
+  - [x] sur 401 : vider l'état utilisateur et rediriger vers la page de connexion
+  - [x] gérer les réponses **204** (corps vide, ex. logout, suppression) : ne pas appeler `res.json()` dessus
+  - [x] les paramètres d'URL restent en camelCase (`?formatId=…`) : seul le corps JSON est converti
+- [x] O3. `store/authStore.ts` : plus de token stocké ; l'utilisateur vient de `/auth/me` (rechargé au démarrage pour restaurer la session après un rafraîchissement de page)
+- [x] O4. `types/auth.ts` : retirer `token` du type de réponse de login
+- [x] O5. `pages/LoginPage.tsx` : formulaire → `POST /auth/login` ; gestion des erreurs `INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`, `TOO_MANY_ATTEMPTS`
+- [x] O6. Bouton de déconnexion → `POST /auth/logout`
+- [x] O7. Nettoyer le `localStorage` de l'ancienne clé `gtv_token` (migration silencieuse)
+- [x] O8. Vérifier chaque appel de `api.ts` contre le nouveau backend (champs, statuts, codes d'erreur) ✅ routes confrontées aux `urls.py` ; ⚠️ `hooks/useScoring.ts` appelle encore l'ancienne route `/api/scoring` (inexistante, hook non utilisé) ; ⏳ typage/exécution (`npm install`, `tsc`, `vite`) à lancer avec le réseau
 
 ---
 
@@ -394,8 +397,8 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 - [ ] Q1. Base **existante avec des comptes à conserver** ? Si oui, il faut garder `bcrypt` pour lire les anciens hash (sinon on repart avec Argon2/PBKDF2 et les utilisateurs sont recréés)
 - [ ] Q2. « Formulaire » = **formulaire React** (hypothèse retenue) ou pages de connexion **rendues par Django** (templates) ?
 - [ ] Q3. Le moteur `simulatorEngine` reste-t-il uniquement côté frontend ?
-- [ ] Q4. Durée de session : 8 h fixes, ou prolongée à chaque activité (`SESSION_SAVE_EVERY_REQUEST`) ?
+- [x] Q4. Durée de session : 8 h fixes, ou prolongée à chaque activité (`SESSION_SAVE_EVERY_REQUEST`) ? ✅ retenu par défaut : 8 h fixes (modifiable)
 - [ ] Q5. Frontend et API servis sur le **même domaine** en production ? (recommandé : simplifie cookies et CSRF ; sinon CORS + `SameSite=None; Secure` à prévoir)
-- [ ] Q6. Cache pour le limiteur de tentatives en production : Redis disponible, ou cache en base ?
+- [x] Q6. Cache pour le limiteur de tentatives en production : Redis disponible, ou cache en base ? ✅ retenu par défaut : cache en base (`createcachetable`), à changer si Redis est disponible
 - [ ] Q7. Transport e-mail pour les notifications et rappels d'expiration ?
 - [ ] Q8. Activer l'interface `/django-admin` pour les référentiels, ou uniquement l'espace admin React ?

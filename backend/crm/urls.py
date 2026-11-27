@@ -1,0 +1,13 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("clients", views.ClientListView.as_view(), name="clients"),
+    path("admin/clients", views.AdminClientListCreateView.as_view(), name="admin-clients"),
+    path(
+        "admin/clients/<uuid:client_id>/active",
+        views.AdminClientActiveView.as_view(),
+        name="admin-client-active",
+    ),
+]

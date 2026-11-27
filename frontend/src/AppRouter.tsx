@@ -16,13 +16,22 @@ const VisitorRequestTrackingPage = lazy(() => import('./pages/VisitorRequestTrac
 const VisitorRequestInboxPage = lazy(() => import('./pages/VisitorRequestInboxPage').then((m) => ({ default: m.VisitorRequestInboxPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
+const PageFallback = () => (
+  <div className="min-h-screen flex items-center justify-center">
+    <div className="w-6 h-6 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const status = useAuthStore((s) => s.status);
+  if (status === 'loading') return <PageFallback />;
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
 function RequireAdmin({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, user } = useAuthStore();
+  const { isAuthenticated, user, status } = useAuthStore();
+  if (status === 'loading') return <PageFallback />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return user?.role === 'ADMIN' ? <>{children}</> : <Navigate to="/projects" replace />;
 }
@@ -49,12 +58,6 @@ function SubmitRoute() {
     />
   );
 }
-
-const PageFallback = () => (
-  <div className="min-h-screen flex items-center justify-center">
-    <div className="w-6 h-6 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin" />
-  </div>
-);
 
 export function AppRouter() {
   return (

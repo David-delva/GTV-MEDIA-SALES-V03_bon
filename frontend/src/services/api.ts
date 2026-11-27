@@ -1,30 +1,80 @@
 // =============================================================================
 // GTV Media Sales — Couche service API (client HTTP centralisé)
-// POURQUOI centraliser : un seul endroit pour gérer le token JWT,
-// les erreurs réseau, et le baseURL. Aucun composant ne fait de fetch direct.
+// POURQUOI centraliser : un seul endroit pour gérer la session Django (cookie),
+// le jeton CSRF, les erreurs réseau et le baseURL. Aucun composant ne fait de
+// fetch direct.
+// Authentification : cookie de session HttpOnly (`sessionid`) + en-tête
+// `X-CSRFToken` sur les requêtes non sûres. Plus aucun JWT.
 // =============================================================================
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+
+/** Lit un cookie par son nom (le cookie `csrftoken` n'est pas HttpOnly). */
+function readCookie(name: string): string | null {
+  const prefix = `${encodeURIComponent(name)}=`;
+  for (const part of document.cookie.split('; ')) {
+    if (part.startsWith(prefix)) return decodeURIComponent(part.slice(prefix.length));
+  }
+  return null;
+}
+
+/** Appelé quand l'API répond 401 sur une route protégée (session expirée ou révoquée). */
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+/** Les routes /auth/* gèrent elles-mêmes leurs 401 (ex. INVALID_CREDENTIALS). */
+const isAuthPath = (path: string) => path.startsWith('/auth/');
+
+/** Demande au serveur de poser le cookie `csrftoken` (appelé au démarrage de l'app). */
+export async function ensureCsrfCookie(): Promise<void> {
+  await fetch(`${BASE_URL}/auth/csrf`, { credentials: 'include' });
+}
+
 async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  retryCsrf = true
 ): Promise<{ data: T; status: number }> {
-  const token = localStorage.getItem('gtv_token');
+  const method = (options.method ?? 'GET').toUpperCase();
+  const unsafe = !SAFE_METHODS.has(method);
+
+  if (unsafe && !readCookie('csrftoken')) await ensureCsrfCookie();
+  const csrf = unsafe ? readCookie('csrftoken') : null;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(csrf ? { 'X-CSRFToken': csrf } : {}),
       ...options.headers,
     },
   });
 
-  const body = await res.json();
+  // 204 / corps vide (logout, suppression…) : ne pas appeler res.json()
+  const text = res.status === 204 ? '' : await res.text();
+  let body: { data?: T; error?: { code?: string; message?: string } } = {};
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = {};
+    }
+  }
+
+  // Jeton CSRF périmé/absent : on le renouvelle et on rejoue la requête une fois.
+  if (res.status === 403 && body.error?.code === 'CSRF_FAILED' && unsafe && retryCsrf) {
+    await ensureCsrfCookie();
+    return request<T>(path, options, false);
+  }
 
   // 206 = mode dégradé → on laisse passer, le composant gère l'avertissement
   if (!res.ok && res.status !== 206) {
+    if (res.status === 401 && !isAuthPath(path)) unauthorizedHandler?.();
     throw new ApiError(
       body.error?.code ?? 'UNKNOWN',
       body.error?.message ?? 'Erreur inconnue',
@@ -32,7 +82,7 @@ async function request<T>(
     );
   }
 
-  return { data: body.data, status: res.status };
+  return { data: body.data as T, status: res.status };
 }
 
 export class ApiError extends Error {
@@ -44,6 +94,20 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+// ── Authentification (session Django) ────────────────────────────────────────
+
+import type { AuthUser } from '../types/auth';
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    request<{ user: AuthUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  me: () => request<{ user: AuthUser }>('/auth/me'),
+};
 
 // ── Formats ──────────────────────────────────────────────────────────────────
 

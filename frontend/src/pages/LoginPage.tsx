@@ -6,10 +6,16 @@
 import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { ApiError } from '../services/api';
+import { ApiError, authApi } from '../services/api';
 import { GtvLogo } from '../components/ui/AppShell';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
+const LOGIN_ERRORS: Record<string, string> = {
+  INVALID_CREDENTIALS: 'Adresse e-mail ou mot de passe incorrect.',
+  ACCOUNT_DISABLED: 'Ce compte est désactivé. Contactez un administrateur.',
+  TOO_MANY_ATTEMPTS: 'Trop de tentatives. Réessayez dans quelques minutes.',
+  VALIDATION_ERROR: 'Adresse e-mail ou mot de passe invalide.',
+  CSRF_FAILED: 'Session de sécurité expirée. Rechargez la page et réessayez.',
+};
 
 export function LoginPage() {
   const { login, isAuthenticated, user } = useAuthStore();
@@ -24,22 +30,17 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
-    console.log(email)
 
     try {
-      const res = await fetch(`${BASE_URL}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const body = await res.json();
-      if (!res.ok) throw new ApiError(body.error?.code, body.error?.message, res.status);
-
-      login(body.data.token, body.data.user);
-      navigate(body.data.user.role === 'ADMIN' ? '/admin' : '/projects', { replace: true });
+      const { data } = await authApi.login(email, password);
+      login(data.user);
+      navigate(data.user.role === 'ADMIN' ? '/admin' : '/projects', { replace: true });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Identifiants incorrects');
+      setError(
+        err instanceof ApiError
+          ? LOGIN_ERRORS[err.code] ?? err.message
+          : 'Impossible de joindre le serveur. Réessayez.'
+      );
     } finally {
       setLoading(false);
     }
