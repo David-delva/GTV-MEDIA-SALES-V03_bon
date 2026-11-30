@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAuthStore } from '../store/authStore';
 import { VisitorRequestInboxContent } from './VisitorRequestInboxPage';
+import { FormatsPanel } from '../components/admin/FormatsPanel';
+import { ClientsPanel } from '../components/admin/ClientsPanel';
+import { UserEditDialog } from '../components/admin/UserEditDialog';
 import {
   adminUsersApi,
   formatsApi,
@@ -16,11 +19,13 @@ import {
   type VisitorInboxItem,
 } from '../services/api';
 
-type AdminTab = 'overview' | 'rates' | 'users' | 'projects' | 'requests';
+type AdminTab = 'overview' | 'rates' | 'formats' | 'clients' | 'users' | 'projects' | 'requests';
 
 const TABS: Array<{ id: AdminTab; label: string }> = [
   { id: 'overview', label: 'Vue d’ensemble' },
   { id: 'rates', label: 'Grilles tarifaires' },
+  { id: 'formats', label: 'Formats' },
+  { id: 'clients', label: 'Clients' },
   { id: 'users', label: 'Comptes' },
   { id: 'projects', label: 'Projets' },
   { id: 'requests', label: 'Demandes visiteurs' },
@@ -134,6 +139,14 @@ export function AdminPage() {
                 onError={setError}
               />
             )}
+            {tab === 'formats' && (
+              <FormatsPanel
+                onNotice={setNotice}
+                onError={setError}
+                onChanged={() => { void formatsApi.list().then(({ data }) => setFormats(data)).catch(() => undefined); }}
+              />
+            )}
+            {tab === 'clients' && <ClientsPanel onNotice={setNotice} onError={setError} />}
             {tab === 'users' && (
               <UsersPanel
                 users={users}
@@ -206,6 +219,7 @@ function OverviewPanel({
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <QuickAction title="Gérer les tarifs" description="Préparer, compléter et activer une grille." onClick={() => onSelect('rates')} />
             <QuickAction title="Gérer les comptes" description="Créer ou désactiver un accès commercial." onClick={() => onSelect('users')} />
+            <QuickAction title="Formats et clients" description="Tenir à jour le catalogue et les annonceurs." onClick={() => onSelect('formats')} />
             <QuickAction title="Suivre les projets" description="Consulter le portefeuille et son avancement." onClick={() => onSelect('projects')} />
             <QuickAction title="Traiter les demandes" description="Mettre à jour le suivi des prospects." onClick={() => onSelect('requests')} />
           </div>
@@ -535,12 +549,13 @@ function UsersPanel({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdminUserDto | null>(null);
   const currentUserId = useAuthStore((state) => state.user?.id);
 
   const createUser = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onError(null);
-    if (password.length < 12) return onError('Le mot de passe doit contenir au moins 12 caractères.');
+    if (password.length < 10) return onError('Le mot de passe doit contenir au moins 10 caractères.');
     if (password !== confirmPassword) return onError('Les deux mots de passe ne correspondent pas.');
     setSaving(true);
     try {
@@ -591,11 +606,11 @@ function UsersPanel({
           </select>
         </label>
         <label className="block text-xs font-bold text-slate-600">Mot de passe initial
-          <input required type="password" minLength={12} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
-          <span className="mt-1 block font-normal text-slate-400">12 caractères minimum, 72 octets maximum. Transmettez-le à la personne de façon sécurisée.</span>
+          <input required type="password" minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
+          <span className="mt-1 block font-normal text-slate-400">10 caractères minimum, ni trop courant ni uniquement numérique. Transmettez-le à la personne de façon sécurisée.</span>
         </label>
         <label className="block text-xs font-bold text-slate-600">Confirmer le mot de passe
-          <input required type="password" minLength={12} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
+          <input required type="password" minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
         </label>
         <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
           {saving ? 'Création…' : 'Créer le compte'}
@@ -624,6 +639,13 @@ function UsersPanel({
                   <StatusBadge status={user.isActive ? 'ACTIVE' : 'INACTIVE'} />
                   <button
                     type="button"
+                    onClick={() => setEditing(user)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb]"
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
                     disabled={updatingId === user.id || user.id === currentUserId}
                     onClick={() => void toggleActive(user)}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
@@ -640,6 +662,17 @@ function UsersPanel({
           La désactivation bloque immédiatement les nouvelles requêtes authentifiées de ce compte. Le dernier administrateur actif ne peut pas être désactivé.
         </p>
       </section>
+      {editing && (
+        <UserEditDialog
+          user={editing}
+          isSelf={editing.id === currentUserId}
+          onClose={() => setEditing(null)}
+          onSaved={(updated, message) => {
+            setEditing(null);
+            onChanged(users.map((item) => (item.id === updated.id ? updated : item)), message);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -680,6 +713,7 @@ function ProjectsPanel({
             <div className="min-w-0">
               <p className="font-mono text-xs font-bold text-[#0055B8]">{project.reference}</p>
               <h2 className="mt-1 break-words font-bold text-slate-900">{project.title}</h2>
+              <p className="mt-0.5 text-xs text-slate-600">{project.clientName} · suivi par {project.ownerName}</p>
               <p className="mt-1 text-xs text-slate-500">
                 Budget cible : {project.budgetTarget !== null ? money(project.budgetTarget, 'XAF') : '—'} · Campagne : {project.campaignStart ?? '—'} → {project.campaignEnd ?? '—'}
               </p>

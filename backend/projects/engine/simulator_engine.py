@@ -19,7 +19,15 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Literal
 
-from core.numeric import Number, fmt_number, fr_number, is_finite, js_round_decimal, round_half_up, to_decimal
+from core.numeric import (
+    Number,
+    fmt_number,
+    fr_number,
+    is_finite,
+    js_round_decimal,
+    round_half_up,
+    to_decimal,
+)
 
 WarningType = Literal["OVER_BUDGET", "UNDER_BUDGET", "ALL_LOCKED", "DISCOUNT_EXCEEDED", "NO_LINES"]
 

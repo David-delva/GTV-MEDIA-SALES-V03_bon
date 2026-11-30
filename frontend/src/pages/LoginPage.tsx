@@ -1,6 +1,7 @@
 // =============================================================================
 // GTV Media Sales — Page : LoginPage
-// Formulaire de connexion minimal. Appelle POST /api/auth/login.
+// Formulaire de connexion minimal. Envoie POST {VITE_API_URL}/auth/login directement
+// au backend Django (aucun proxy Vite) ; la session et le CSRF sont des cookies Django.
 // =============================================================================
 
 import React, { useState } from 'react';
@@ -39,7 +40,7 @@ export function LoginPage() {
       setError(
         err instanceof ApiError
           ? LOGIN_ERRORS[err.code] ?? err.message
-          : 'Impossible de joindre le serveur. Réessayez.'
+          : 'Impossible de joindre le serveur. Vérifiez que le backend Django est démarré, puis réessayez.'
       );
     } finally {
       setLoading(false);

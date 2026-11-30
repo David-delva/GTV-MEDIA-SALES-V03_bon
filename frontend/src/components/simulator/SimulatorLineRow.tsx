@@ -4,7 +4,7 @@
 // Gère : quantité, remise, verrou, rééquilibrage au blur.
 // =============================================================================
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSimulatorStore } from '../../store/simulatorStore';
 import { ScoreBadge } from '../ui/ScoreBadge';
 import { lineNetPrice, lineGrossPrice } from '../../engine/simulatorEngine';
@@ -16,12 +16,15 @@ interface SimulatorLineRowProps {
 }
 
 export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowProps) {
-  const { updateQuantity, updateDiscount, toggleLock, rebalance } = useSimulatorStore();
+  const { updateQuantity, updateDiscount, toggleLock, rebalance, removeLine } = useSimulatorStore();
 
   // État local pour l'input budget net (contrôlé localement, rééquilibrage au blur)
   const [localNetBudget, setLocalNetBudget] = useState<string>(
     String(Math.round(lineNetPrice(line)))
   );
+  // Resynchronise le champ quand la ligne change ailleurs (quantité, remise, rééquilibrage)
+  const roundedNet = Math.round(lineNetPrice(line));
+  useEffect(() => { setLocalNetBudget(String(roundedNet)); }, [roundedNet]);
 
   const handleNetBudgetBlur = () => {
     const parsed = Number(localNetBudget.replace(/\s/g, ''));
@@ -74,7 +77,10 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
             max={line.discountMaxPct}
             value={line.discountPct}
             disabled={line.isLocked}
-            onChange={(e) => updateDiscount(line.id, Number(e.target.value))}
+            onChange={(e) => {
+              const warning = updateDiscount(line.id, Number(e.target.value));
+              if (warning) onRebalanceError(warning.message);
+            }}
             className="form-control !min-h-[34px] w-14 !px-1 !py-1 text-center disabled:bg-slate-100"
             aria-label={`Remise pour ${line.formatLabel}`}
           />
@@ -110,6 +116,15 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
           title={line.isLocked ? 'Déverrouiller' : 'Verrouiller'}
         >
           {line.isLocked ? '🔒' : '🔓'}
+        </button>
+        <button
+          type="button"
+          onClick={() => removeLine(line.id)}
+          aria-label={`Retirer ${line.formatLabel} du plan`}
+          title="Retirer du plan"
+          className="ml-2 rounded px-1.5 text-base text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+        >
+          ×
         </button>
       </td>
     </tr>

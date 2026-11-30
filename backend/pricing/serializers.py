@@ -41,6 +41,17 @@ class ActiveRateCardSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class RateCardDetailSerializer(serializers.ModelSerializer):
+    """Grille d'un projet (``GET /rate-cards/:id``) : même forme que la grille active + statut."""
+
+    lines = RateCardLineSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = RateCard
+        fields = ("id", "name", "valid_from", "valid_to", "status", "lines")
+        read_only_fields = fields
+
+
 class AdminRateCardSerializer(serializers.ModelSerializer):
     """``AdminRateCardDto`` (+ ``is_default``, utile à l'écran d'administration)."""
 

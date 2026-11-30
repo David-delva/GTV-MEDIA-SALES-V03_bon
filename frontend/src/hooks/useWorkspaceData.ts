@@ -1,7 +1,8 @@
 // =============================================================================
 // GTV Media Sales — Hook : useWorkspaceData
 // Charge toutes les données nécessaires à la page ProjectWorkspace :
-//   1. Grille tarifaire active (formats + lignes tarifaires)
+//   1. Grille tarifaire DU PROJET (formats + lignes tarifaires) : un projet garde
+//      sa grille même après l'activation d'une nouvelle grille
 //   2. Segments d'audience disponibles
 //   3. Déclenche le scoring batch quand le segment change
 //
@@ -15,7 +16,7 @@ import {
   rateCardsApi,
   audienceApi,
   scoringApi,
-  type ActiveRateCardDto,
+  type RateCardDetailDto,
   type ScoredOptionDto,
   type RateCardLineDto,
   type FormatDto,
@@ -23,13 +24,15 @@ import {
 import { formatsApi } from '../services/api';
 
 interface WorkspaceData {
-  rateCard: ActiveRateCardDto | null;
+  rateCard: RateCardDetailDto | null;
   formats: FormatDto[];
   availableSegments: string[];
   scoredOptions: EnrichedScoredOption[];
   isLoadingRateCard: boolean;
   isLoadingOptions: boolean;
   error: string | null;
+  /** Erreur du scoring : n'empêche pas d'utiliser l'espace de travail. */
+  optionsError: string | null;
   fetchOptionsForSegment: (segment: string) => Promise<void>;
 }
 
@@ -41,38 +44,37 @@ export interface EnrichedScoredOption extends ScoredOptionDto {
 }
 
 export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
-  const [rateCard, setRateCard]               = useState<ActiveRateCardDto | null>(null);
+  const [rateCard, setRateCard]               = useState<RateCardDetailDto | null>(null);
   const [formats, setFormats]                 = useState<FormatDto[]>([]);
   const [availableSegments, setSegments]      = useState<string[]>([]);
   const [scoredOptions, setScoredOptions]     = useState<EnrichedScoredOption[]>([]);
   const [isLoadingRateCard, setLoadingCard]   = useState(true);
   const [isLoadingOptions, setLoadingOptions] = useState(false);
   const [error, setError]                     = useState<string | null>(null);
+  const [optionsError, setOptionsError]       = useState<string | null>(null);
 
   // Chargement initial : grille tarifaire + formats + segments disponibles
   useEffect(() => {
+    if (!projectRateCardId) return; // projet pas encore chargé
     let cancelled = false;
 
-    async function load() {
+    async function load(rateCardId: string) {
       setLoadingCard(true);
       setError(null);
+      setScoredOptions([]);
       try {
         // Chargement parallèle pour minimiser la latence perçue
-        const [cardResult, formatsResult] = await Promise.all([
-          rateCardsApi.getActive(),
+        const [cardResult, formatsResult, segResult] = await Promise.all([
+          rateCardsApi.getOne(rateCardId),
           formatsApi.list(),
+          audienceApi.allSegments(rateCardId),
         ]);
 
         if (cancelled) return;
 
         setRateCard(cardResult.data);
         setFormats(formatsResult.data);
-
-        // Segments disponibles pour cette grille
-        const segResult = await audienceApi.allSegments(
-          projectRateCardId ?? cardResult.data.id
-        );
-        if (!cancelled) setSegments(segResult.data);
+        setSegments(segResult.data);
       } catch (err: unknown) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Erreur de chargement');
       } finally {
@@ -80,7 +82,7 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
       }
     }
 
-    load();
+    load(projectRateCardId);
     return () => { cancelled = true; };
   }, [projectRateCardId]);
 
@@ -89,6 +91,7 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
     if (!rateCard || !segment) return;
 
     setLoadingOptions(true);
+    setOptionsError(null);
     try {
       // Construction des options à scorer depuis les lignes de la grille active
       const optionsToScore = rateCard.lines.map((line) => ({
@@ -117,7 +120,8 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
 
       setScoredOptions(enriched);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur de scoring');
+      setScoredOptions([]);
+      setOptionsError(err instanceof Error ? err.message : 'Erreur de scoring');
     } finally {
       setLoadingOptions(false);
     }
@@ -131,6 +135,7 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
     isLoadingRateCard,
     isLoadingOptions,
     error,
+    optionsError,
     fetchOptionsForSegment,
   };
 }

@@ -33,3 +33,24 @@ class AdminUserCreateSerializer(serializers.Serializer):
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"password": list(exc.messages)}) from None
         return attrs
+
+
+class AdminUserUpdateSerializer(serializers.Serializer):
+    """``PATCH /admin/users/:id`` : nom, rôle et/ou réinitialisation du mot de passe."""
+
+    name = serializers.CharField(max_length=100, required=False)
+    role = serializers.ChoiceField(choices=Role.choices, required=False)
+    password = serializers.CharField(
+        min_length=10, max_length=128, write_only=True, trim_whitespace=False, required=False
+    )
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("Aucune modification demandée.")
+        if "password" in attrs:
+            user = self.context["user"]
+            try:
+                validate_password(attrs["password"], user=user)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"password": list(exc.messages)}) from None
+        return attrs

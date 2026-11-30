@@ -8,7 +8,7 @@ un ``transaction.atomic()`` pour que la transaction du test reste utilisable.
 """
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -235,7 +235,7 @@ class TestDateChecks:
     def test_rendez_vous_fin_strictement_apres_debut(self):
         advertiser = Advertiser.objects.create(company_name="ACME")
         contact = Contact.objects.create(advertiser=advertiser, full_name="Jeanne", email="j@acme.ga")
-        start = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+        start = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         Appointment.objects.create(
             contact=contact, type=Appointment.Type.values[0], slot_start=start, slot_end=start + timedelta(hours=1)
         )
@@ -248,7 +248,7 @@ class TestDateChecks:
     def test_ics_uid_unique_mais_plusieurs_null_permis(self):
         advertiser = Advertiser.objects.create(company_name="ACME")
         contact = Contact.objects.create(advertiser=advertiser, full_name="Jeanne", email="j@acme.ga")
-        start = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+        start = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         make = lambda uid: Appointment.objects.create(  # noqa: E731
             contact=contact, type=Appointment.Type.values[0], slot_start=start,
             slot_end=start + timedelta(hours=1), ics_uid=uid,

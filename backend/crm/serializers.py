@@ -27,5 +27,10 @@ class ClientCreateSerializer(serializers.Serializer):
     sector = serializers.CharField(max_length=50, required=False, allow_null=True, allow_blank=True)
 
 
+class ClientUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=150, required=False)
+    sector = serializers.CharField(max_length=50, required=False, allow_null=True, allow_blank=True)
+
+
 class ActiveFlagSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()

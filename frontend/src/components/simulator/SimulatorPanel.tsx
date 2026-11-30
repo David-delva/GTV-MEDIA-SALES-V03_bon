@@ -4,7 +4,7 @@
 // Orchestre : tableau des lignes, jauge budget, avertissements.
 // =============================================================================
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSimulatorStore } from '../../store/simulatorStore';
 import { SimulatorLineRow } from './SimulatorLineRow';
 import { BudgetGauge } from '../ui/BudgetGauge';
@@ -94,7 +94,7 @@ export function SimulatorPanel() {
                 <th className="px-3 py-2 text-center">Remise</th>
                 <th className="px-3 py-2 text-right">Budget net (XAF)</th>
                 <th className="px-3 py-2 text-right">Brut (XAF)</th>
-                <th className="px-3 py-2 text-center">Verrou</th>
+                <th className="px-3 py-2 text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -146,8 +146,10 @@ function SimulatorLineCard({ line, onRebalanceError }: {
   line: SimulatorLine;
   onRebalanceError: (message: string) => void;
 }) {
-  const { updateQuantity, updateDiscount, toggleLock, rebalance } = useSimulatorStore();
+  const { updateQuantity, updateDiscount, toggleLock, rebalance, removeLine } = useSimulatorStore();
   const [localNetBudget, setLocalNetBudget] = useState(String(Math.round(lineNetPrice(line))));
+  const roundedNet = Math.round(lineNetPrice(line));
+  useEffect(() => { setLocalNetBudget(String(roundedNet)); }, [roundedNet]);
   const net = lineNetPrice(line);
   const gross = lineGrossPrice(line);
 
@@ -181,6 +183,14 @@ function SimulatorLineCard({ line, onRebalanceError }: {
         >
           {line.isLocked ? '🔒' : '🔓'}
         </button>
+        <button
+          type="button"
+          onClick={() => removeLine(line.id)}
+          aria-label={`Retirer ${line.formatLabel} du plan`}
+          className="shrink-0 rounded px-1.5 text-lg text-slate-300 hover:bg-red-50 hover:text-red-600"
+        >
+          ×
+        </button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <label className="text-[11px] font-semibold text-slate-500">
@@ -203,7 +213,10 @@ function SimulatorLineCard({ line, onRebalanceError }: {
             max={line.discountMaxPct}
             value={line.discountPct}
             disabled={line.isLocked}
-            onChange={(event) => updateDiscount(line.id, Number(event.target.value))}
+            onChange={(event) => {
+              const warning = updateDiscount(line.id, Number(event.target.value));
+              if (warning) onRebalanceError(warning.message);
+            }}
             className="form-control mt-1 !min-h-[38px] !px-2 !py-1 text-center disabled:bg-slate-100"
             aria-label={`Remise pour ${line.formatLabel}`}
           />

@@ -7,6 +7,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 
 from gtvmediasales.env import get_bool, get_int
+
 from .base import *  # noqa: F403
 
 DEBUG = False

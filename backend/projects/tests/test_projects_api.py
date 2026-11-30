@@ -8,7 +8,11 @@ from django.utils import timezone
 from accounts.models import Role
 from core.models import AuditLog
 from core.tests.factories import (
-    client_for, create_client, create_project, create_user, setup_catalog,
+    client_for,
+    create_client,
+    create_project,
+    create_user,
+    setup_catalog,
 )
 from projects.models import Project
 

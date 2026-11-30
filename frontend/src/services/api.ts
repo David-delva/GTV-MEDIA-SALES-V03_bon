@@ -7,7 +7,14 @@
 // `X-CSRFToken` sur les requêtes non sûres. Plus aucun JWT.
 // =============================================================================
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
+// Dev : le navigateur appelle Django directement (plus de proxy Vite).
+// Prod : même domaine derrière nginx, donc '/api'. VITE_API_URL l'emporte dans les deux cas.
+// Même nom d'hôte que la page (localhost ou 127.0.0.1) : sinon le navigateur traite l'API comme
+// un autre site, bloque la réponse (CORS) et n'envoie pas les cookies de session / CSRF.
+const DEV_API_URL = `${window.location.protocol}//${window.location.hostname}:8000/api`;
+const BASE_URL = String(
+  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? DEV_API_URL : '/api')
+).replace(/\/+$/, '');
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
@@ -45,15 +52,25 @@ async function request<T>(
   if (unsafe && !readCookie('csrftoken')) await ensureCsrfCookie();
   const csrf = unsafe ? readCookie('csrftoken') : null;
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(csrf ? { 'X-CSRFToken': csrf } : {}),
-      ...options.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: {
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(csrf ? { 'X-CSRFToken': csrf } : {}),
+        ...options.headers,
+      },
+    });
+  } catch {
+    // Serveur arrêté, réseau coupé ou requête bloquée (CORS) : message compréhensible
+    throw new ApiError(
+      'NETWORK_ERROR',
+      'Impossible de joindre le serveur. Vérifiez votre connexion ou que le backend est démarré.',
+      0
+    );
+  }
 
   // 204 / corps vide (logout, suppression…) : ne pas appeler res.json()
   const text = res.status === 204 ? '' : await res.text();
@@ -107,6 +124,11 @@ export const authApi = {
     }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: AuthUser }>('/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
 };
 
 // ── Formats ──────────────────────────────────────────────────────────────────
@@ -119,8 +141,29 @@ export interface FormatDto {
   durationSec: number | null;
 }
 
+export type FormatCategory = 'SPOT' | 'PARRAINAGE' | 'HABILLAGE' | 'AUTRE';
+
+export interface AdminFormatDto extends FormatDto {
+  isActive: boolean;
+  createdAt: string;
+  lineCount: number;
+}
+
+export interface FormatPayload {
+  code: string;
+  label: string;
+  category: FormatCategory;
+  durationSec: number | null;
+  isActive: boolean;
+}
+
 export const formatsApi = {
   list: () => request<FormatDto[]>('/formats'),
+  listAdmin: () => request<AdminFormatDto[]>('/admin/formats'),
+  create: (payload: FormatPayload) =>
+    request<AdminFormatDto>('/admin/formats', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: Partial<FormatPayload>) =>
+    request<AdminFormatDto>(`/admin/formats/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 };
 
 // ── Rate Cards ────────────────────────────────────────────────────────────────
@@ -153,8 +196,15 @@ export interface AdminRateCardDto {
   lines: RateCardLineDto[];
 }
 
+export interface RateCardDetailDto extends ActiveRateCardDto {
+  validTo: string | null;
+  status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+}
+
 export const rateCardsApi = {
   getActive: () => request<ActiveRateCardDto>('/rate-cards/active'),
+  /** Grille d'un projet (reste lisible une fois archivée). */
+  getOne: (id: string) => request<RateCardDetailDto>(`/rate-cards/${id}`),
   listAdmin: () => request<AdminRateCardDto[]>('/admin/rate-cards'),
   create: (payload: { name: string; validFrom: string; validTo?: string }) =>
     request<{ id: string }>('/rate-cards', { method: 'POST', body: JSON.stringify(payload) }),
@@ -218,12 +268,12 @@ export const scoringApi = {
 export const audienceApi = {
   segments: (formatId: string, daypart: string, channel: string) =>
     request<string[]>(
-      `/audience/segments?formatId=${formatId}&daypart=${daypart}&channel=${channel}`
+      `/audience/segments?${new URLSearchParams({ formatId, daypart, channel })}`
     ),
 
   // Segments disponibles tous formats confondus pour un projet
   allSegments: (rateCardId: string) =>
-    request<string[]>(`/audience/segments/all?rateCardId=${rateCardId}`),
+    request<string[]>(`/audience/segments/all?${new URLSearchParams({ rateCardId })}`),
 };
 
 // ── Projects ──────────────────────────────────────────────────────────────────
@@ -234,8 +284,25 @@ export interface ClientDto {
   sector: string | null;
 }
 
+export interface AdminClientDto extends ClientDto {
+  isActive: boolean;
+  createdAt: string;
+  projectCount: number;
+}
+
 export const clientsApi = {
   list: () => request<ClientDto[]>('/clients'),
+  /** ADMIN et COMMERCIAL : création depuis le formulaire « Nouveau projet ». */
+  create: (payload: { name: string; sector?: string | null }) =>
+    request<ClientDto>('/clients', { method: 'POST', body: JSON.stringify(payload) }),
+  listAdmin: () => request<AdminClientDto[]>('/admin/clients'),
+  update: (id: string, payload: { name?: string; sector?: string | null }) =>
+    request<AdminClientDto>(`/admin/clients/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  setActive: (id: string, isActive: boolean) =>
+    request<{ id: string; isActive: boolean }>(`/admin/clients/${id}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
 };
 
 export interface ProjectDto {
@@ -243,17 +310,102 @@ export interface ProjectDto {
   reference: string;
   title: string;
   clientId: string;
+  clientName: string;
+  ownerId: string;
+  ownerName: string;
   status: string;
   campaignStart: string | null;
   campaignEnd: string | null;
   budgetTarget: number | null;
   rateCardId: string;
   scoringSnapshot: unknown | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectUpdatePayload {
+  title?: string;
+  clientId?: string;
+  campaignStart?: string | null;
+  campaignEnd?: string | null;
+  budgetTarget?: number | null;
+}
+
+export interface FollowUpDto {
+  id: string;
+  projectId: string;
+  authorId: string;
+  authorName: string;
+  note: string;
+  dueDate: string;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+/** Ligne de simulation telle que restituée par le serveur (prix relus dans la grille). */
+export interface SimulationLineDto {
+  formatId: string;
+  formatLabel: string;
+  daypart: import('../types').Daypart;
+  channel: string;
+  grossPriceUnit: number;
+  quantity: number;
+  discountPct: number;
+  discountMaxPct: number;
+  isLocked: boolean;
+  scoring: import('../types').ScoringResult | null;
+  grossTotal: number;
+  netTotal: number;
+}
+
+export interface SimulationDto {
+  id: string;
+  projectId: string;
+  rateCardId: string;
+  label: string | null;
+  lines: SimulationLineDto[];
+  totalGross: number;
+  totalHt: number;
+  totalTtc: number;
+  tvaRate: number;
+  createdAt: string;
+}
+
+export interface SimulationLinePayload {
+  formatId: string;
+  daypart: string;
+  channel: string;
+  quantity: number;
+  discountPct: number;
+  isLocked: boolean;
+  scoring: import('../types').ScoringResult | null;
 }
 
 export const projectsApi = {
   list:   ()           => request<ProjectDto[]>('/projects'),
   getOne: (id: string) => request<ProjectDto>(`/projects/${id}`),
+  update: (id: string, payload: ProjectUpdatePayload) =>
+    request<ProjectDto>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  // Simulations sauvegardées (brouillon du plan média)
+  listSimulations: (id: string) => request<SimulationDto[]>(`/projects/${id}/simulations`),
+  saveSimulation: (id: string, lines: SimulationLinePayload[], label?: string) =>
+    request<SimulationDto>(`/projects/${id}/simulations`, {
+      method: 'POST',
+      body: JSON.stringify({ lines, ...(label ? { label } : {}) }),
+    }),
+
+  // Relances commerciales
+  listFollowUps: (id: string) => request<FollowUpDto[]>(`/projects/${id}/follow-ups`),
+  createFollowUp: (id: string, payload: { note: string; dueDate: string }) =>
+    request<FollowUpDto>(`/projects/${id}/follow-ups`, { method: 'POST', body: JSON.stringify(payload) }),
+  updateFollowUp: (id: string, followUpId: string, payload: { note?: string; dueDate?: string; completed?: boolean }) =>
+    request<FollowUpDto>(`/projects/${id}/follow-ups/${followUpId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteFollowUp: (id: string, followUpId: string) =>
+    request<void>(`/projects/${id}/follow-ups/${followUpId}`, { method: 'DELETE' }),
   updateStatus: (id: string, status: string) =>
     request<{ id: string; status: string }>(`/projects/${id}/status`, {
       method: 'PATCH',
@@ -289,6 +441,8 @@ export const adminUsersApi = {
   list: () => request<AdminUserDto[]>('/admin/users'),
   create: (payload: { email: string; name: string; role: AdminUserDto['role']; password: string }) =>
     request<AdminUserDto>('/admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: { name?: string; role?: AdminUserDto['role']; password?: string }) =>
+    request<AdminUserDto>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   setActive: (id: string, isActive: boolean) =>
     request<{ id: string; isActive: boolean }>(`/admin/users/${id}/active`, {
       method: 'PATCH',

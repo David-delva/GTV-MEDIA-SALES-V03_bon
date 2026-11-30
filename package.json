@@ -14,6 +14,7 @@
     "test:backend": "make test-backend",
     "migrate": "make migrate",
     "create-user": "python backend/manage.py create_user --settings=gtvmediasales.settings.dev",
+    "seed": "python backend/manage.py seed_demo --with-users --settings=gtvmediasales.settings.dev",
     "build": "npm run build -w frontend",
     "typecheck": "npm run typecheck -w frontend"
   },

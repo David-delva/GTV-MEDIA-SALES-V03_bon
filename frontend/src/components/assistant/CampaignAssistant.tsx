@@ -4,9 +4,9 @@
 // au simulateur budgétaire en un clic.
 // =============================================================================
 
-import React, { useState } from 'react';
+import React, { useMemo } from 'react';
 import { ScoreBadge } from '../ui/ScoreBadge';
-import { useSimulatorStore } from '../../store/simulatorStore';
+import { lineKey, useSimulatorStore } from '../../store/simulatorStore';
 import type { ScoringResult, ScoringInput } from '../../types';
 
 interface ScoredOption {
@@ -24,11 +24,11 @@ interface CampaignAssistantProps {
 }
 
 export function CampaignAssistant({ options, isLoading, targetSegment }: CampaignAssistantProps) {
-  const { addLine } = useSimulatorStore();
-  const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
+  const { addLine, lines } = useSimulatorStore();
+  // « Ajouté » se déduit du plan lui-même : juste après une restauration ou une suppression
+  const addedIds = useMemo(() => new Set(lines.map(lineKey)), [lines]);
 
   const handleAdd = (opt: ScoredOption) => {
-    const key = `${opt.option.formatId}-${opt.option.daypart}-${opt.option.channel}`;
     addLine({
       formatId:       opt.option.formatId,
       formatLabel:    opt.formatLabel,
@@ -41,7 +41,6 @@ export function CampaignAssistant({ options, isLoading, targetSegment }: Campaig
       isLocked:       false,
       scoring:        opt.scoring,
     });
-    setAddedIds((prev) => new Set(prev).add(key));
   };
 
   if (isLoading) {
@@ -84,7 +83,7 @@ export function CampaignAssistant({ options, isLoading, targetSegment }: Campaig
       </p>
 
       {options.map((opt) => {
-        const key = `${opt.option.formatId}-${opt.option.daypart}-${opt.option.channel}`;
+        const key = lineKey(opt.option);
         const isAdded = addedIds.has(key);
 
         return (

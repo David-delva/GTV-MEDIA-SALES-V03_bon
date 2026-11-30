@@ -214,6 +214,10 @@ superuser: ## Crée un superutilisateur Django (interactif)
 create-user: ## Crée un compte : make create-user ARGS="--email a@b.ga --name X --role ADMIN"
 	$(MANAGE) create_user $(ARGS) $(DJ)
 
+.PHONY: seed
+seed: ## Données de démo fictives (idempotent) ; ARGS="--with-users" pour les comptes de démo
+	$(MANAGE) seed_demo $(ARGS) $(DJ)
+
 .PHONY: changepassword
 changepassword: ## Change un mot de passe : make changepassword EMAIL=admin@gtv.ga
 	 $(MANAGE) changepassword $(EMAIL) $(DJ)

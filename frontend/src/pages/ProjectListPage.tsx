@@ -3,7 +3,7 @@
 // Liste des projets du commercial connecté (ou tous pour ADMIN).
 // =============================================================================
 
-import React, { useEffect, useState, type FormEvent } from 'react';
+import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { clientsApi, projectsApi, type ClientDto, type ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
 import { Link, useNavigate } from 'react-router-dom';
@@ -33,6 +33,44 @@ export function ProjectListPage() {
   const [campaignStart, setCampaignStart] = useState('');
   const [campaignEnd, setCampaignEnd] = useState('');
   const [budgetTarget, setBudgetTarget] = useState('');
+  const [newClientOpen, setNewClientOpen] = useState(false);
+  const [newClientName, setNewClientName] = useState('');
+  const [newClientSector, setNewClientSector] = useState('');
+  const [creatingClient, setCreatingClient] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const canWrite = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN';
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return projects.filter((p) =>
+      (!statusFilter || p.status === statusFilter) &&
+      (!q || `${p.reference} ${p.title} ${p.clientName ?? ''}`.toLowerCase().includes(q))
+    );
+  }, [projects, search, statusFilter]);
+
+  const handleCreateClient = async () => {
+    const name = newClientName.trim();
+    if (!name) {
+      setCreateError('Saisissez le nom du nouvel annonceur.');
+      return;
+    }
+    setCreatingClient(true);
+    setCreateError(null);
+    try {
+      const { data } = await clientsApi.create({ name, sector: newClientSector.trim() || null });
+      setClients((current) => [...current, data].sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+      setClientId(data.id);
+      setClientError(null);
+      setNewClientOpen(false);
+      setNewClientName('');
+      setNewClientSector('');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "L'annonceur n'a pas pu être créé.");
+    } finally {
+      setCreatingClient(false);
+    }
+  };
 
   useEffect(() => {
     projectsApi.list()
@@ -101,7 +139,7 @@ export function ProjectListPage() {
               ? `${projects.length} projet${projects.length > 1 ? 's' : ''} dans votre portefeuille`
               : 'Votre portefeuille commercial'}
           </p>
-          {(user?.role === 'COMMERCIAL' || user?.role === 'ADMIN') && (
+          {canWrite && (
             <button
               type="button"
               onClick={() => {
@@ -114,6 +152,36 @@ export function ProjectListPage() {
             </button>
           )}
         </div>
+        {!loading && projects.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-3">
+            <label className="sr-only" htmlFor="project-search">Rechercher un projet</label>
+            <input
+              id="project-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Rechercher (référence, titre, annonceur)…"
+              className="form-control !min-h-[38px] min-w-0 flex-1 !py-1.5 sm:max-w-sm"
+            />
+            <label className="sr-only" htmlFor="project-status">Filtrer par statut</label>
+            <select
+              id="project-status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="form-control !min-h-[38px] !w-auto !py-1.5"
+            >
+              <option value="">Tous les statuts</option>
+              {Object.entries(STATUS_LABELS).map(([value, meta]) => (
+                <option key={value} value={value}>{meta.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {!loading && projects.length > 0 && filtered.length === 0 && (
+          <div className="surface-card py-10 text-center text-sm text-slate-500">Aucun projet ne correspond à ces critères.</div>
+        )}
+
         {loading && (
           <div className="flex justify-center py-16">
             <div className="w-6 h-6 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin" />
@@ -134,13 +202,14 @@ export function ProjectListPage() {
           </div>
         )}
 
-        {!loading && projects.length > 0 && (
+        {!loading && filtered.length > 0 && (
           <div className="surface-card hidden overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
                 <tr>
                   <th className="px-4 py-3 text-left">Référence</th>
                   <th className="px-4 py-3 text-left">Titre</th>
+                  <th className="px-4 py-3 text-left">Annonceur</th>
                   <th className="px-4 py-3 text-center">Statut</th>
                   <th className="px-4 py-3 text-right">Budget cible</th>
                   <th className="px-4 py-3 text-right">Début</th>
@@ -148,12 +217,13 @@ export function ProjectListPage() {
                 </tr>
               </thead>
               <tbody>
-                {projects.map((p) => {
+                {filtered.map((p) => {
                   const statusMeta = STATUS_LABELS[p.status] ?? { label: p.status, color: 'bg-gray-100 text-gray-600' };
                   return (
                     <tr key={p.id} className="border-t border-slate-100 transition hover:bg-[#f8fafc]">
                       <td className="px-4 py-3 font-mono text-xs text-gray-500">{p.reference}</td>
                       <td className="px-4 py-3 font-medium">{p.title}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">{p.clientName}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusMeta.color}`}>
                           {statusMeta.label}
@@ -181,9 +251,9 @@ export function ProjectListPage() {
           </div>
         )}
 
-        {!loading && !error && projects.length > 0 && (
+        {!loading && !error && filtered.length > 0 && (
           <div className="space-y-3 lg:hidden">
-            {projects.map((project) => {
+            {filtered.map((project) => {
               const statusMeta = STATUS_LABELS[project.status] ?? { label: project.status, color: 'bg-gray-100 text-gray-600' };
               return (
                 <article key={project.id} className="surface-card min-w-0 p-4">
@@ -191,6 +261,7 @@ export function ProjectListPage() {
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] text-slate-400">{project.reference}</p>
                       <h2 className="mt-1 break-words font-bold text-slate-900">{project.title}</h2>
+                      <p className="mt-0.5 text-xs text-slate-500">{project.clientName}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-medium ${statusMeta.color}`}>
                       {statusMeta.label}
@@ -269,11 +340,11 @@ export function ProjectListPage() {
                 <label htmlFor="project-client" className="mb-1.5 block text-sm font-semibold text-slate-700">Annonceur *</label>
                 {clientError ? (
                   <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{clientError}</p>
-                ) : clients.length === 0 ? (
+                ) : clients.length === 0 && !newClientOpen ? (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    Aucun annonceur disponible. Ajoutez d’abord un annonceur à la base de données.
+                    Aucun annonceur disponible : créez-en un ci-dessous.
                   </p>
-                ) : (
+                ) : clients.length === 0 ? null : (
                   <select
                     id="project-client"
                     required
@@ -287,6 +358,51 @@ export function ProjectListPage() {
                       </option>
                     ))}
                   </select>
+                )}
+                {newClientOpen ? (
+                  <div className="mt-2 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[1fr_140px]">
+                    <input
+                      aria-label="Nom du nouvel annonceur"
+                      maxLength={150}
+                      value={newClientName}
+                      onChange={(event) => setNewClientName(event.target.value)}
+                      placeholder="Nom de l’annonceur"
+                      className="form-control !min-h-[38px] !py-1.5"
+                    />
+                    <input
+                      aria-label="Secteur du nouvel annonceur"
+                      maxLength={50}
+                      value={newClientSector}
+                      onChange={(event) => setNewClientSector(event.target.value)}
+                      placeholder="Secteur (facultatif)"
+                      className="form-control !min-h-[38px] !py-1.5"
+                    />
+                    <div className="flex gap-2 sm:col-span-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCreateClient()}
+                        disabled={creatingClient}
+                        className="h-9 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        {creatingClient ? 'Création…' : 'Créer l’annonceur'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewClientOpen(false)}
+                        className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setNewClientOpen(true)}
+                    className="mt-2 text-xs font-semibold text-[#0055B8] hover:underline"
+                  >
+                    + Nouvel annonceur
+                  </button>
                 )}
               </div>
 
@@ -345,7 +461,7 @@ export function ProjectListPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={creating || clients.length === 0 || Boolean(clientError)}
+                  disabled={creating || !clientId || Boolean(clientError)}
                   className="h-10 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {creating ? 'Création…' : 'Créer le projet'}

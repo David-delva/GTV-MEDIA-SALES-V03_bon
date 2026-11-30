@@ -8,7 +8,13 @@ from typing import Any
 from audience.models import AudienceDataset
 from pricing.models import RateCard, RateCardLine
 
-from .engine.scoring_engine import CRITERIA, DEFAULT_WEIGHTS, Audience, RateLine, score_campaign_option
+from .engine.scoring_engine import (
+    CRITERIA,
+    DEFAULT_WEIGHTS,
+    Audience,
+    RateLine,
+    score_campaign_option,
+)
 from .models import ScoringWeightSet
 
 

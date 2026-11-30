@@ -3,6 +3,7 @@
 
     GET    /api/projects                              liste (filtres : status, clientId, ownerId, q)
     GET    /api/projects/:id
+    PATCH  /api/projects/:id                          ADMIN, COMMERCIAL (propriétaire), brouillon
     POST   /api/projects                              ADMIN, COMMERCIAL
     PATCH  /api/projects/:id/status                   ADMIN, COMMERCIAL (propriétaire)
     POST   /api/projects/:id/submit                   fige scoring_snapshot, statut SUBMITTED
@@ -10,6 +11,8 @@
     POST   /api/projects/:id/follow-ups               ADMIN, COMMERCIAL (propriétaire)
     PATCH  /api/projects/:id/follow-ups/:followUpId
     DELETE /api/projects/:id/follow-ups/:followUpId
+    GET    /api/projects/:id/simulations              simulations sauvegardées (récentes en tête)
+    POST   /api/projects/:id/simulations              ADMIN, COMMERCIAL (propriétaire), brouillon
 
 Visibilité : voir ``projects.services.visible_projects``.
 """
@@ -37,12 +40,17 @@ from .serializers import (
     ProjectSerializer,
     ProjectStatusSerializer,
     ProjectSubmitSerializer,
+    ProjectUpdateSerializer,
+    SimulationCreateSerializer,
+    SimulationSerializer,
 )
 from .services import (
     change_status,
     ensure_can_write,
     get_visible_project,
+    save_simulation,
     submit_project,
+    update_project,
     visible_projects,
 )
 
@@ -93,8 +101,38 @@ class ProjectListCreateView(APIView):
 
 
 class ProjectDetailView(APIView):
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [WRITERS()]
+
     def get(self, request, project_id):
         return Response(ProjectSerializer(get_visible_project(request.user, project_id)).data)
+
+    def patch(self, request, project_id):
+        serializer = ProjectUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        project = update_project(
+            project_id, serializer.validated_data, user=request.user, request=request
+        )
+        project = get_visible_project(request.user, project.id)  # client/owner à jour
+        return Response(ProjectSerializer(project).data)
+
+
+class SimulationListCreateView(APIView):
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [WRITERS()]
+
+    def get(self, request, project_id):
+        project = get_visible_project(request.user, project_id)
+        simulations = project.simulations.order_by("-created_at")[:20]
+        return Response(SimulationSerializer(simulations, many=True).data)
+
+    def post(self, request, project_id):
+        serializer = SimulationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        simulation = save_simulation(
+            project_id, serializer.validated_data, user=request.user, request=request
+        )
+        return Response(SimulationSerializer(simulation).data, status=201)
 
 
 class ProjectStatusView(APIView):

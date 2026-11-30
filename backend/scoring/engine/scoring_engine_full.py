@@ -92,7 +92,7 @@ class FullWeightSet:
     repetition_targets: Mapping[str, float]  # passages recommandés par objectif (C5)
 
     @classmethod
-    def from_model(cls, weight_set: Any) -> "FullWeightSet":
+    def from_model(cls, weight_set: Any) -> FullWeightSet:
         """Construit l'entrée depuis un ``scoring.models.ScoringWeightSet`` (M8)."""
         return cls(
             id=str(weight_set.id),

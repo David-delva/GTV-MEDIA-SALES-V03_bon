@@ -2,6 +2,8 @@
 """Grilles tarifaires (J2 à J6, J10).
 
     GET    /api/rate-cards/active                          grille par défaut + lignes (tous rôles)
+    GET    /api/rate-cards/:id                             une grille publiée + lignes (tous rôles ;
+                                                           brouillons réservés à ADMIN)
     GET    /api/admin/rate-cards                           toutes les grilles (ADMIN)
     POST   /api/rate-cards                                 crée un BROUILLON (ADMIN)
     POST   /api/admin/rate-cards/:id/lines                 ajoute une ligne (ADMIN, brouillon)
@@ -18,6 +20,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Role
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
@@ -27,6 +30,7 @@ from .serializers import (
     ActiveRateCardSerializer,
     AdminRateCardSerializer,
     RateCardCreateSerializer,
+    RateCardDetailSerializer,
     RateCardLineInputSerializer,
     RateCardLineSerializer,
 )
@@ -55,6 +59,17 @@ class ActiveRateCardView(APIView):
     def get(self, request):
         card = RateCard.objects.prefetch_related(LINES_PREFETCH).get(pk=get_default_rate_card().pk)
         return Response(ActiveRateCardSerializer(card).data)
+
+
+class RateCardDetailView(APIView):
+    """Grille rattachée à un projet : un projet garde SA grille même après l'activation d'une
+    nouvelle (l'ancienne est alors archivée). Un brouillon n'est visible que d'un ADMIN."""
+
+    def get(self, request, card_id):
+        qs = RateCard.objects.prefetch_related(LINES_PREFETCH)
+        if request.user.role != Role.ADMIN:
+            qs = qs.exclude(status=RateCard.Status.DRAFT)
+        return Response(RateCardDetailSerializer(get_object_or_404(qs, pk=card_id)).data)
 
 
 class AdminRateCardListView(APIView):

@@ -1,5 +1,6 @@
-from .base import *  # noqa: F403
 from gtvmediasales.env import get_bool
+
+from .base import *  # noqa: F403
 
 DEBUG = get_bool("DEBUG", True)
 

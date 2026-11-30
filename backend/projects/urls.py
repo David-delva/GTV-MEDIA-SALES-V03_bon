@@ -21,4 +21,9 @@ urlpatterns = [
         views.FollowUpDetailView.as_view(),
         name="project-follow-up",
     ),
+    path(
+        "projects/<uuid:project_id>/simulations",
+        views.SimulationListCreateView.as_view(),
+        name="project-simulations",
+    ),
 ]

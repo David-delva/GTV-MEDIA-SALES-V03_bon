@@ -3,6 +3,7 @@
 
     GET   /api/admin/users              liste
     POST  /api/admin/users              crée un compte
+    PATCH /api/admin/users/:id          nom, rôle, réinitialisation du mot de passe
     PATCH /api/admin/users/:id/active   active / désactive
 
 Le mot de passe n'est jamais renvoyé ni journalisé. Désactiver un compte invalide ses sessions
@@ -19,7 +20,11 @@ from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
 
-from .admin_serializers import AdminUserCreateSerializer, AdminUserSerializer
+from .admin_serializers import (
+    AdminUserCreateSerializer,
+    AdminUserSerializer,
+    AdminUserUpdateSerializer,
+)
 from .models import User
 
 
@@ -56,6 +61,43 @@ class AdminUserListCreateView(APIView):
         except IntegrityError:  # deux créations simultanées avec la même adresse
             raise _email_taken() from None
         return Response(AdminUserSerializer(user).data, status=201)
+
+
+class AdminUserDetailView(APIView):
+    permission_classes = [HasRole("ADMIN")]
+
+    def patch(self, request, user_id):
+        with transaction.atomic():
+            user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+            serializer = AdminUserUpdateSerializer(data=request.data, context={"user": user})
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            before = {"name": user.name, "role": user.role}
+            fields = []
+            if "name" in data:
+                user.name = data["name"].strip()
+                fields.append("name")
+            if "role" in data:
+                user.role = data["role"]
+                fields.append("role")
+            if "password" in data:  # invalide les sessions ouvertes de ce compte
+                user.set_password(data["password"])
+                fields.append("password")
+            user.save(update_fields=fields)  # LastAdminError (409) si dernier ADMIN rétrogradé
+            write_audit(
+                "USER_UPDATED",
+                entity="user",
+                entity_id=user.id,
+                user=request.user,
+                request=request,
+                before=before,
+                after={
+                    "name": user.name,
+                    "role": user.role,
+                    "password_reset": "password" in data,  # jamais le mot de passe lui-même
+                },
+            )
+        return Response(AdminUserSerializer(user).data)
 
 
 class AdminUserActiveView(APIView):

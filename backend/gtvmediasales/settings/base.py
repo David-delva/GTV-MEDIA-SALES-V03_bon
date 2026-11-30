@@ -14,7 +14,7 @@ SECRET_KEY = get_secret_key()
 
 ALLOWED_HOSTS = get_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = get_list("CSRF_TRUSTED_ORIGINS")
-CORS_ALLOWED_ORIGINS = get_list("CORS_ALLOWED_ORIGINS")  # django-cors-headers non installé : voir plan A7
+CORS_ALLOWED_ORIGINS = get_list("CORS_ALLOWED_ORIGINS")  # lu par core.middleware.CorsMiddleware (dev : http://localhost:5173)
 TRUST_PROXY = get_bool("TRUST_PROXY", False)  # lu par le limiteur de tentatives (IP client)
 
 # Espace visiteur public (partie L)
@@ -49,6 +49,7 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
+    "core.middleware.CorsMiddleware",  # dev : frontend Vite :5173 -> Django :8000 (inactif si CORS_ALLOWED_ORIGINS est vide)
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.NoStoreAuthMiddleware",  # H7 : Cache-Control no-store sur /api/auth/*
     "django.contrib.sessions.middleware.SessionMiddleware",

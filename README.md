@@ -35,8 +35,13 @@ Prérequis : Python 3.14, Node.js 22, PostgreSQL, `make` (`uv` recommandé).
 make setup          # .env, venv, dépendances, DJANGO_SECRET_KEY, base, migrations
 # Renseigner DB_PASSWORD dans .env avant make db-create / migrate si nécessaire
 make create-user ARGS='--email admin@gtv.ga --name "Admin GTV" --role ADMIN'
+make seed           # formats, grille active, audiences, clients de démo (fictifs, idempotent)
 make dev            # Django (:8000) + Vite (:5173)
 ```
+
+Démarrage express en développement : `make seed ARGS="--with-users"` crée aussi trois comptes de démo
+(`admin@gtv.ga`, `commercial@gtv.ga`, `lecteur@gtv.ga`) avec le mot de passe `SEED_PASSWORD`
+(défaut de développement affiché par la commande). Refusé hors `DEBUG` sauf `--force`.
 
 Sans `make` : `npm run dev`, `npm run migrate`, `npm run create-user -- --email … --name … --role ADMIN`
 (les scripts racine délèguent au Makefile / à `manage.py`).
@@ -87,6 +92,20 @@ Erreurs au format `{ "error": { "code", "message" } }` : `VALIDATION_ERROR` (400
 `ACCOUNT_DISABLED` (403), `TOO_MANY_ATTEMPTS` (429, en-tête `Retry-After`). 5 échecs par couple IP + e-mail ou 30 par IP bloquent
 la connexion 15 minutes. Un mot de passe modifié ou un compte désactivé invalide les sessions existantes (comportement natif de Django).
 Les connexions sont journalisées dans `core.AuditLog`. Réponses de succès : `{ "data": … }`, JSON en camelCase.
+
+## Principales routes de l'API
+
+| Domaine | Routes |
+|---|---|
+| Compte | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/password` (garde la session courante) |
+| Catalogue | `GET /formats` ; ADMIN : `GET/POST /admin/formats`, `PATCH /admin/formats/:id` |
+| Tarifs | `GET /rate-cards/active`, `GET /rate-cards/:id` (grille d'un projet, même archivée) ; ADMIN : `POST /rate-cards`, lignes, activation |
+| Clients | `GET /clients`, `POST /clients` (ADMIN, COMMERCIAL) ; ADMIN : `GET/POST /admin/clients`, `PATCH /admin/clients/:id[/active]` |
+| Projets | `GET/POST /projects`, `GET/PATCH /projects/:id` (brouillon), `PATCH …/status`, `POST …/submit` |
+| Plan média | `GET/POST /projects/:id/simulations` : prix relus dans la grille, remise plafonnée, totaux recalculés en `Decimal` |
+| Relances | `GET/POST /projects/:id/follow-ups`, `PATCH/DELETE …/follow-ups/:id` |
+| Administration | `GET/POST /admin/users`, `PATCH /admin/users/:id` (nom, rôle, mot de passe), `PATCH …/active`, `GET /admin/dashboard` |
+| Visiteurs | `/public/catalog`, `/public/scoring/batch`, `/public/quote-requests[/:token]`, `/visitor/quote-requests[/:ref/status]` |
 
 ## Rôles
 

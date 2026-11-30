@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { useSimulatorStore } from '../../store/simulatorStore';
+import { PasswordDialog } from '../account/PasswordDialog';
 
 export function GtvLogo({ compact = false }: { compact?: boolean }) {
   return (
@@ -31,6 +33,16 @@ export function AppShell({
 }) {
   const location = useLocation();
   const { user, logout } = useAuthStore();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  const handleLogout = async () => {
+    const { isDirty, lines } = useSimulatorStore.getState();
+    if (isDirty && lines.length > 0 && !window.confirm('Des modifications du plan média ne sont pas enregistrées. Se déconnecter quand même ?')) {
+      return;
+    }
+    useSimulatorStore.getState().reset(); // pas de plan d'un autre compte après reconnexion
+    await logout();
+  };
   const onProjects = location.pathname.startsWith('/projects');
   const onRequests = location.pathname.startsWith('/demandes-visiteurs');
   const onAdmin = location.pathname.startsWith('/admin');
@@ -81,12 +93,18 @@ export function AppShell({
             <div className="text-sm font-semibold text-slate-800">{user?.name ?? 'Utilisateur'}</div>
             <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{user?.role}</div>
           </div>
-          <div className="grid h-9 w-9 place-items-center rounded-full bg-[#eef3fb] text-xs font-bold text-[#0055B8]">
-            {(user?.name ?? 'U').charAt(0).toUpperCase()}
-          </div>
           <button
             type="button"
-            onClick={logout}
+            onClick={() => setPasswordOpen(true)}
+            title="Changer mon mot de passe"
+            aria-label="Changer mon mot de passe"
+            className="grid h-9 w-9 place-items-center rounded-full bg-[#eef3fb] text-xs font-bold text-[#0055B8] transition hover:ring-2 hover:ring-[#0055B8]/20"
+          >
+            {(user?.name ?? 'U').charAt(0).toUpperCase()}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
             className="ml-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 sm:px-3"
           >
             Quitter
@@ -102,6 +120,7 @@ export function AppShell({
       )}
 
       {children}
+      {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
     </div>
   );
 }

@@ -2,8 +2,12 @@
 from rest_framework import serializers
 
 from crm.models import Client
+from pricing.models import RateCardLine
 
-from .models import Project, ProjectFollowUp
+from .models import Project, ProjectFollowUp, Simulation
+
+MAX_SIMULATION_LINES = 200
+MAX_LINE_QUANTITY = 100_000
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -66,6 +70,10 @@ class ProjectCreateSerializer(serializers.Serializer):
         return attrs
 
 
+class ProjectUpdateSerializer(ProjectCreateSerializer):
+    """``PATCH /projects/:id`` : mêmes champs que la création, tous facultatifs (partial)."""
+
+
 class ProjectStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Project.Status.choices)
 
@@ -110,3 +118,66 @@ class FollowUpUpdateSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=2000, required=False)
     due_date = serializers.DateField(required=False)
     completed = serializers.BooleanField(required=False)
+
+
+# ── Simulations sauvegardées ─────────────────────────────────────────────────
+
+
+class SimulationLineInputSerializer(serializers.Serializer):
+    """Choix du commercial pour une ligne : le prix est relu dans la grille, jamais reçu."""
+
+    format_id = serializers.UUIDField()
+    daypart = serializers.ChoiceField(choices=RateCardLine.Daypart.choices)
+    channel = serializers.CharField(max_length=50)
+    quantity = serializers.IntegerField(min_value=0, max_value=MAX_LINE_QUANTITY)
+    discount_pct = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0
+    )
+    is_locked = serializers.BooleanField(default=False)
+    scoring = serializers.JSONField(required=False, allow_null=True)  # conservé pour l'affichage
+
+
+class SimulationCreateSerializer(serializers.Serializer):
+    label = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
+    lines = SimulationLineInputSerializer(many=True, max_length=MAX_SIMULATION_LINES)
+
+    def validate_lines(self, lines):
+        keys = [(str(i["format_id"]), i["daypart"], i["channel"]) for i in lines]
+        if len(keys) != len(set(keys)):
+            raise serializers.ValidationError("Une même option ne peut figurer deux fois dans le plan.")
+        return lines
+
+
+class SimulationSerializer(serializers.ModelSerializer):
+    """Simulation restituée au simulateur : lignes enrichies (libellés, prix) + totaux."""
+
+    project_id = serializers.UUIDField(read_only=True)
+    rate_card_id = serializers.UUIDField(read_only=True)
+    lines = serializers.SerializerMethodField()
+    total_gross = serializers.SerializerMethodField()
+    tva_rate = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Simulation
+        fields = (
+            "id",
+            "project_id",
+            "rate_card_id",
+            "label",
+            "lines",
+            "total_gross",
+            "total_ht",
+            "total_ttc",
+            "tva_rate",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_lines(self, obj) -> list:
+        return (obj.outputs or {}).get("lines", [])
+
+    def get_total_gross(self, obj):
+        return (obj.outputs or {}).get("total_gross")
+
+    def get_tva_rate(self, obj):
+        return (obj.outputs or {}).get("tva_rate")

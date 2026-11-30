@@ -1,9 +1,6 @@
 """F7 — valeurs initiales de ``setting`` (SQL 003).
 
-⏳ FICHIER EN ATTENTE : le préfixe ``_`` le fait ignorer par Django.
-À activer en G1, une fois ``makemigrations core`` exécuté :
-    git mv core/migrations/_0002_seed_settings.py core/migrations/0002_seed_settings.py
-puis vérifier que ``dependencies`` pointe bien vers la migration initiale générée.
+Activée (G1) : migration de données appliquée après 0001_initial.
 """
 
 from django.db import migrations

@@ -5,6 +5,7 @@
     POST /api/auth/login    { email, password } -> { data: { user } }        (cookie ``sessionid``)
     POST /api/auth/logout   détruit la session                                -> 204
     GET  /api/auth/me       { data: { user } } ou 401 UNAUTHENTICATED
+    POST /api/auth/password { currentPassword, newPassword } -> 204 (la session reste ouverte)
 
 Tout POST doit envoyer l'en-tête ``X-CSRFToken`` (valeur du cookie ``csrftoken``).
 Remplace ``authService.ts`` et ``auth.routes.ts``.
@@ -15,7 +16,7 @@ import secrets
 from functools import lru_cache
 from typing import Any
 
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import check_password, make_password
 from django.middleware.csrf import get_token
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -28,7 +29,7 @@ from core.utils import get_client_ip
 
 from .authentication import CsrfEnforcedSessionAuthentication
 from .models import User, normalize_email
-from .serializers import AuthUserSerializer
+from .serializers import AuthUserSerializer, PasswordChangeSerializer
 from .throttling import LoginLimiter
 
 limiter = LoginLimiter()
@@ -140,3 +141,20 @@ class MeView(APIView):
 
     def get(self, request):
         return Response({"user": AuthUserSerializer(request.user).data})
+
+
+class PasswordChangeView(APIView):
+    """Changement de son propre mot de passe. Les AUTRES sessions du compte sont invalidées
+    (comportement natif de Django) ; ``update_session_auth_hash`` garde la session courante."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        update_session_auth_hash(request, user)
+        write_audit("PASSWORD_CHANGED", entity="user", user=user, entity_id=user.id, request=request)
+        return Response(status=204)

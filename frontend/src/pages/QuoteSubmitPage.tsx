@@ -14,6 +14,7 @@ import { QuoteSummaryTable } from '../components/quote/QuoteSummaryTable';
 import { ScoringRadarChart } from '../components/quote/ScoringRadarChart';
 import { useSimulatorStore } from '../store/simulatorStore';
 import { useQuoteSubmit } from '../hooks/useQuoteSubmit';
+import { useSimulatorSync } from '../hooks/useSimulatorSync';
 import { projectsApi } from '../services/api';
 import type { ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
@@ -27,16 +28,22 @@ interface QuoteSubmitPageProps {
 export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPageProps) {
   const [project, setProject]         = useState<ProjectDto | null>(null);
   const [loadingProject, setLoading]  = useState(true);
+  const [loadError, setLoadError]     = useState<string | null>(null);
   const [confirmed, setConfirmed]     = useState(false);
 
   const { lines, computed, budgetTarget } = useSimulatorStore();
   const { status, error, submit }         = useQuoteSubmit();
+  // Après un rafraîchissement de page, le plan est rechargé depuis le serveur
+  const { isRestoring, restoreError }     = useSimulatorSync(project);
 
   // Chargement des métadonnées du projet (titre, client, dates)
   useEffect(() => {
     let cancelled = false;
     projectsApi.getOne(projectId)
       .then(({ data }) => { if (!cancelled) setProject(data); })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Projet introuvable.');
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [projectId]);
@@ -49,7 +56,36 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
     }
   }, [status, onSuccess]);
 
-  if (loadingProject) return <PageLoader />;
+  if (loadingProject || isRestoring) return <PageLoader />;
+
+  if (loadError || !project) {
+    return (
+      <AppShell eyebrow="Récapitulatif" title="Projet indisponible">
+        <div className="mx-auto max-w-xl px-5 py-12">
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+            {loadError ?? 'Projet introuvable.'}
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // Succès : le store est réinitialisé, on affiche la confirmation jusqu'à la redirection
+  if (status === 'success') {
+    return (
+      <AppShell eyebrow={`${project.reference} — Récapitulatif`} title="Devis soumis">
+        <div className="flex min-h-[420px] items-center justify-center px-5">
+          <div role="status" className="surface-card max-w-md px-8 py-10 text-center">
+            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-xl text-emerald-600">✓</div>
+            <p className="font-semibold text-slate-800">Devis soumis avec succès</p>
+            <p className="mt-1 text-sm text-slate-500">Redirection vers vos projets…</p>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const isDraft = project.status === 'DRAFT';
 
   // Garde : ne pas soumettre un plan vide
   if (lines.length === 0) {
@@ -70,6 +106,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
   }
 
   const isOverBudget = computed.warnings.some((w) => w.type === 'OVER_BUDGET');
+  const canClickSubmit = isDraft && confirmed && status !== 'loading';
 
   return (
     <AppShell
@@ -96,11 +133,18 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
 
       <main className="space-y-6">
 
+        {restoreError && (
+          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            Le dernier plan enregistré n’a pas pu être rechargé : {restoreError}
+          </div>
+        )}
+
         {/* Bloc métadonnées projet */}
-        {project && (
+        {(
           <section className="surface-card grid grid-cols-1 gap-5 p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <MetaField label="Référence"      value={project.reference} />
-            <MetaField label="Statut"         value={project.status} />
+            <MetaField label="Annonceur"      value={project.clientName} />
+            <MetaField label="Statut"         value={STATUS_LABELS[project.status] ?? project.status} />
             <MetaField label="Début campagne" value={project.campaignStart ?? '[À REMPLIR]'} />
             <MetaField label="Fin campagne"   value={project.campaignEnd   ?? '[À REMPLIR]'} />
             <MetaField
@@ -148,7 +192,14 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
           </div>
         )}
 
+        {!isDraft && (
+          <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 print:hidden">
+            Ce projet a déjà été soumis : le plan média ci-dessus est figé.
+          </div>
+        )}
+
         {/* Bloc de confirmation et soumission */}
+        {isDraft && (
         <section className="surface-card p-5 space-y-4 print:hidden">
           <h2 className="text-base font-bold text-slate-800">Soumettre le devis</h2>
 
@@ -178,27 +229,20 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
             </div>
           )}
 
-          {/* Succès */}
-          {status === 'success' && (
-            <div role="status" className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-3">
-              ✓ Devis soumis avec succès. Redirection en cours…
-            </div>
-          )}
-
           <div className="flex flex-col-reverse gap-3 sm:flex-row">
             <button
               onClick={onBack}
-              disabled={status === 'loading' || status === 'success'}
+              disabled={status === 'loading'}
               className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
               ← Modifier le plan
             </button>
             <button
-              onClick={() => submit(projectId)}
-              disabled={!confirmed || status === 'loading' || status === 'success'}
+              onClick={() => void submit(project)}
+              disabled={!canClickSubmit}
               aria-busy={status === 'loading'}
               className={`h-10 rounded-lg px-5 text-sm font-bold transition-colors ${
-                confirmed && status === 'idle'
+                canClickSubmit
                   ? 'bg-[#0055B8] text-white shadow-[0_8px_18px_rgba(0,85,184,0.14)] hover:bg-[#00338D]'
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
@@ -207,11 +251,20 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
             </button>
           </div>
         </section>
+        )}
       </main>
       </div>
     </AppShell>
   );
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Brouillon',
+  SUBMITTED: 'Soumis',
+  NEGOTIATION: 'Négociation',
+  CLOSED_WON: 'Gagné',
+  CLOSED_LOST: 'Perdu',
+};
 
 // ── Sous-composants ───────────────────────────────────────────────────────────
 

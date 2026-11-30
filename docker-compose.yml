@@ -1,6 +1,6 @@
 # docker-compose.yml — environnement de DÉVELOPPEMENT : PostgreSQL + Django + Vite.
 # Usage : cp .env.example .env (renseigner DB_PASSWORD et DJANGO_SECRET_KEY), puis `docker compose up --build`.
-# Frontend : http://localhost:5173   API : http://localhost:8000/api   (même origine via le proxy Vite)
+# Frontend : http://localhost:5173   API : http://localhost:8000/api   (le navigateur appelle Django directement, CORS activé)
 services:
   db:
     image: postgres:17
@@ -26,6 +26,8 @@ services:
       DJANGO_SETTINGS_MODULE: gtvmediasales.settings.dev
       DB_HOST: db
       ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     volumes:
       - ./backend:/app/backend
     ports:
@@ -38,8 +40,6 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-    environment:
-      VITE_PROXY_TARGET: http://backend:8000
     volumes:
       - ./frontend/src:/app/frontend/src
     ports:

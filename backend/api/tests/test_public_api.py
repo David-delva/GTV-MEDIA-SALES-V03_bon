@@ -10,8 +10,12 @@ from rest_framework.test import APIClient
 from accounts.models import Role
 from core.models import AuditLog, Notification, Setting
 from core.tests.factories import (
-    client_for, create_format, create_line, create_rate_card,
-    create_user, setup_catalog,
+    client_for,
+    create_format,
+    create_line,
+    create_rate_card,
+    create_user,
+    setup_catalog,
 )
 from crm.models import Advertiser, Contact
 from quotes.models import QuoteRequest, TrackingToken
@@ -196,7 +200,8 @@ def test_validation_stricte(ctx, mutate):
 
 
 def test_secteur_interdit_via_setting(ctx):
-    Setting.objects.create(key="forbidden_sectors", value=["TABAC", "Armes"])
+    # la migration 0002 crée déjà la clé (liste vide) : on la met à jour
+    Setting.objects.update_or_create(key="forbidden_sectors", defaults={"value": ["TABAC", "Armes"]})
     r = submit(ctx, brief={**submission(ctx)["brief"], "sectorCode": "armes"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "FORBIDDEN_SECTOR"
     assert not Advertiser.objects.exists()

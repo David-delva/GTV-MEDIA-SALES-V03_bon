@@ -197,20 +197,20 @@
 - [x] F4. `core.Notification` : channel, template_code, recipient, payload, status, sent_at, error, created_at
 - [x] F5. `core.ImportJob` : kind, file_path, status (6 valeurs), rows_total/ok/error, error_report, FK uploaded_by, FK validated_by, activated_at, created_at
 - [x] F6. Rendre `AuditLog` **inaltérable** (`save()` refusé hors création via `_state.adding`, `update()`/`delete()` bloqués sur le queryset)
-- [x] F7. Migration de données : les 6 valeurs initiales de `setting` (`tva_rate`, `currency`, `basket_ttl_anon`, `basket_ttl_auth`, `forbidden_sectors`, `demo_mode`) ⏳ écrite dans `core/migrations/_0002_seed_settings.py` (ignorée par Django tant qu'elle porte le `_`) : la renommer en `0002_…` après `makemigrations` (G1)
+- [x] F7. Migration de données : les 6 valeurs initiales de `setting` (`tva_rate`, `currency`, `basket_ttl_anon`, `basket_ttl_auth`, `forbidden_sectors`, `demo_mode`) ✅ activée : `core/migrations/0002_seed_settings.py`
 
 ---
 
 ## Partie G — Migrations Django et base de données PostgreSQL
 
-- [ ] G1. `makemigrations` par app ; vérifier l'absence de dépendance circulaire (accounts ← pricing ← projects ← quotes)
+- [x] G1. `makemigrations` par app ; vérifier l'absence de dépendance circulaire (accounts ← pricing ← projects ← quotes) ✅ `makemigrations --check` : aucun changement en attente
 - [ ] G2. Relire chaque migration : `CheckConstraint` et `UniqueConstraint(condition=…)` bien créés
-- [ ] G3. `migrate` sur base vide : OK de bout en bout
+- [x] G3. `migrate` sur base vide : OK de bout en bout ✅ (y compris `core.0001`/`0002` et `accounts.0003`, restés non appliqués sur la base de dev)
 - [ ] G4. Table des sessions : `django.contrib.sessions` avec `SESSION_ENGINE = 'django.contrib.sessions.backends.db'` (stockées dans PostgreSQL)
 - [ ] G5. Base existante avec données ? Choisir : (a) repartir de zéro + script d'import, (b) `inspectdb` + `migrate --fake-initial` avec `db_table` alignés (voir Q1)
 - [ ] G6. Comparer le schéma final avec les anciens `.sql` (diff de `pg_dump --schema-only`)
 - [ ] G7. Archiver les anciens `.sql` dans `legacy-express/db/`
-- [ ] G8. Seed de dev : 1 format par catégorie, 1 support, 1 grille ACTIVE par défaut avec lignes, 1 jeu d'audience, 1 `ScoringWeightSet` actif
+- [x] G8. Seed de dev : 1 format par catégorie, 1 support, 1 grille ACTIVE par défaut avec lignes, 1 jeu d'audience, 1 `ScoringWeightSet` actif ✅ `make seed` (`core/management/commands/seed_demo.py`, idempotent, `--with-users` pour les comptes de démo)
 - [ ] G9. Planifier `python manage.py clearsessions` (purge des sessions expirées)
 
 ---
@@ -249,7 +249,7 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 - [x] `CSRF_TRUSTED_ORIGINS` renseigné pour le domaine du frontend
 - [x] Session **non** renouvelée à chaque requête (`SESSION_SAVE_EVERY_REQUEST = False`) sauf décision contraire (voir Q4)
 - [x] Révocation : désactiver un compte ou changer son mot de passe invalide les sessions existantes (comportement natif Django) — à **tester** (partie N)
-- [ ] Après changement de mot de passe par l'utilisateur lui-même : `update_session_auth_hash` pour ne pas le déconnecter ⏳ aucun endpoint de changement de mot de passe n'est prévu au plan : à appliquer s'il en est ajouté un
+- [x] Après changement de mot de passe par l'utilisateur lui-même : `update_session_auth_hash` pour ne pas le déconnecter ✅ `POST /api/auth/password` (+ réinitialisation par un ADMIN : `PATCH /api/admin/users/:id`)
 
 ### I3. Comportement conservé de l'ancien login
 - [x] Comparaison **à temps constant** : si l'email n'existe pas, hacher un mot de passe factice (anti-énumération)
@@ -360,7 +360,7 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 - [x] O5. `pages/LoginPage.tsx` : formulaire → `POST /auth/login` ; gestion des erreurs `INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`, `TOO_MANY_ATTEMPTS`
 - [x] O6. Bouton de déconnexion → `POST /auth/logout`
 - [x] O7. Nettoyer le `localStorage` de l'ancienne clé `gtv_token` (migration silencieuse)
-- [x] O8. Vérifier chaque appel de `api.ts` contre le nouveau backend (champs, statuts, codes d'erreur) ✅ routes confrontées aux `urls.py` ; ⚠️ `hooks/useScoring.ts` appelle encore l'ancienne route `/api/scoring` (inexistante, hook non utilisé) ; ⏳ typage/exécution (`npm install`, `tsc`, `vite`) à lancer avec le réseau
+- [x] O8. Vérifier chaque appel de `api.ts` contre le nouveau backend (champs, statuts, codes d'erreur) ✅ routes confrontées aux `urls.py` ; ✅ `hooks/useScoring.ts` (ancienne route `/api/scoring`, inutilisé) supprimé ; ⏳ typage/exécution (`npm install`, `tsc`, `vite`) à lancer avec le réseau
 
 ---
 
@@ -380,6 +380,17 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 - [ ] P12. Fusionner `migration-django` dans `main`
 
 ---
+
+## Partie Q — Audit et compléments (après migration)
+
+- [x] Q-1. Formats administrables : `GET/POST /api/admin/formats`, `PATCH /api/admin/formats/:id` + onglet « Formats »
+- [x] Q-2. Clients : création par un commercial depuis « Nouveau projet » (`POST /api/clients`), modification admin (`PATCH /api/admin/clients/:id`) + onglet « Clients »
+- [x] Q-3. Projet en brouillon modifiable (`PATCH /api/projects/:id`)
+- [x] Q-4. Plan média enregistré côté serveur (`GET/POST /api/projects/:id/simulations`, modèle `Simulation`) : plus de perte au rafraîchissement ; prix relus dans la grille, remise plafonnée
+- [x] Q-5. L'espace de travail utilise la grille DU projet (`GET /api/rate-cards/:id`), plus la grille active
+- [x] Q-6. Relances branchées dans l'espace de travail ; modification de compte (nom, rôle, mot de passe) en administration
+- [x] Q-7. Simulateur : suppression de ligne, pas de doublon, quantités entières, remise bornée, avertissement de modifications non enregistrées
+- [x] Q-8. `ruff` propre sur tout le backend (imports triés) ; recette HTTP de bout en bout (36 vérifications)
 
 ## Ordre d'exécution recommandé
 

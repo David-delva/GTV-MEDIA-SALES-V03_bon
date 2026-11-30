@@ -1,7 +1,13 @@
 import pytest
 
 from accounts.models import Role
-from core.tests.factories import client_for, create_audience, create_rate_card, create_user, setup_catalog
+from core.tests.factories import (
+    client_for,
+    create_audience,
+    create_rate_card,
+    create_user,
+    setup_catalog,
+)
 from scoring.models import ScoringWeightSet
 from scoring.services import active_weights
 
