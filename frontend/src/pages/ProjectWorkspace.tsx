@@ -2,23 +2,31 @@
 // GTV Media Sales — Page : ProjectWorkspace (version connectée)
 // Orchestre : chargement du projet et de SA grille, sélection de segment,
 // scoring batch, simulateur (restauré depuis le serveur), enregistrement du
-// plan, modification du projet, relances, navigation vers la soumission.
+// plan, modification du projet et de son statut, relances, création du devis.
 // =============================================================================
 
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CampaignAssistant } from '../components/assistant/CampaignAssistant';
 import { SimulatorPanel } from '../components/simulator/SimulatorPanel';
+import { NewSegmentDialog } from '../components/project/NewSegmentDialog';
 import { FollowUpsPanel } from '../components/project/FollowUpsPanel';
+import { ProjectQuotesPanel } from '../components/project/ProjectQuotesPanel';
 import { ProjectEditDialog } from '../components/project/ProjectEditDialog';
 import { useWorkspaceData } from '../hooks/useWorkspaceData';
 import { useSimulatorSync } from '../hooks/useSimulatorSync';
 import { useSimulationSave } from '../hooks/useSimulationSave';
 import { useSimulatorStore } from '../store/simulatorStore';
+import { useTva, vatTotals } from '../hooks/useTva';
 import { useAuthStore } from '../store/authStore';
 import { projectsApi } from '../services/api';
 import type { ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
+
+const STATUS_TRANSITIONS: Record<string, string[]> = {
+  SUBMITTED: ['NEGOTIATION', 'CLOSED_WON', 'CLOSED_LOST'],
+  NEGOTIATION: ['CLOSED_WON', 'CLOSED_LOST'],
+};
 
 interface ProjectWorkspaceProps {
   projectId: string;
@@ -41,7 +49,10 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
   const [loadingProject, setLoadingP]   = useState(true);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [editOpen, setEditOpen]         = useState(false);
+  const [segmentOpen, setSegmentOpen]   = useState(false);
   const [notice, setNotice]             = useState<string | null>(null);
+  const [statusError, setStatusError]   = useState<string | null>(null);
+  const [changingStatus, setChanging]   = useState(false);
 
   const {
     availableSegments,
@@ -52,6 +63,9 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
     error: dataError,
     optionsError,
     fetchOptionsForSegment,
+    createSegment,
+    formats,
+    reloadRateCard,
   } = useWorkspaceData(project?.rateCardId);
 
   // Restaure le plan enregistré (ou le plan figé) du projet
@@ -59,6 +73,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
   const { save, isSaving, error: saveError, clearError } = useSimulationSave();
 
   const { lines, computed, isDirty, lastSavedAt, setBudgetTarget } = useSimulatorStore();
+  const tvaRate = useTva();
 
   // Chargement du projet
   useEffect(() => {
@@ -71,9 +86,9 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Déclenche le scoring quand le segment change
+  // Classe les offres à l'ouverture, puis à chaque changement de segment
   useEffect(() => {
-    if (targetSegment) fetchOptionsForSegment(targetSegment);
+    void fetchOptionsForSegment(targetSegment);
   }, [targetSegment, rateCard]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Avertit avant de quitter la page avec des modifications non enregistrées
@@ -116,13 +131,30 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
   };
 
   const canSubmit = lines.length > 0 && canEdit;
+  const transitions = canWrite ? STATUS_TRANSITIONS[project.status] ?? [] : [];
+
+  const handleStatusChange = async (status: string) => {
+    if (status.startsWith('CLOSED_') && !window.confirm(`Passer le projet à « ${STATUS_LABELS[status]} » ? Ce statut est définitif.`)) return;
+    setNotice(null);
+    setStatusError(null);
+    setChanging(true);
+    try {
+      await projectsApi.updateStatus(project.id, status);
+      setProject({ ...project, status: status as ProjectDto['status'] });
+      setNotice('Le statut du projet a été mis à jour.');
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Impossible de changer le statut du projet.');
+    } finally {
+      setChanging(false);
+    }
+  };
 
   return (
     <AppShell eyebrow="Projet média" title={project.title}>
       <div className="flex min-h-[calc(100vh-147px)] flex-col">
       <header className="border-b border-slate-200/80 bg-white px-5 py-3 lg:px-8">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3">
-        <Link to="/projects" className="mr-1 text-slate-400 transition hover:text-[#0055B8]" aria-label="Retour aux projets">
+        <Link to="/projects" className="mr-1 text-slate-400 transition hover:text-[#0055B8]" aria-label="Retour aux commandes">
           ←
         </Link>
         <div className="min-w-[150px]">
@@ -132,6 +164,18 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">
               {STATUS_LABELS[project.status] ?? project.status}
             </span>
+            {transitions.length > 0 && (
+              <select
+                aria-label="Changer le statut du projet"
+                value=""
+                disabled={changingStatus}
+                onChange={(e) => { if (e.target.value) void handleStatusChange(e.target.value); }}
+                className="form-control !min-h-[32px] !w-auto !py-1 text-xs font-semibold"
+              >
+                <option value="" disabled>{changingStatus ? 'Mise à jour…' : 'Changer le statut'}</option>
+                {transitions.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+              </select>
+            )}
             {canEdit && (
               <button type="button" onClick={() => setEditOpen(true)} className="font-semibold text-[#0055B8] hover:underline">
                 Modifier
@@ -150,17 +194,16 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             value={targetSegment}
             onChange={(e) => setSegment(e.target.value)}
             className="form-control min-w-0 !min-h-[38px] w-full !py-1.5 sm:min-w-[180px] sm:w-auto"
-            disabled={availableSegments.length === 0}
           >
-            <option value="">-- Choisir un segment --</option>
+            <option value="">Tous publics (sans segment)</option>
             {availableSegments.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          {availableSegments.length === 0 && (
-            <span className="basis-full break-words text-xs text-amber-600">
-              ⚠ Aucune donnée d'audience disponible pour cette grille
-            </span>
+          {user && user.role !== 'VIEWER' && (
+            <button type="button" onClick={() => setSegmentOpen(true)} className="btn-secondary !py-1.5 text-xs">
+              + Nouveau segment
+            </button>
           )}
         </div>
 
@@ -168,9 +211,10 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
         <div className="ml-auto flex flex-wrap items-center justify-end gap-3 sm:gap-4">
           {project.budgetTarget ? (
             <div className="text-sm text-right">
-              <div className="font-semibold">{fmt(computed.totalNet)} XAF</div>
+              <div className="font-semibold">{fmt(computed.totalNet)} FCFA HT</div>
+              {tvaRate !== null && <div className="text-xs font-semibold text-[#0055B8]">{fmt(vatTotals(computed.totalNet, tvaRate).ttc)} FCFA TTC (TVA {tvaRate} %)</div>}
               <div className="text-xs text-gray-500">
-                sur {fmt(project.budgetTarget)} XAF cible
+                sur {fmt(project.budgetTarget)} FCFA cible
               </div>
             </div>
           ) : null}
@@ -199,13 +243,17 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
                 : 'bg-gray-200 text-gray-400 cursor-not-allowed'
             }`}
           >
-            {isDraft ? 'Préparer le devis' : 'Voir le récapitulatif'}
+            {isDraft ? 'Créer le devis' : 'Voir le récapitulatif'}
           </button>
         </div>
         </div>
       </header>
 
-      {(notice || saveError || restoreError || optionsError || !canEdit) && (
+      <div className="mx-auto w-full max-w-[1600px] px-5 pt-4 lg:px-8">
+        <ProjectQuotesPanel projectId={project.id} projectStatus={project.status} canWrite={canWrite} />
+      </div>
+
+      {(notice || statusError || saveError || restoreError || optionsError || !canEdit) && (
         <div className="mx-auto w-full max-w-[1600px] space-y-2 px-5 pt-4 lg:px-8">
           {!canEdit && (
             <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -215,6 +263,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             </p>
           )}
           {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{notice}</p>}
+          {statusError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{statusError}</p>}
           {saveError && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {saveError}
@@ -227,7 +276,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
       )}
 
       {/* Layout split-panel */}
-      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col overflow-visible lg:flex-row lg:overflow-hidden">
+      <main className="mx-auto mt-4 flex w-full max-w-[1600px] flex-1 flex-col overflow-visible lg:flex-row lg:overflow-hidden">
 
         {/* Panneau gauche : Assistant */}
         <aside className="w-full shrink-0 border-b border-slate-200 bg-white p-5 lg:w-[390px] lg:overflow-y-auto lg:border-b-0 lg:border-r">
@@ -238,6 +287,11 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             options={scoredOptions}
             isLoading={isLoadingOptions}
             targetSegment={targetSegment}
+            rateCardId={project.rateCardId}
+            formats={formats}
+            canManage={user?.role === 'ADMIN'}
+            canEditPlan={canEdit}
+            onChanged={reloadRateCard}
           />
         </aside>
 
@@ -253,6 +307,16 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
         </div>
       </main>
       </div>
+
+      {segmentOpen && (
+        <NewSegmentDialog
+          onClose={() => setSegmentOpen(false)}
+          onCreate={async (name) => {
+            setSegment(await createSegment(name));
+            setSegmentOpen(false);
+          }}
+        />
+      )}
 
       {editOpen && (
         <ProjectEditDialog
@@ -293,7 +357,7 @@ function WorkspaceError({ message }: { message: string }) {
         <p className="text-red-700 font-medium">Erreur de chargement</p>
         <p className="text-red-600 text-sm mt-1">{message}</p>
         <Link to="/projects" className="mt-4 inline-block text-sm font-semibold text-[#0055B8] hover:underline">
-          ← Retour aux projets
+          ← Retour aux commandes
         </Link>
       </div>
     </div>

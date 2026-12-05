@@ -9,6 +9,8 @@ import { useSimulatorStore } from '../../store/simulatorStore';
 import { ScoreBadge } from '../ui/ScoreBadge';
 import { lineNetPrice, lineGrossPrice } from '../../engine/simulatorEngine';
 import type { SimulatorLine } from '../../types/simulator';
+import { Fcfa } from '../ui/FormInputs';
+import { confirmRemoval } from './confirmRemoval';
 
 interface SimulatorLineRowProps {
   line: SimulatorLine;
@@ -90,15 +92,19 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
 
       {/* Budget net (rééquilibrage au blur) */}
       <td className="px-3 py-2">
+        <Fcfa className="w-36">
         <input
           type="text"
+          data-kind="number"
+          inputMode="decimal"
           value={localNetBudget}
           disabled={line.isLocked}
           onChange={(e) => setLocalNetBudget(e.target.value)}
           onBlur={handleNetBudgetBlur}
-          className="form-control !min-h-[34px] w-28 !px-2 !py-1 text-right disabled:bg-slate-100 font-mono"
+          className="form-control !min-h-[34px] w-full !py-1 !pl-2 !pr-14 text-right disabled:bg-slate-100 font-mono"
           aria-label={`Budget net pour ${line.formatLabel}`}
         />
+        </Fcfa>
       </td>
 
       {/* Prix brut (lecture seule) */}
@@ -119,7 +125,7 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
         </button>
         <button
           type="button"
-          onClick={() => removeLine(line.id)}
+          onClick={() => void confirmRemoval(line.formatLabel).then((yes) => { if (yes) removeLine(line.id); })}
           aria-label={`Retirer ${line.formatLabel} du plan`}
           title="Retirer du plan"
           className="ml-2 rounded px-1.5 text-base text-slate-300 transition hover:bg-red-50 hover:text-red-600"

@@ -13,7 +13,7 @@ def admin():
 
 
 def new_user(**over):
-    return {"email": "Nouveau@GTV.ga", "name": "Nouveau", "role": "COMMERCIAL", "password": "Tres-Solide-2026!", **over}
+    return {"email": "Nouveau@GTV.ga", "name": "Nouveau Compte", "role": "COMMERCIAL", "password": "Tres-Solide-2026!", **over}
 
 
 def test_liste_sans_mot_de_passe(admin):

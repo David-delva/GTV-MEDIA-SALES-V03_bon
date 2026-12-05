@@ -10,6 +10,12 @@
     PATCH  /api/admin/rate-cards/:id/lines/:lineId         modifie une ligne (ADMIN, brouillon)
     DELETE /api/admin/rate-cards/:id/lines/:lineId         supprime une ligne (ADMIN, brouillon)
     PATCH  /api/rate-cards/:id/activate                    active le brouillon (ADMIN)
+    POST   /api/rate-cards/:id/offers                      crée un Assistant de campagne (ADMIN)
+    PATCH  /api/rate-cards/:id/offers/:lineId              le modifie (ADMIN)
+    DELETE /api/rate-cards/:id/offers/:lineId              le met à la corbeille (ADMIN)
+
+Les routes ``offers`` agissent sur la grille quel que soit son statut (écran Assistant de
+campagne) ; les devis déjà créés gardent leurs prix, recopiés sur leurs lignes.
 
 Chaque action d'administration est inscrite au journal d'audit (J10).
 """
@@ -24,6 +30,8 @@ from accounts.models import Role
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
+from core.models import TrashItem
+from core.trash import move_to_trash
 
 from .models import RateCard, RateCardLine
 from .serializers import (
@@ -103,13 +111,15 @@ class RateCardCreateView(APIView):
 
 class RateCardLinesView(APIView):
     permission_classes = [HasRole("ADMIN")]
+    draft_only = True
 
     def post(self, request, card_id):
         serializer = RateCardLineInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
-            ensure_draft(card)
+            if self.draft_only:
+                ensure_draft(card)
             try:
                 with transaction.atomic():  # savepoint : un doublon n'abîme pas la transaction
                     line = RateCardLine.objects.create(rate_card=card, **serializer.validated_data)
@@ -132,13 +142,15 @@ class RateCardLinesView(APIView):
 
 class RateCardLineDetailView(APIView):
     permission_classes = [HasRole("ADMIN")]
+    draft_only = True
 
     def patch(self, request, card_id, line_id):
         serializer = RateCardLineInputSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
-            ensure_draft(card)
+            if self.draft_only:
+                ensure_draft(card)
             line = get_object_or_404(RateCardLine, pk=line_id, rate_card=card)
             before = _line_audit(line)
             for field, value in serializer.validated_data.items():
@@ -166,10 +178,12 @@ class RateCardLineDetailView(APIView):
     def delete(self, request, card_id, line_id):
         with transaction.atomic():
             card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
-            ensure_draft(card)
-            line = get_object_or_404(RateCardLine, pk=line_id, rate_card=card)
+            if self.draft_only:
+                ensure_draft(card)
+            line = get_object_or_404(RateCardLine.objects.select_related("format"), pk=line_id, rate_card=card)
             before = _line_audit(line)
-            line.delete()
+            label = f"{line.format.label} · {line.channel} · {line.get_daypart_display()} — grille « {card.name} »"
+            move_to_trash([line], kind=TrashItem.Kind.RATE_CARD_LINE, label=label, user=request.user)
             write_audit(
                 "RATE_CARD_LINE_REMOVED",
                 entity="rate_card",
@@ -179,6 +193,14 @@ class RateCardLineDetailView(APIView):
                 before=before,
             )
         return Response(status=204)
+
+
+class AssistantOfferListView(RateCardLinesView):
+    draft_only = False
+
+
+class AssistantOfferDetailView(RateCardLineDetailView):
+    draft_only = False
 
 
 class RateCardActivateView(APIView):

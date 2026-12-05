@@ -34,6 +34,10 @@ interface WorkspaceData {
   /** Erreur du scoring : n'empêche pas d'utiliser l'espace de travail. */
   optionsError: string | null;
   fetchOptionsForSegment: (segment: string) => Promise<void>;
+  /** Crée un segment cible, l'ajoute au menu et retourne son nom. */
+  createSegment: (name: string) => Promise<string>;
+  /** Relit la grille après l'ajout, la modification ou la suppression d'un assistant. */
+  reloadRateCard: () => Promise<void>;
 }
 
 // Option scorée enrichie avec les données tarifaires et le label format
@@ -41,6 +45,8 @@ export interface EnrichedScoredOption extends ScoredOptionDto {
   formatLabel: string;
   grossPriceUnit: number;
   discountMaxPct: number;
+  lineId: string;
+  isNegotiable: boolean;
 }
 
 export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
@@ -86,9 +92,21 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
     return () => { cancelled = true; };
   }, [projectRateCardId]);
 
-  // Scoring batch déclenché à la sélection d'un segment
+  const createSegment = useCallback(async (name: string) => {
+    const { data } = await audienceApi.create(name);
+    setSegments((current) => (current.includes(data.name)
+      ? current
+      : [...current, data.name].sort((a, b) => a.localeCompare(b, 'fr'))));
+    return data.name;
+  }, []);
+
+  // Classement des offres de la grille ; sans segment, elles sont proposées sans critère d'audience
   const fetchOptionsForSegment = useCallback(async (segment: string) => {
-    if (!rateCard || !segment) return;
+    if (!rateCard) return;
+    if (rateCard.lines.length === 0) {
+      setScoredOptions([]);
+      return;
+    }
 
     setLoadingOptions(true);
     setOptionsError(null);
@@ -114,6 +132,8 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
             formatLabel:    format.label,
             grossPriceUnit: rateLine.grossPrice,
             discountMaxPct: rateLine.discountMaxPct,
+            lineId:         rateLine.id,
+            isNegotiable:   rateLine.isNegotiable,
           } as EnrichedScoredOption;
         })
         .filter((o): o is EnrichedScoredOption => o !== null);
@@ -127,7 +147,15 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
     }
   }, [rateCard, formats]);
 
+  const reloadRateCard = useCallback(async () => {
+    if (!projectRateCardId) return;
+    const [card, list] = await Promise.all([rateCardsApi.getOne(projectRateCardId), formatsApi.list()]);
+    setFormats(list.data);
+    setRateCard(card.data);
+  }, [projectRateCardId]);
+
   return {
+    reloadRateCard,
     rateCard,
     formats,
     availableSegments,
@@ -137,6 +165,7 @@ export function useWorkspaceData(projectRateCardId?: string): WorkspaceData {
     error,
     optionsError,
     fetchOptionsForSegment,
+    createSegment,
   };
 }
 

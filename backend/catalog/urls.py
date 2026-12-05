@@ -10,4 +10,14 @@ urlpatterns = [
         views.AdminFormatDetailView.as_view(),
         name="admin-format-detail",
     ),
+    path(
+        "admin/formats/<uuid:format_id>/image",
+        views.AdminFormatImageView.as_view(),
+        name="admin-format-image",
+    ),
+    path(
+        "public/formats/<uuid:format_id>/image",
+        views.PublicFormatImageView.as_view(),
+        name="public-format-image",
+    ),
 ]

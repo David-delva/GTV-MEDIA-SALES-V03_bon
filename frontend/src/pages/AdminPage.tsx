@@ -1,55 +1,35 @@
-import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AppShell } from '../components/ui/AppShell';
 import { useAuthStore } from '../store/authStore';
-import { VisitorRequestInboxContent } from './VisitorRequestInboxPage';
+import { ExportButtons } from '../components/ui/TableTools';
 import { FormatsPanel } from '../components/admin/FormatsPanel';
-import { ClientsPanel } from '../components/admin/ClientsPanel';
+import { BillingSettingsPanel } from '../components/admin/BillingSettingsPanel';
 import { UserEditDialog } from '../components/admin/UserEditDialog';
 import {
   adminUsersApi,
   formatsApi,
-  projectsApi,
   rateCardsApi,
-  visitorApi,
   type AdminRateCardDto,
   type AdminUserDto,
   type FormatDto,
-  type ProjectDto,
-  type VisitorInboxItem,
 } from '../services/api';
+import { confirmAction } from '../components/ui/ConfirmDialog';
+import { Fcfa } from '../components/ui/FormInputs';
+import { fcfa } from '../utils/salesFormat';
 
-type AdminTab = 'overview' | 'rates' | 'formats' | 'clients' | 'users' | 'projects' | 'requests';
+type AdminTab = 'rates' | 'formats' | 'billing' | 'users';
 
 const TABS: Array<{ id: AdminTab; label: string }> = [
-  { id: 'overview', label: 'Vue d’ensemble' },
   { id: 'rates', label: 'Grilles tarifaires' },
   { id: 'formats', label: 'Formats' },
-  { id: 'clients', label: 'Clients' },
+  { id: 'billing', label: 'Facturation' },
   { id: 'users', label: 'Comptes' },
-  { id: 'projects', label: 'Projets' },
-  { id: 'requests', label: 'Demandes visiteurs' },
 ];
 
-const PROJECT_STATUS_LABELS: Record<string, string> = {
-  DRAFT: 'Brouillon',
-  SUBMITTED: 'Soumis',
-  NEGOTIATION: 'Négociation',
-  CLOSED_WON: 'Gagné',
-  CLOSED_LOST: 'Perdu',
-};
-
-const PROJECT_TRANSITIONS: Record<string, string[]> = {
-  SUBMITTED: ['NEGOTIATION', 'CLOSED_WON', 'CLOSED_LOST'],
-  NEGOTIATION: ['CLOSED_WON', 'CLOSED_LOST'],
-};
-
 export function AdminPage() {
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>('rates');
   const [users, setUsers] = useState<AdminUserDto[]>([]);
   const [rateCards, setRateCards] = useState<AdminRateCardDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [requests, setRequests] = useState<VisitorInboxItem[]>([]);
   const [formats, setFormats] = useState<FormatDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,17 +39,13 @@ export function AdminPage() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [userResponse, cardResponse, projectResponse, requestResponse, formatResponse] = await Promise.all([
+      const [userResponse, cardResponse, formatResponse] = await Promise.all([
         adminUsersApi.list(),
         rateCardsApi.listAdmin(),
-        projectsApi.list(),
-        visitorApi.inbox(),
         formatsApi.list(),
       ]);
       setUsers(userResponse.data);
       setRateCards(cardResponse.data);
-      setProjects(projectResponse.data);
-      setRequests(requestResponse.data);
       setFormats(formatResponse.data);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Impossible de charger les données administratives.');
@@ -80,16 +56,11 @@ export function AdminPage() {
 
   useEffect(() => { void loadData(); }, [loadData]);
 
-  const activeRateCard = rateCards.find((card) => card.status === 'ACTIVE');
-  const pendingRequests = requests.filter((request) =>
-    !['ACCEPTE', 'REFUSE', 'EXPIRE', 'CLOS'].includes(request.status)
-  ).length;
-  const activeUsers = users.filter((user) => user.isActive).length;
   return (
     <AppShell eyebrow="Espace sécurisé · Administrateur" title="Administration">
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-5 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-500">Pilotez les tarifs, les comptes et l’activité commerciale de GTV.</p>
+          <p className="text-sm text-slate-500">Réglez les tarifs, les formats, la facturation et les comptes.</p>
           <button type="button" onClick={() => void loadData()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
             Actualiser
           </button>
@@ -120,17 +91,6 @@ export function AdminPage() {
           <div className="surface-card px-5 py-16 text-center text-sm text-slate-500">Chargement de l’espace d’administration…</div>
         ) : (
           <div id={`admin-panel-${tab}`} role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-            {tab === 'overview' && (
-              <OverviewPanel
-                activeUsers={activeUsers}
-                usersCount={users.length}
-                projects={projects}
-                rateCard={activeRateCard}
-                requestsCount={pendingRequests}
-                loadedRequests={requests.length}
-                onSelect={setTab}
-              />
-            )}
             {tab === 'rates' && (
               <RateCardsPanel
                 cards={rateCards}
@@ -146,7 +106,7 @@ export function AdminPage() {
                 onChanged={() => { void formatsApi.list().then(({ data }) => setFormats(data)).catch(() => undefined); }}
               />
             )}
-            {tab === 'clients' && <ClientsPanel onNotice={setNotice} onError={setError} />}
+            {tab === 'billing' && <BillingSettingsPanel onNotice={setNotice} onError={setError} />}
             {tab === 'users' && (
               <UsersPanel
                 users={users}
@@ -154,102 +114,10 @@ export function AdminPage() {
                 onError={setError}
               />
             )}
-            {tab === 'projects' && (
-              <ProjectsPanel
-                projects={projects}
-                onChanged={(id, status) => {
-                  setProjects((current) => current.map((project) => project.id === id ? { ...project, status } : project));
-                  setNotice('Le statut du projet a été mis à jour.');
-                }}
-                onError={setError}
-              />
-            )}
-            {tab === 'requests' && <VisitorRequestInboxContent />}
           </div>
         )}
       </main>
     </AppShell>
-  );
-}
-
-function OverviewPanel({
-  activeUsers,
-  usersCount,
-  projects,
-  rateCard,
-  requestsCount,
-  loadedRequests,
-  onSelect,
-}: {
-  activeUsers: number;
-  usersCount: number;
-  projects: ProjectDto[];
-  rateCard?: AdminRateCardDto;
-  requestsCount: number;
-  loadedRequests: number;
-  onSelect: (tab: AdminTab) => void;
-}) {
-  const projectCounts = useMemo(() => ({
-    open: projects.filter((project) => !project.status.startsWith('CLOSED_')).length,
-    submitted: projects.filter((project) => project.status === 'SUBMITTED').length,
-  }), [projects]);
-
-  const metrics = [
-    { label: 'Comptes actifs', value: `${activeUsers} / ${usersCount}`, tab: 'users' as AdminTab, hint: 'Utilisateurs autorisés à se connecter' },
-    { label: 'Projets ouverts', value: projectCounts.open, tab: 'projects' as AdminTab, hint: `${projectCounts.submitted} soumis à traiter` },
-    { label: 'Demandes à suivre', value: requestsCount, tab: 'requests' as AdminTab, hint: `${loadedRequests} demandes récentes chargées` },
-    { label: 'Grille en vigueur', value: rateCard ? 'Active' : 'Aucune', tab: 'rates' as AdminTab, hint: rateCard?.name ?? 'Créez et renseignez une grille' },
-  ];
-
-  return (
-    <section aria-label="Vue d’ensemble" className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => (
-          <button key={metric.label} type="button" onClick={() => onSelect(metric.tab)} className="surface-card min-w-0 p-5 text-left transition hover:-translate-y-0.5 hover:border-[#0055B8]/30 hover:shadow-md">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{metric.label}</p>
-            <p className="mt-2 truncate text-2xl font-bold text-slate-900">{metric.value}</p>
-            <p className="mt-2 truncate text-xs text-slate-500">{metric.hint}</p>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-        <section className="surface-card p-5 sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#0055B8]">Actions rapides</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <QuickAction title="Gérer les tarifs" description="Préparer, compléter et activer une grille." onClick={() => onSelect('rates')} />
-            <QuickAction title="Gérer les comptes" description="Créer ou désactiver un accès commercial." onClick={() => onSelect('users')} />
-            <QuickAction title="Formats et clients" description="Tenir à jour le catalogue et les annonceurs." onClick={() => onSelect('formats')} />
-            <QuickAction title="Suivre les projets" description="Consulter le portefeuille et son avancement." onClick={() => onSelect('projects')} />
-            <QuickAction title="Traiter les demandes" description="Mettre à jour le suivi des prospects." onClick={() => onSelect('requests')} />
-          </div>
-        </section>
-        <section className="surface-card p-5 sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-400">Grille tarifaire active</p>
-          {rateCard ? (
-            <>
-              <h2 className="mt-3 text-lg font-bold text-slate-900">{rateCard.name}</h2>
-              <p className="mt-1 text-sm text-slate-500">Valide depuis le {formatDate(rateCard.validFrom)}</p>
-              <p className="mt-4 text-sm font-semibold text-slate-700">{rateCard.lines.length} ligne(s) tarifaire(s)</p>
-            </>
-          ) : (
-            <p className="mt-3 text-sm text-slate-500">Aucune grille active n’est disponible.</p>
-          )}
-          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
-            Vérifiez les montants et leur période de validité avant activation. La grille active est utilisée par le catalogue public.
-          </p>
-        </section>
-      </div>
-    </section>
-  );
-}
-
-function QuickAction({ title, description, onClick }: { title: string; description: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-[#0055B8]/30 hover:bg-[#f7faff]">
-      <span className="block text-sm font-bold text-slate-800">{title}</span>
-      <span className="mt-1 block text-xs leading-5 text-slate-500">{description}</span>
-    </button>
   );
 }
 
@@ -275,7 +143,6 @@ function RateCardsPanel({
   const [channel, setChannel] = useState('GABON 1ère');
   const [grossPrice, setGrossPrice] = useState('');
   const [discountMaxPct, setDiscountMaxPct] = useState('0');
-  const [currency, setCurrency] = useState('XAF');
   const [isNegotiable, setIsNegotiable] = useState(true);
   const [savingLine, setSavingLine] = useState(false);
   const [activatingId, setActivatingId] = useState<string | null>(null);
@@ -327,7 +194,7 @@ function RateCardsPanel({
         channel: channel.trim(),
         grossPrice: Number(grossPrice),
         discountMaxPct: Number(discountMaxPct),
-        currency: currency.trim().toUpperCase(),
+        currency: 'FCFA',
         isNegotiable,
       };
       if (editingLineId) {
@@ -352,12 +219,11 @@ function RateCardsPanel({
     setChannel(line.channel);
     setGrossPrice(String(line.grossPrice));
     setDiscountMaxPct(String(line.discountMaxPct));
-    setCurrency(line.currency);
     setIsNegotiable(line.isNegotiable);
   };
 
   const deleteLine = async (lineId: string) => {
-    if (!selectedCard || !window.confirm('Supprimer cette ligne de la grille brouillon ?')) return;
+    if (!selectedCard || !(await confirmAction({ message: 'Voulez-vous vraiment supprimer cette ligne de la grille ? Vous pourrez la restaurer depuis la corbeille.' }))) return;
     onError(null);
     setDeletingLineId(lineId);
     try {
@@ -443,6 +309,17 @@ function RateCardsPanel({
           </div>
           {selectedCard && (
             <>
+              <div className="mt-3 flex flex-col items-end gap-2">
+                <ExportButtons title={`Tarifs - ${selectedCard.name}`.slice(0, 100)} rows={selectedCard.lines} columns={[
+                  ['Format', (l) => formats.find((f) => f.id === l.formatId)?.label ?? l.formatId],
+                  ['Période', (l) => daypartLabel(l.daypart)], ['Chaîne', (l) => l.channel],
+                  ['Tarif brut', (l) => l.grossPrice], ['Remise max (%)', (l) => l.discountMaxPct], ['Devise', (l) => l.currency],
+                ]} key={selectedCard.id} importer={selectedCard.status === 'DRAFT' ? {
+                  onImport: (file) => rateCardsApi.importLines(selectedCard.id, file),
+                  onDone: () => void onChanged('Import des tarifs terminé.'),
+                  template: { title: 'Modèle tarifs', columns: ['Format', 'Période', 'Chaîne', 'Tarif brut', 'Remise max (%)', 'Devise'] },
+                } : undefined} />
+              </div>
               {selectedCard.status === 'DRAFT' && (
                 <form onSubmit={(event) => void addLine(event)} className="mt-5 grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-bold text-slate-600 sm:col-span-2">
@@ -464,18 +341,14 @@ function RateCardsPanel({
                   </label>
                   <label className="text-xs font-bold text-slate-600">
                     Tarif brut
-                    <input required type="number" min="0" step="0.01" value={grossPrice} onChange={(event) => setGrossPrice(event.target.value)} className="form-control mt-1.5" />
+                    <Fcfa className="mt-1.5">
+                      <input required type="number" min="0" step="0.01" value={grossPrice} onChange={(event) => setGrossPrice(event.target.value)} className="form-control !pr-14" />
+                    </Fcfa>
                   </label>
-                  <div className="grid grid-cols-[1fr_92px] gap-2">
-                    <label className="text-xs font-bold text-slate-600">
-                      Remise max. (%)
-                      <input required type="number" min="0" max="100" step="0.01" value={discountMaxPct} onChange={(event) => setDiscountMaxPct(event.target.value)} className="form-control mt-1.5" />
-                    </label>
-                    <label className="text-xs font-bold text-slate-600">
-                      Devise
-                      <input required maxLength={3} minLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} className="form-control mt-1.5 uppercase" />
-                    </label>
-                  </div>
+                  <label className="text-xs font-bold text-slate-600">
+                    Remise max. (%)
+                    <input required type="number" min="0" max="100" step="0.01" value={discountMaxPct} onChange={(event) => setDiscountMaxPct(event.target.value)} className="form-control mt-1.5" />
+                  </label>
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 sm:col-span-2">
                     <input type="checkbox" checked={isNegotiable} onChange={(event) => setIsNegotiable(event.target.checked)} className="rounded border-slate-300 text-[#0055B8] focus:ring-[#0055B8]" />
                     Tarif négociable
@@ -595,7 +468,7 @@ function UsersPanel({
           <h2 className="mt-1 text-lg font-bold text-slate-900">Créer un compte</h2>
         </div>
         <label className="block text-xs font-bold text-slate-600">Nom complet
-          <input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="form-control mt-1.5" autoComplete="name" />
+          <input required data-kind="fullname" minLength={8} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="form-control mt-1.5" autoComplete="name" />
         </label>
         <label className="block text-xs font-bold text-slate-600">Adresse e-mail
           <input required type="email" maxLength={150} value={email} onChange={(event) => setEmail(event.target.value)} className="form-control mt-1.5" autoComplete="email" />
@@ -624,6 +497,10 @@ function UsersPanel({
             <h2 className="mt-1 text-lg font-bold text-slate-900">{users.length} compte(s)</h2>
           </div>
         </div>
+        <ExportButtons title="Comptes" rows={users} className="mt-3" columns={[
+          ['Nom', (u) => u.name], ['E-mail', (u) => u.email], ['Rôle', (u) => roleLabel(u.role)],
+          ['Statut', (u) => (u.isActive ? 'Actif' : 'Désactivé')], ['Créé le', (u) => formatDate(u.createdAt.slice(0, 10))],
+        ]} />
         {users.length === 0 ? (
           <p className="mt-5 text-sm text-slate-500">Aucun compte à afficher.</p>
         ) : (
@@ -677,70 +554,6 @@ function UsersPanel({
   );
 }
 
-function ProjectsPanel({
-  projects,
-  onChanged,
-  onError,
-}: {
-  projects: ProjectDto[];
-  onChanged: (id: string, status: string) => void;
-  onError: (message: string | null) => void;
-}) {
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-
-  const updateStatus = async (project: ProjectDto, status: string) => {
-    onError(null);
-    setUpdatingId(project.id);
-    try {
-      await projectsApi.updateStatus(project.id, status);
-      onChanged(project.id, status);
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Impossible de changer le statut du projet.');
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  return (
-    <section className="space-y-3">
-      <p className="text-sm text-slate-500">{projects.length} projet(s) dans le portefeuille. Les statuts suivent les transitions métier autorisées.</p>
-      {projects.length === 0 ? (
-        <div className="surface-card p-10 text-center text-sm text-slate-500">Aucun projet à afficher.</div>
-      ) : projects.map((project) => {
-        const transitions = PROJECT_TRANSITIONS[project.status] ?? [];
-        return (
-          <article key={project.id} className="surface-card flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
-            <div className="min-w-0">
-              <p className="font-mono text-xs font-bold text-[#0055B8]">{project.reference}</p>
-              <h2 className="mt-1 break-words font-bold text-slate-900">{project.title}</h2>
-              <p className="mt-0.5 text-xs text-slate-600">{project.clientName} · suivi par {project.ownerName}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Budget cible : {project.budgetTarget !== null ? money(project.budgetTarget, 'XAF') : '—'} · Campagne : {project.campaignStart ?? '—'} → {project.campaignEnd ?? '—'}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{PROJECT_STATUS_LABELS[project.status] ?? project.status}</span>
-              {transitions.length > 0 && (
-                <select
-                  aria-label={`Modifier le statut du projet ${project.reference}`}
-                  value=""
-                  disabled={updatingId === project.id}
-                  onChange={(event) => { if (event.target.value) void updateStatus(project, event.target.value); }}
-                  className="form-control !min-h-[38px] !w-auto !py-1.5 text-xs font-semibold"
-                >
-                  <option value="" disabled>{updatingId === project.id ? 'Mise à jour…' : 'Changer le statut'}</option>
-                  {transitions.map((status) => <option key={status} value={status}>{PROJECT_STATUS_LABELS[status]}</option>)}
-                </select>
-              )}
-              <Link to={`/projects/${project.id}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb]">Ouvrir</Link>
-            </div>
-          </article>
-        );
-      })}
-    </section>
-  );
-}
-
 function StatusBadge({ status }: { status: string }) {
   const labels: Record<string, string> = {
     DRAFT: 'Brouillon',
@@ -767,7 +580,7 @@ function daypartLabel(daypart: string): string {
 }
 
 function money(value: number, currency: string): string {
-  return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+  return fcfa(value, currency);
 }
 
 function formatDate(value: string): string {

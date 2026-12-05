@@ -8,19 +8,52 @@ import { clientsApi, projectsApi, type ClientDto, type ProjectDto } from '../ser
 import { AppShell } from '../components/ui/AppShell';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { invoicesApi, quotesApi, type QuoteDto } from '../services/salesApi';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import { ExportButtons } from '../components/ui/TableTools';
+import { PROJECT_COLUMNS } from '../utils/exportColumns';
+import { errorMessage, fcfa } from '../utils/salesFormat';
+import { Fcfa } from '../components/ui/FormInputs';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  DRAFT:        { label: 'Brouillon',    color: 'bg-gray-100 text-gray-600' },
-  SUBMITTED:    { label: 'Soumis',       color: 'bg-gtv-blue-light/10 text-gtv-blue-dark' },
-  NEGOTIATION:  { label: 'Négociation',  color: 'bg-amber-100 text-amber-700' },
-  CLOSED_WON:   { label: 'Gagné',        color: 'bg-emerald-100 text-emerald-700' },
-  CLOSED_LOST:  { label: 'Perdu',        color: 'bg-red-100 text-red-600' },
+  DRAFT:        { label: 'En préparation', color: 'bg-gray-100 text-gray-600' },
+  SUBMITTED:    { label: 'Devis à établir', color: 'bg-gtv-blue-light/10 text-gtv-blue-dark' },
+  NEGOTIATION:  { label: 'Devis envoyé',  color: 'bg-amber-100 text-amber-700' },
+  CLOSED_WON:   { label: 'Commande acceptée', color: 'bg-emerald-100 text-emerald-700' },
+  CLOSED_LOST:  { label: 'Refusée',       color: 'bg-red-100 text-red-600' },
 };
+
+/** Ligne du tableau : un projet, ou la commande née d'un devis sans projet. */
+type OrderRow = ProjectDto & { direct?: boolean };
+
+const rowLink = (row: OrderRow) => (row.direct ? `/devis/${row.id}` : `/projects/${row.id}`);
+
+function directOrderRow(q: QuoteDto): OrderRow {
+  return {
+    direct: true, id: q.id, reference: q.reference, title: q.projectTitle, clientId: q.clientId,
+    clientName: q.clientName, ownerId: '', ownerName: q.ownerName ?? '', status: 'CLOSED_WON',
+    campaignStart: null, campaignEnd: null, budgetTarget: null, rateCardId: '', scoringSnapshot: null,
+    createdAt: q.createdAt, updatedAt: q.createdAt,
+    order: {
+      quoteId: q.id, quoteReference: q.reference, totalTtc: q.totalTtc, currency: q.currency,
+      acceptedAt: q.clientDecisionAt,
+      invoice: q.invoice ? { ...q.invoice, totalTtc: q.totalTtc, amountPaid: 0 } : null,
+    },
+  };
+}
+
+async function loadRows(): Promise<OrderRow[]> {
+  const [projects, direct] = await Promise.all([projectsApi.list(), quotesApi.list({ scope: 'orders' })]);
+  const rows: OrderRow[] = [...projects.data, ...direct.data.map(directOrderRow)];
+  // dernières commandes acceptées en tête
+  const key = (row: OrderRow) => row.order?.acceptedAt ?? row.createdAt;
+  return rows.sort((a, b) => key(b).localeCompare(key(a)));
+}
 
 export function ProjectListPage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [projects, setProjects] = useState<OrderRow[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const [clients, setClients] = useState<ClientDto[]>([]);
@@ -38,16 +71,31 @@ export function ProjectListPage() {
   const [newClientSector, setNewClientSector] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [tab, setTab] = useState<'orders' | 'prep'>('orders');
+  const [billing, setBilling] = useState<string | null>(null);
   const canWrite = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return projects.filter((p) =>
-      (!statusFilter || p.status === statusFilter) &&
+      (tab === 'orders' ? p.order !== null : p.order === null) &&
       (!q || `${p.reference} ${p.title} ${p.clientName ?? ''}`.toLowerCase().includes(q))
     );
-  }, [projects, search, statusFilter]);
+  }, [projects, search, tab]);
+  const orderCount = projects.filter((p) => p.order !== null).length;
+
+  const invoiceOrder = async (p: ProjectDto) => {
+    if (!p.order) return;
+    setBilling(p.id);
+    setError(null);
+    try {
+      const { data } = await invoicesApi.createFromQuote(p.order.quoteId);
+      navigate(`/factures/${data.id}`);
+    } catch (err) {
+      setError(errorMessage(err, 'Impossible d’émettre la facture.'));
+      setBilling(null);
+    }
+  };
 
   const handleCreateClient = async () => {
     const name = newClientName.trim();
@@ -73,11 +121,13 @@ export function ProjectListPage() {
   };
 
   useEffect(() => {
-    projectsApi.list()
-      .then(({ data }) => setProjects(data))
+    loadRows()
+      .then(setProjects)
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+  // une acceptation faite par le client apparaît sans recharger la page
+  useAutoRefresh(() => { loadRows().then(setProjects).catch(() => undefined); });
 
   useEffect(() => {
     clientsApi.list()
@@ -131,13 +181,13 @@ export function ProjectListPage() {
   };
 
   return (
-    <AppShell eyebrow="Espace commercial" title="Mes projets">
+    <AppShell eyebrow="Espace commercial" title="Commandes">
       <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-slate-500">
-            {projects.length > 0
-              ? `${projects.length} projet${projects.length > 1 ? 's' : ''} dans votre portefeuille`
-              : 'Votre portefeuille commercial'}
+            {orderCount > 0
+              ? `${orderCount} commande${orderCount > 1 ? 's' : ''} acceptée${orderCount > 1 ? 's' : ''} par les clients : émettez la facture puis envoyez-la pour encaisser.`
+              : 'Une commande naît quand le client accepte un devis.'}
           </p>
           {canWrite && (
             <button
@@ -148,7 +198,7 @@ export function ProjectListPage() {
               }}
               className="inline-flex h-10 items-center rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#00338D]"
             >
-              + Nouveau projet
+              + Nouvelle commande
             </button>
           )}
         </div>
@@ -160,26 +210,28 @@ export function ProjectListPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Rechercher (référence, titre, annonceur)…"
+              placeholder="Rechercher (référence, titre, client)…"
               className="form-control !min-h-[38px] min-w-0 flex-1 !py-1.5 sm:max-w-sm"
             />
-            <label className="sr-only" htmlFor="project-status">Filtrer par statut</label>
-            <select
-              id="project-status"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="form-control !min-h-[38px] !w-auto !py-1.5"
-            >
-              <option value="">Tous les statuts</option>
-              {Object.entries(STATUS_LABELS).map(([value, meta]) => (
-                <option key={value} value={value}>{meta.label}</option>
-              ))}
-            </select>
+            <div className="flex rounded-lg bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Type de commande">
+              <button type="button" aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}
+                className={`rounded-md px-3 py-1.5 text-xs font-bold ${tab === 'orders' ? 'bg-[#0055B8] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                Commandes acceptées ({orderCount})
+              </button>
+              <button type="button" aria-pressed={tab === 'prep'} onClick={() => setTab('prep')}
+                className={`rounded-md px-3 py-1.5 text-xs font-bold ${tab === 'prep' ? 'bg-[#0055B8] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                En préparation ({projects.length - orderCount})
+              </button>
+            </div>
           </div>
         )}
 
+        {!loading && filtered.length > 0 && (
+          <ExportButtons title={tab === 'orders' ? 'Commandes' : 'Projets en préparation'} columns={PROJECT_COLUMNS} rows={filtered} className="mb-3" />
+        )}
+
         {!loading && projects.length > 0 && filtered.length === 0 && (
-          <div className="surface-card py-10 text-center text-sm text-slate-500">Aucun projet ne correspond à ces critères.</div>
+          <div className="surface-card py-10 text-center text-sm text-slate-500">Aucune commande dans cette vue.</div>
         )}
 
         {loading && (
@@ -197,8 +249,8 @@ export function ProjectListPage() {
         {!loading && !error && projects.length === 0 && (
           <div className="surface-card py-16 text-center">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-xl text-slate-400">+</div>
-            <p className="text-base font-semibold text-slate-700">Aucun projet pour le moment</p>
-            <p className="mt-1 text-sm text-slate-400">Les nouveaux projets apparaîtront dans cette vue.</p>
+            <p className="text-base font-semibold text-slate-700">Aucune commande pour le moment</p>
+            <p className="mt-1 text-sm text-slate-400">Les devis acceptés par les clients apparaîtront ici.</p>
           </div>
         )}
 
@@ -211,8 +263,8 @@ export function ProjectListPage() {
                   <th className="px-4 py-3 text-left">Titre</th>
                   <th className="px-4 py-3 text-left">Annonceur</th>
                   <th className="px-4 py-3 text-center">Statut</th>
-                  <th className="px-4 py-3 text-right">Budget cible</th>
-                  <th className="px-4 py-3 text-right">Début</th>
+                  <th className="px-4 py-3 text-right">{tab === 'orders' ? 'Montant TTC' : 'Budget cible'}</th>
+                  <th className="px-4 py-3 text-left">{tab === 'orders' ? 'Facture' : 'Début'}</th>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -230,14 +282,26 @@ export function ProjectListPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs">
-                        {p.budgetTarget ? `${fmt(p.budgetTarget)} XAF` : '—'}
+                        {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fmt(p.budgetTarget)} FCFA` : '—'}
                       </td>
-                      <td className="px-4 py-3 text-right text-xs text-gray-500">
-                        {p.campaignStart ?? '—'}
+                      <td className="px-4 py-3 text-xs text-gray-500">
+                        {p.order ? <InvoiceCell p={p} /> : (p.campaignStart ?? '—')}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        {p.order && canWrite && !p.order.invoice && (
+                          <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(p)}
+                            className="mr-2 inline-flex h-8 items-center rounded-md bg-[#009A44] px-3 text-xs font-bold text-white hover:bg-[#007a36] disabled:opacity-50">
+                            {billing === p.id ? 'Émission…' : 'Facturer'}
+                          </button>
+                        )}
+                        {p.order?.invoice && canWrite && !p.order.invoice.sentAt && (
+                          <Link to={`/factures/${p.order.invoice.id}`}
+                            className="mr-2 inline-flex h-8 items-center rounded-md bg-[#0055B8] px-3 text-xs font-bold text-white hover:bg-[#00338D]">
+                            Envoyer la facture
+                          </Link>
+                        )}
                         <Link
-                          to={`/projects/${p.id}`}
+                          to={rowLink(p)}
                           className="inline-flex h-8 items-center rounded-md border border-slate-200 px-3 text-xs font-bold text-[#0055B8] transition hover:border-[#0055B8]/30 hover:bg-[#eef3fb]"
                         >
                           Ouvrir
@@ -269,8 +333,8 @@ export function ProjectListPage() {
                   </div>
                   <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Budget cible</dt>
-                      <dd className="mt-1 text-sm font-semibold text-slate-700">{project.budgetTarget ? `${fmt(project.budgetTarget)} XAF` : '—'}</dd>
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{project.order ? 'Montant TTC' : 'Budget cible'}</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-700">{project.order ? fcfa(project.order.totalTtc, project.order.currency) : project.budgetTarget ? `${fmt(project.budgetTarget)} FCFA` : '—'}</dd>
                     </div>
                     <div>
                       <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Début de campagne</dt>
@@ -278,11 +342,22 @@ export function ProjectListPage() {
                     </div>
                   </dl>
                   <Link
-                    to={`/projects/${project.id}`}
+                    to={rowLink(project)}
                     className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 text-sm font-bold text-[#0055B8] transition hover:border-[#0055B8]/30 hover:bg-[#eef3fb]"
                   >
-                    Ouvrir le projet
+                    Ouvrir la commande
                   </Link>
+                  {project.order && canWrite && !project.order.invoice && (
+                    <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(project)}
+                      className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#009A44] text-sm font-bold text-white disabled:opacity-50">
+                      {billing === project.id ? 'Émission…' : 'Facturer cette commande'}
+                    </button>
+                  )}
+                  {project.order?.invoice && (
+                    <Link to={`/factures/${project.order.invoice.id}`} className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0055B8] text-sm font-bold text-white">
+                      Facture {project.order.invoice.reference}{project.order.invoice.sentAt ? '' : ' · à envoyer'}
+                    </Link>
+                  )}
                 </article>
               );
             })}
@@ -371,6 +446,7 @@ export function ProjectListPage() {
                     />
                     <input
                       aria-label="Secteur du nouvel annonceur"
+                      data-kind="letters"
                       maxLength={50}
                       value={newClientSector}
                       onChange={(event) => setNewClientSector(event.target.value)}
@@ -431,17 +507,19 @@ export function ProjectListPage() {
               </div>
 
               <div>
-                <label htmlFor="project-budget" className="mb-1.5 block text-sm font-semibold text-slate-700">Budget cible (XAF)</label>
-                <input
-                  id="project-budget"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={budgetTarget}
-                  onChange={(event) => setBudgetTarget(event.target.value)}
-                  className="form-control"
-                  placeholder="Facultatif"
-                />
+                <label htmlFor="project-budget" className="mb-1.5 block text-sm font-semibold text-slate-700">Budget cible</label>
+                <Fcfa>
+                  <input
+                    id="project-budget"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={budgetTarget}
+                    onChange={(event) => setBudgetTarget(event.target.value)}
+                    className="form-control !pr-14"
+                    placeholder="Facultatif"
+                  />
+                </Fcfa>
               </div>
 
               {createError && (
@@ -472,6 +550,23 @@ export function ProjectListPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+const INVOICE_LABEL: Record<string, string> = {
+  ISSUED: 'Émise', PARTIALLY_PAID: 'Partiellement payée', PAID: 'Payée',
+};
+
+function InvoiceCell({ p }: { p: ProjectDto }) {
+  const invoice = p.order?.invoice;
+  if (!invoice) return <span className="font-semibold text-amber-700">À facturer</span>;
+  return (
+    <div>
+      <Link to={`/factures/${invoice.id}`} className="font-mono font-bold text-[#0055B8] hover:underline">{invoice.reference}</Link>
+      <div className="text-[11px] text-slate-500">
+        {INVOICE_LABEL[invoice.status] ?? invoice.status}{invoice.sentAt ? ' · envoyée' : ' · à envoyer'}
+      </div>
+    </div>
   );
 }
 

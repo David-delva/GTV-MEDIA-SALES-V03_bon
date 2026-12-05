@@ -43,49 +43,40 @@ export function AppShell({
     useSimulatorStore.getState().reset(); // pas de plan d'un autre compte après reconnexion
     await logout();
   };
-  const onProjects = location.pathname.startsWith('/projects');
-  const onRequests = location.pathname.startsWith('/demandes-visiteurs');
-  const onAdmin = location.pathname.startsWith('/admin');
+  const writer = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN';
+  const links: Array<[string, string, boolean]> = [
+    ['/tableau-de-bord', 'Tableau de bord', true],
+    ['/demandes-visiteurs', 'Demandes', writer],
+    ['/devis', 'Devis', true],
+    ['/projects', 'Commandes', true],
+    ['/factures', 'Factures', true],
+    ['/clients', 'Clients', true],
+    ['/messages', 'Messages', writer],
+    ['/corbeille', 'Corbeille', writer],
+    ['/admin', 'Administration', user?.role === 'ADMIN'],
+  ];
+  const isActive = (path: string) => location.pathname.startsWith(path);
 
   return (
     <div className="gtv-shell">
       <header className="gtv-topbar sticky top-0 z-40 flex h-auto min-h-[68px] flex-wrap items-center gap-y-1 px-4 py-2 sm:h-[68px] sm:flex-nowrap sm:px-5 sm:py-0 lg:px-8">
-        <Link to="/projects" aria-label="Retour aux projets">
+        <Link to="/tableau-de-bord" aria-label="Tableau de bord">
           <GtvLogo />
         </Link>
 
-        <nav className="order-3 flex h-9 w-full items-center gap-1 sm:order-none sm:ml-10 sm:h-full sm:w-auto" aria-label="Navigation principale">
-          <Link
-            to="/projects"
-            className={`relative flex h-full items-center px-3 text-sm font-semibold transition-colors ${
-              onProjects ? 'text-[#0055B8]' : 'text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Projets
-            {onProjects && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
-          </Link>
-          {(user?.role === 'COMMERCIAL' || user?.role === 'ADMIN') && (
+        <nav className="order-3 flex h-9 w-full items-center gap-0.5 overflow-x-auto sm:order-none sm:ml-6 sm:h-full sm:w-auto" aria-label="Navigation principale">
+          {links.filter(([, , visible]) => visible).map(([path, label]) => (
             <Link
-              to="/demandes-visiteurs"
-              className={`relative flex h-full items-center px-3 text-sm font-semibold transition-colors ${
-                onRequests ? 'text-[#0055B8]' : 'text-slate-500 hover:text-slate-900'
+              key={path}
+              to={path}
+              className={`relative flex h-full shrink-0 items-center px-2.5 text-sm font-semibold transition-colors ${
+                isActive(path) ? 'text-[#0055B8]' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Demandes visiteurs
-              {onRequests && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
+              {label}
+              {isActive(path) && <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
             </Link>
-          )}
-          {user?.role === 'ADMIN' && (
-            <Link
-              to="/admin"
-              className={`relative flex h-full items-center px-3 text-sm font-semibold transition-colors ${
-                onAdmin ? 'text-[#0055B8]' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Administration
-              {onAdmin && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
-            </Link>
-          )}
+          ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
@@ -135,6 +126,9 @@ export function VisitorShell({ children }: { children: React.ReactNode }) {
         <nav className="ml-auto flex items-center gap-3 sm:gap-6" aria-label="Navigation visiteurs">
           <Link to="/campagne" className="hidden text-sm font-semibold text-slate-600 transition hover:text-[#0055B8] sm:inline">
             Préparer ma campagne
+          </Link>
+          <Link to="/espace-client" className="text-sm font-semibold text-slate-600 transition hover:text-[#0055B8]">
+            Espace client
           </Link>
           <Link
             to="/login"

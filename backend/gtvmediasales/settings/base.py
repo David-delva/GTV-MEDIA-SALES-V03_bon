@@ -23,6 +23,28 @@ TRACKING_TOKEN_TTL_DAYS = get_int("TRACKING_TOKEN_TTL_DAYS", 30)  # durée de vi
 EXPIRY_REMINDER_DAYS = get_int("EXPIRY_REMINDER_DAYS", 3)  # rappel envoyé N jours avant l'expiration
 DEFAULT_FROM_EMAIL = get_str("DEFAULT_FROM_EMAIL", "GTV Media Sales <no-reply@localhost>")
 
+
+# E-mails de la messagerie et des paiements : envoyés hors de la requête (réponse immédiate)
+EMAIL_ASYNC = get_bool("EMAIL_ASYNC", True)
+
+
+def smtp_mailers() -> dict:
+    """Transport SMTP réel, piloté par les variables EMAIL_* (voir .env.example)."""
+    return {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": get_str("EMAIL_HOST"),
+                "port": get_int("EMAIL_PORT", 587),
+                "username": get_str("EMAIL_HOST_USER"),
+                "password": get_str("EMAIL_HOST_PASSWORD"),
+                "use_tls": get_bool("EMAIL_USE_TLS", True),
+                "use_ssl": get_bool("EMAIL_USE_SSL", False),
+                "timeout": 15,
+            },
+        },
+    }
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -43,6 +65,8 @@ INSTALLED_APPS = [
     "projects",
     "assistant",
     "quotes",
+    "billing",
+    "portal",
     "api",
 ]
 
@@ -151,5 +175,6 @@ REST_FRAMEWORK = {
         "public_quote_submit": "5/hour",
         "public_scoring": "60/minute",
         "public_read": "120/minute",
+        "portal_login": "10/hour",  # R5 : demandes de lien + connexions à l'espace client
     },
 }

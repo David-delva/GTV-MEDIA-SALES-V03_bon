@@ -12,7 +12,7 @@ import type {
   SimulatorWarning,
 } from '../types/simulator';
 
-// Tolérance pour considérer le budget comme équilibré (en XAF)
+// Tolérance pour considérer le budget comme équilibré (en FCFA)
 const BALANCE_TOLERANCE = 1;
 
 // =============================================================================
@@ -53,7 +53,7 @@ export function computeSimulator(
 
   // Avertissements
   if (totalNet > budgetTarget + BALANCE_TOLERANCE) {
-    warnings.push({ type: 'OVER_BUDGET', message: `Dépassement de ${fmt(totalNet - budgetTarget)} XAF.` });
+    warnings.push({ type: 'OVER_BUDGET', message: `Dépassement de ${fmt(totalNet - budgetTarget)} FCFA.` });
   }
   if (budgetTarget > 0 && totalNet < budgetTarget * 0.8) {
     warnings.push({ type: 'UNDER_BUDGET', message: `Budget sous-utilisé à ${budgetUsagePct.toFixed(1)}%.` });

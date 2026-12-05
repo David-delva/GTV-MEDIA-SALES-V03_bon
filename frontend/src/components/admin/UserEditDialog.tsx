@@ -53,7 +53,7 @@ export function UserEditDialog({
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <label className="block text-sm font-semibold text-slate-700">
           Nom complet
-          <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className="form-control mt-1.5" />
+          <input required data-kind="fullname" minLength={8} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className="form-control mt-1.5" />
         </label>
         <label className="block text-sm font-semibold text-slate-700">
           Rôle

@@ -11,6 +11,12 @@ urlpatterns = [
         views.RateCardActivateView.as_view(),
         name="rate-cards-activate",
     ),
+    path("rate-cards/<uuid:card_id>/offers", views.AssistantOfferListView.as_view(), name="assistant-offers"),
+    path(
+        "rate-cards/<uuid:card_id>/offers/<uuid:line_id>",
+        views.AssistantOfferDetailView.as_view(),
+        name="assistant-offer",
+    ),
     path("admin/rate-cards", views.AdminRateCardListView.as_view(), name="admin-rate-cards"),
     path(
         "admin/rate-cards/<uuid:card_id>/lines",

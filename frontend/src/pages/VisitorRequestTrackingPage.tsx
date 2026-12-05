@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { VisitorShell } from '../components/ui/AppShell';
 import { visitorApi } from '../services/api';
 import type { VisitorTrackedRequest } from '../services/api';
+import { fcfa } from '../utils/salesFormat';
 
 const STATUS_LABELS: Record<string, { label: string; tone: string; description: string }> = {
   SOUMISE: {
@@ -69,7 +70,7 @@ export function VisitorRequestTrackingPage() {
   }, [token]);
 
   const status = request ? STATUS_LABELS[request.status] : undefined;
-  const currency = request?.plan[0]?.currency ?? 'XAF';
+  const currency = request?.plan[0]?.currency ?? 'FCFA';
   const total = request?.plan.reduce((sum, line) => sum + line.grossTotal, 0) ?? 0;
 
   return (
@@ -112,15 +113,23 @@ export function VisitorRequestTrackingPage() {
               </p>
             </section>
             <p className="mt-3 text-xs leading-5 text-slate-500">
-              Conservez l’adresse de cette page pour revenir consulter le suivi. Aucun compte n’est nécessaire.
+              Conservez l’adresse de cette page pour revenir consulter le suivi.
             </p>
+            <section className="mt-5 rounded-xl border border-[#009A44]/30 bg-[#009A44]/5 p-5">
+              <h2 className="text-sm font-bold text-slate-800">Votre espace client est ouvert</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                Un e-mail contenant votre numéro de connexion vient d’être envoyé à l’adresse saisie dans votre demande.
+                Utilisez-le pour suivre vos devis et factures et échanger avec notre équipe.
+              </p>
+              <Link to="/espace-client/connexion" className="btn-primary mt-3 inline-block">Accéder à mon espace client</Link>
+            </section>
 
             <section className="surface-card mt-5 p-5">
               <h2 className="text-sm font-bold text-slate-800">Résumé de votre brief</h2>
               <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                 <Summary label="Objectif" value={OBJECTIVE_LABELS[request.brief.objective] ?? request.brief.objective} />
                 <Summary label="Audience" value={request.brief.targetSegment || 'Non communiquée'} />
-                <Summary label="Budget indicatif" value={request.brief.budgetHT ? money(request.brief.budgetHT, 'XAF') : 'Non communiqué'} />
+                <Summary label="Budget indicatif" value={request.brief.budgetHT ? money(request.brief.budgetHT, 'FCFA') : 'Non communiqué'} />
                 <Summary label="Période souhaitée" value={
                   request.brief.periodStart || request.brief.periodEnd
                     ? `${request.brief.periodStart ?? '…'} — ${request.brief.periodEnd ?? '…'}`
@@ -175,5 +184,5 @@ function Summary({ label, value }: { label: string; value: string }) {
 }
 
 function money(value: number, currency: string) {
-  return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+  return fcfa(value, currency);
 }

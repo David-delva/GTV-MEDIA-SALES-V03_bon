@@ -43,7 +43,7 @@ class CampaignBrief:
 
     objective: str  # CampaignObjective
     target_segment: str  # ex. FEMMES_25_49
-    budget_ht: Decimal  # budget indicatif HT en XAF
+    budget_ht: Decimal  # budget indicatif HT en FCFA
     flexibility: Decimal  # 0 (strict) / 0.10 / 0.20
     period_start: str  # date ISO
     period_end: str  # date ISO
@@ -184,8 +184,8 @@ def apply_elimination_filters(
     if cost > budget_max:
         return EliminationResult(
             False,
-            f"Coût d'entrée ({fmt_number(cost)} XAF) dépasse le budget maximum "
-            f"({js_round_decimal(budget_max)} XAF)",
+            f"Coût d'entrée ({fmt_number(cost)} FCFA) dépasse le budget maximum "
+            f"({js_round_decimal(budget_max)} FCFA)",
         )
 
     return EliminationResult(True)
@@ -422,7 +422,7 @@ def _build_assouplissement_message(brief: CampaignBrief) -> str:
     if brief.flexibility < Decimal("0.20"):
         suggestions.append(
             "augmenter la flexibilité budgétaire à ±20% "
-            f"(budget actuel : {fr_number(brief.budget_ht, 3)} XAF)"
+            f"(budget actuel : {fr_number(brief.budget_ht, 3)} FCFA)"
         )
     suggestions.append("élargir la période de campagne pour inclure plus de formats disponibles")
     suggestions.append("contacter directement la régie pour une offre sur mesure")

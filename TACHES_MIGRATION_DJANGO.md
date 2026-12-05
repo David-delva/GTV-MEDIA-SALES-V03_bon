@@ -392,6 +392,21 @@ Remplace `authService.ts`, `auth.routes.ts`, `authenticate.ts`, `attemptLimiter.
 - [x] Q-7. Simulateur : suppression de ligne, pas de doublon, quantités entières, remise bornée, avertissement de modifications non enregistrées
 - [x] Q-8. `ruff` propre sur tout le backend (imports triés) ; recette HTTP de bout en bout (36 vérifications)
 
+## Partie R — Cycle de vente complet, espace client, tableau de bord
+
+- [x] R-1. Fiche entreprise unique : champs de facturation sur `Client` (raison sociale, NIF, RCCM, adresse…), `Advertiser.client` ; page `/clients/:id`
+- [x] R-2. Conversion d'une demande visiteur en client + projet (plan repris en simulation)
+- [x] R-3. Devis officiels numérotés `DEV-` : TVA, validité, conditions, PDF, versions, expiration automatique ; pages `/devis`, `/devis/:id`, panneau dans le projet
+- [x] R-4. Décision du client (GTV ou espace client) → projet gagné / perdu
+- [x] R-5. App `billing` : factures `FAC-` inaltérables (snapshots), avoirs `AV-`, paiements partiels, reçus `REC-` avec montant en lettres, annulation de paiement ; pages `/factures`, `/factures/:id`
+- [x] R-6. Notifications e-mail avec PDF joint (devis, facture, avoir, reçu, messages, décision)
+- [x] R-7. Impayés : filtres « à encaisser » / « en retard », ancienneté des créances
+- [x] R-8. App `portal` : espace client (lien magique, session séparée, isolation par entreprise, audit, limitation) ; pages `/espace-client*`
+- [x] R-9. Messagerie GTV ↔ client, notes internes ; page `/messages`
+- [x] R-10. Tableau de bord `/tableau-de-bord` : KPI, évolution 12 mois, créances, top clients, formats, chaînes, tranches, modes de paiement, entonnoir, performance par commercial, à faire
+- [x] R-11. Paramètres de facturation (onglet admin « Facturation ») ; `seed_demo --with-sales` ; reportlab ajouté aux dépendances
+- [ ] R-12. À valider par GTV : taux de TVA légal, mentions obligatoires des factures, coordonnées bancaires, envoi d'e-mails réel (SMTP) en production
+
 ## Ordre d'exécution recommandé
 
 1. **A → B** : préparation, Python 3.14, squelette

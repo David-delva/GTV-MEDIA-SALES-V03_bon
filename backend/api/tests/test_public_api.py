@@ -40,7 +40,7 @@ def submission(ctx, **over):
             "periodStart": "2026-12-01", "periodEnd": "2026-12-31", "sectorCode": "BANQUE",
         },
         "contact": {
-            "companyName": "ACME SA", "fullName": "Awa Mba", "email": "awa@acme.ga", "phone": "+24101020304",
+            "companyName": "ACME SA", "fullName": "Awa Mbala", "email": "awa@acme.ga", "phone": "+24101020304",
             "city": "Libreville", "consentMarketing": True,
         },
         "selections": [
@@ -67,7 +67,7 @@ def test_catalogue_public_anonyme_sans_remise_maximale(ctx):
     line = next(ln for ln in d["lines"] if ln["formatId"] == str(ctx["fmt_a"].id))
     assert line == {
         "formatId": str(ctx["fmt_a"].id), "formatLabel": "Spot 30 s", "category": "SPOT", "durationSec": 30,
-        "daypart": "PRIME", "channel": "GTV1", "grossPrice": 500000.0, "currency": "XAF",
+        "imageUrl": None, "daypart": "PRIME", "channel": "GTV1", "grossPrice": 500000.0, "currency": "FCFA",
     }
     assert "discountMaxPct" not in r.content.decode()  # donnée commerciale interne
 
@@ -133,15 +133,15 @@ def test_creation_complete(ctx, django_capture_on_commit_callbacks, mailoutbox):
 
     # jeton : 256 bits, seul le hachage est stocké
     assert len(token) >= 43
-    tt = TrackingToken.objects.get()
+    tt = TrackingToken.objects.get(subject_type="quote_request")
     assert tt.token_hash == hash_token(token) and token not in tt.token_hash
     assert (tt.subject_type, tt.subject_id, tt.use_count) == ("quote_request", qr.id, 0)
     assert timezone.now() + timedelta(days=29) < tt.expires_at < timezone.now() + timedelta(days=31)
 
     # accusé de réception : le jeton n'est stocké nulle part en clair, mais l'e-mail contient le lien
-    n = Notification.objects.get()
+    n = Notification.objects.get(template_code="visitor_request_received")
     assert n.status == "SENT" and n.recipient == "awa@acme.ga" and token not in str(n.payload)
-    assert len(mailoutbox) == 1 and f"/demande/{token}" in mailoutbox[0].body
+    assert len(mailoutbox) == 2 and f"/demande/{token}" in mailoutbox[0].body  # accusé + bienvenue espace client
     assert qr.reference in mailoutbox[0].subject
     assert token not in str(qr.campaign_brief) + str(qr.plan_snapshot)
 
@@ -166,7 +166,7 @@ def test_un_echec_denvoi_ne_bloque_pas_la_demande(ctx, django_capture_on_commit_
     with django_capture_on_commit_callbacks(execute=True):
         r = submit(ctx)
     assert r.status_code == 201
-    n = Notification.objects.get()
+    n = Notification.objects.get(template_code="visitor_request_received")
     assert n.status == "FAILED" and "SMTP injoignable" in n.error
 
 
@@ -259,7 +259,7 @@ def test_suivi_par_jeton_contrat_complet(ctx):
     spot = next(p for p in d["plan"] if p["formatLabel"] == "Spot 30 s")
     assert spot == {
         "formatId": str(ctx["fmt_a"].id), "formatLabel": "Spot 30 s", "daypart": "PRIME", "channel": "GTV1",
-        "quantity": 10, "grossPriceUnit": 500000.0, "grossTotal": 5000000.0, "currency": "XAF",
+        "quantity": 10, "grossPriceUnit": 500000.0, "grossTotal": 5000000.0, "currency": "FCFA",
     }
     for private in ("email", "phone", "fullName", "companyName", "message"):
         assert private not in d  # rien de personnel n'est exposé
@@ -269,7 +269,7 @@ def test_suivi_incremente_use_count_et_last_used_at(ctx):
     token = submit(ctx).json()["data"]["trackingToken"]
     for _ in range(3):
         client_for().get(f"/api/public/quote-requests/{token}")
-    tt = TrackingToken.objects.get()
+    tt = TrackingToken.objects.get(subject_type="quote_request")
     assert tt.use_count == 3 and tt.last_used_at is not None
 
 
@@ -282,7 +282,7 @@ def test_suivi_le_statut_courant_est_restitue(ctx):
 @pytest.mark.parametrize("case", ["inconnu", "expire", "revoque", "supprime", "trop_long"])
 def test_suivi_refuse_avec_une_reponse_uniforme(ctx, case):
     token = submit(ctx).json()["data"]["trackingToken"]
-    tt = TrackingToken.objects.get()
+    tt = TrackingToken.objects.get(subject_type="quote_request")
     if case == "inconnu":
         token = "x" * 43
     elif case == "expire":
@@ -297,7 +297,7 @@ def test_suivi_refuse_avec_une_reponse_uniforme(ctx, case):
         token = "x" * 500
     r = client_for().get(f"/api/public/quote-requests/{token}")
     assert r.status_code == 404 and r.json() == {"error": {"code": "NOT_FOUND", "message": "Ressource introuvable"}}
-    assert TrackingToken.objects.get().use_count == 0
+    assert TrackingToken.objects.get(subject_type="quote_request").use_count == 0
 
 
 def test_suivi_limite_de_debit(ctx):
@@ -326,7 +326,7 @@ def test_boite_de_reception_contrat(ctx, inbox):
     i = next(x for x in items if x["companyName"] == "ACME SA")
     assert {"reference", "status", "submittedAt", "brief", "plan", "objective", "companyName", "fullName",
             "email", "phone"} <= set(i)
-    assert (i["fullName"], i["phone"], i["objective"]) == ("Awa Mba", "+24101020304", "NOTORIETE")
+    assert (i["fullName"], i["phone"], i["objective"]) == ("Awa Mbala", "+24101020304", "NOTORIETE")
 
 
 def test_boite_de_reception_filtres(ctx, inbox):

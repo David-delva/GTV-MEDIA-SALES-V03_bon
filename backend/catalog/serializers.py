@@ -2,6 +2,7 @@ import re
 
 from rest_framework import serializers
 
+from .images import image_path
 from .models import Format
 
 FORMAT_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_]{1,49}$")
@@ -18,11 +19,18 @@ class AdminFormatSerializer(serializers.ModelSerializer):
     """Format vu par l'administration : inclut les formats inactifs et le nombre de lignes."""
 
     line_count = serializers.IntegerField(read_only=True, default=0)
+    image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Format
-        fields = ("id", "code", "label", "category", "duration_sec", "is_active", "created_at", "line_count")
+        fields = (
+            "id", "code", "label", "category", "duration_sec", "is_active", "created_at", "line_count", "image_url",
+        )
         read_only_fields = fields
+
+    def get_image_url(self, fmt) -> str | None:
+        # ``image_digest`` : annotation ou attribut posé par la vue (évite de charger les octets)
+        return image_path(fmt.id, getattr(fmt, "image_digest", None))
 
 
 class FormatInputSerializer(serializers.Serializer):

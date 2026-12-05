@@ -17,6 +17,7 @@ Politiques :
     AUTHENTICATED   tout utilisateur connecté (ADMIN, COMMERCIAL, VIEWER)
     WRITERS         ADMIN + COMMERCIAL ; VIEWER lecture seule
     ADMIN           ADMIN uniquement
+    PORTAL          espace client : session CLIENT obligatoire ; anonyme ET comptes GTV -> 401
 Une route peut avoir une politique par méthode (ex. ``GET`` ouvert, ``POST`` réservé).
 """
 
@@ -34,12 +35,14 @@ PUBLIC = "public"
 AUTHENTICATED = "authenticated"
 WRITERS = "writers"
 ADMIN = "admin"
+PORTAL = "portal"
 
 ALLOWED_ROLES = {
     PUBLIC: {None, Role.ADMIN, Role.COMMERCIAL, Role.VIEWER},
     AUTHENTICATED: {Role.ADMIN, Role.COMMERCIAL, Role.VIEWER},
     WRITERS: {Role.ADMIN, Role.COMMERCIAL},
     ADMIN: {Role.ADMIN},
+    PORTAL: set(),
 }
 
 # nom de route → politique (str) ou {méthode: politique}
@@ -55,6 +58,8 @@ POLICY: dict[str, str | dict[str, str]] = {
     "formats": AUTHENTICATED,
     "admin-formats": ADMIN,
     "admin-format-detail": ADMIN,
+    "admin-format-image": ADMIN,
+    "public-format-image": PUBLIC,
     "rate-cards-active": AUTHENTICATED,
     "rate-card-detail": AUTHENTICATED,
     "rate-cards-create": ADMIN,
@@ -62,7 +67,11 @@ POLICY: dict[str, str | dict[str, str]] = {
     "admin-rate-cards": ADMIN,
     "admin-rate-card-lines": ADMIN,
     "admin-rate-card-line": ADMIN,
-    "audience-segments": AUTHENTICATED,
+    "assistant-offers": ADMIN,
+    "assistant-offer": ADMIN,
+    "trash": WRITERS,
+    "trash-restore": WRITERS,
+    "audience-segments": {"get": AUTHENTICATED, "post": WRITERS},
     "audience-segments-all": AUTHENTICATED,
     "scoring-batch": AUTHENTICATED,
     # clients, projets, administration (partie K)
@@ -88,6 +97,58 @@ POLICY: dict[str, str | dict[str, str]] = {
     "public-quote-track": PUBLIC,
     "visitor-inbox": WRITERS,
     "visitor-inbox-status": WRITERS,
+    "visitor-inbox-convert": WRITERS,
+    "visitor-inbox-quote": WRITERS,
+    # partie R : fiche entreprise, devis, facturation, tableau de bord
+    "client-detail": {"get": AUTHENTICATED, "patch": WRITERS},
+    "quotes": {"get": AUTHENTICATED, "post": WRITERS},
+    "billing-tva": AUTHENTICATED,
+    "export-table": AUTHENTICATED,
+    "import-clients": WRITERS,
+    "admin-import-formats": ADMIN,
+    "admin-import-rate-lines": ADMIN,
+    "quote-detail": {"get": AUTHENTICATED, "patch": WRITERS, "delete": WRITERS},
+    "quote-send": WRITERS,
+    "quote-decision": WRITERS,
+    "quote-pdf": AUTHENTICATED,
+    "project-quotes": {"get": AUTHENTICATED, "post": WRITERS},
+    "quote-invoice": WRITERS,
+    "invoices": AUTHENTICATED,
+    "invoice-detail": AUTHENTICATED,
+    "invoice-send": WRITERS,
+    "invoice-pdf": AUTHENTICATED,
+    "invoice-credit-note": ADMIN,
+    "invoice-payments": ADMIN,
+    "payments": AUTHENTICATED,
+    "payment-receipt": AUTHENTICATED,
+    "payment-cancel": ADMIN,
+    "admin-billing-settings": ADMIN,
+    "sales-dashboard": AUTHENTICATED,
+    "message-threads": WRITERS,
+    "client-messages": WRITERS,
+    # espace client (partie R5) : connexion publique, le reste exige la session client
+    "portal-login-request": PUBLIC,
+    "portal-login": PUBLIC,
+    "portal-login-code": PUBLIC,
+    "portal-password-request": PUBLIC,
+    "portal-login-password": PUBLIC,
+    "portal-password": PORTAL,
+    "portal-logout": PUBLIC,
+    "portal-me": PORTAL,
+    "portal-updates": PORTAL,
+    "portal-company": PORTAL,
+    "portal-quotes": PORTAL,
+    "portal-quote": PORTAL,
+    "portal-quote-decision": PORTAL,
+    "portal-quote-pdf": PORTAL,
+    "portal-invoices": PORTAL,
+    "portal-invoice-pdf": PORTAL,
+    "portal-invoice-pay": PORTAL,
+    "portal-payments": PORTAL,
+    "portal-receipt": PORTAL,
+    "portal-requests": PORTAL,
+    "portal-catalog": PORTAL,
+    "portal-messages": PORTAL,
 }
 
 METHODS = ("get", "post", "put", "patch", "delete")
@@ -127,9 +188,15 @@ def url_for(name: str) -> str:
         "rate-cards-activate": {"card_id": some_uuid},
         "admin-rate-card-lines": {"card_id": some_uuid},
         "admin-rate-card-line": {"card_id": some_uuid, "line_id": some_uuid},
+        "assistant-offers": {"card_id": some_uuid},
+        "assistant-offer": {"card_id": some_uuid, "line_id": some_uuid},
+        "trash-restore": {"item_id": some_uuid},
         "admin-client-active": {"client_id": some_uuid},
         "admin-client-detail": {"client_id": some_uuid},
+        "admin-import-rate-lines": {"card_id": some_uuid},
         "admin-format-detail": {"format_id": some_uuid},
+        "admin-format-image": {"format_id": some_uuid},
+        "public-format-image": {"format_id": some_uuid},
         "rate-card-detail": {"card_id": some_uuid},
         "project-simulations": {"project_id": some_uuid},
         "admin-user-detail": {"user_id": some_uuid},
@@ -141,6 +208,29 @@ def url_for(name: str) -> str:
         "admin-user-active": {"user_id": some_uuid},
         "public-quote-track": {"token": "jeton-factice"},
         "visitor-inbox-status": {"reference": "DEV-2026-0001"},
+        "visitor-inbox-convert": {"reference": "DEM-2026-0001"},
+        "visitor-inbox-quote": {"reference": "DEM-2026-0001"},
+        "client-detail": {"client_id": some_uuid},
+        "client-messages": {"client_id": some_uuid},
+        "quote-detail": {"quote_id": some_uuid},
+        "quote-send": {"quote_id": some_uuid},
+        "quote-decision": {"quote_id": some_uuid},
+        "quote-pdf": {"quote_id": some_uuid},
+        "quote-invoice": {"quote_id": some_uuid},
+        "project-quotes": {"project_id": some_uuid},
+        "invoice-detail": {"invoice_id": some_uuid},
+        "invoice-send": {"invoice_id": some_uuid},
+        "invoice-pdf": {"invoice_id": some_uuid},
+        "invoice-credit-note": {"invoice_id": some_uuid},
+        "invoice-payments": {"invoice_id": some_uuid},
+        "payment-receipt": {"payment_id": some_uuid},
+        "payment-cancel": {"payment_id": some_uuid},
+        "portal-quote": {"quote_id": some_uuid},
+        "portal-quote-decision": {"quote_id": some_uuid},
+        "portal-quote-pdf": {"quote_id": some_uuid},
+        "portal-invoice-pdf": {"invoice_id": some_uuid},
+        "portal-invoice-pay": {"invoice_id": some_uuid},
+        "portal-receipt": {"payment_id": some_uuid},
     }.get(name, {})
     return reverse(name, kwargs=kwargs)
 
@@ -194,12 +284,16 @@ def clients(db):
 @pytest.mark.parametrize(("name", "method"), list(_cases()))
 def test_matrice_des_acces(clients, name, method):
     url = url_for(name)
-    allowed = ALLOWED_ROLES[policy_for(name, method)]
+    policy = policy_for(name, method)
+    allowed = ALLOWED_ROLES[policy]
 
     for role in ROLES:
         response = getattr(clients[role], method)(url, {})
         label = f"{method.upper()} {url} en tant que {role or 'anonyme'}"
-        if role in allowed:
+        if policy == PORTAL:  # une session GTV n'ouvre pas l'espace client
+            assert response.status_code == 401, f"{label} devrait donner 401, reçu {response.status_code}"
+            assert response.json()["error"]["code"] == "UNAUTHENTICATED"
+        elif role in allowed:
             assert response.status_code not in (401, 403), f"{label} devrait être autorisé : {response.status_code}"
         elif role is None:
             assert response.status_code == 401, f"{label} devrait donner 401, reçu {response.status_code}"

@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path("clients", views.ClientListView.as_view(), name="clients"),
+    path("clients/<uuid:client_id>", views.ClientDetailView.as_view(), name="client-detail"),
     path("admin/clients", views.AdminClientListCreateView.as_view(), name="admin-clients"),
     path(
         "admin/clients/<uuid:client_id>",

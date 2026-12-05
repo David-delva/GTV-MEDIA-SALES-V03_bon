@@ -23,6 +23,19 @@ class Format(UUIDModel):
         return self.code
 
 
+class FormatImage(models.Model):
+    """Visuel d'un format, affiché sur le site public à la place de l'image par défaut.
+
+    Le fichier est stocké en base (sauvegardé avec elle, aucun dossier média à servir), dans
+    une table à part pour ne pas charger les octets à chaque lecture des formats.
+    """
+
+    format = models.OneToOneField(Format, on_delete=models.CASCADE, primary_key=True, related_name="image")
+    content = models.BinaryField()  # WEBP normalisé : voir catalog.images
+    digest = models.CharField(max_length=64)  # SHA-256 : version dans l'URL (cache navigateur)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class Support(UUIDModel):
     class Type(models.TextChoices):
         TV = "tv", "Télévision"

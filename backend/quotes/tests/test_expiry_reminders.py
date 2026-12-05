@@ -22,7 +22,7 @@ def make_request(ctx, email="awa@acme.ga", expires_in=timedelta(days=2), status=
     body = {
         "rateCardId": None, "selections": [],
         "brief": {"objective": "NOTORIETE"},
-        "contact": {"companyName": "ACME", "fullName": "Awa Mba", "email": email},
+        "contact": {"companyName": "ACME", "fullName": "Awa Mbala", "email": email},
     }
     ref = client_for().post("/api/public/quote-requests", body).json()["data"]
     qr = QuoteRequest.objects.get(reference=ref["reference"])

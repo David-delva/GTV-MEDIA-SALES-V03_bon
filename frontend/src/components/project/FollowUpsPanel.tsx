@@ -6,6 +6,7 @@
 
 import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { projectsApi, type FollowUpDto } from '../../services/api';
+import { confirmAction } from '../ui/ConfirmDialog';
 
 export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const [items, setItems] = useState<FollowUpDto[]>([]);
@@ -62,7 +63,7 @@ export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; can
   };
 
   const remove = async (item: FollowUpDto) => {
-    if (!window.confirm('Supprimer cette relance ?')) return;
+    if (!(await confirmAction({ message: 'Voulez-vous vraiment supprimer cette relance ? Vous pourrez la restaurer depuis la corbeille.' }))) return;
     setBusyId(item.id);
     setError(null);
     try {

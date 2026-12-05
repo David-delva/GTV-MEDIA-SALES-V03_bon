@@ -2,9 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ScoreBadge } from '../components/ui/ScoreBadge';
 import { VisitorShell } from '../components/ui/AppShell';
+import { confirmAction } from '../components/ui/ConfirmDialog';
+import { Fcfa, PhoneInput } from '../components/ui/FormInputs';
+import { fullNameError, phoneError } from '../utils/validation';
+import { fcfa } from '../utils/salesFormat';
 import { visitorApi } from '../services/api';
 import { catalogChannelName, catalogDaypartName, catalogProductName } from '../utils/catalogDisplay';
-import { mediaImageForCategory } from '../utils/mediaAssets';
+import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../utils/campaignOptions';
+import { mediaImageForFormat } from '../utils/mediaAssets';
 import type {
   ScoredOptionDto,
   VisitorCatalogDto,
@@ -12,25 +17,6 @@ import type {
   VisitorRequestPayload,
 } from '../services/api';
 import type { Daypart } from '../types';
-
-const OBJECTIVES = [
-  ['NOTORIETE', 'Faire connaître ma marque'],
-  ['TRAFIC', 'Générer du trafic'],
-  ['LANCEMENT', 'Lancer un produit ou service'],
-  ['PROMOTION', 'Communiquer sur une promotion'],
-  ['IMAGE', 'Développer mon image de marque'],
-  ['SENSIBILISATION', 'Sensibiliser le public'],
-  ['RECRUTEMENT', 'Recruter ou mobiliser'],
-  ['EVENEMENT', 'Promouvoir un événement'],
-] as const;
-
-const CATEGORY_LABELS: Record<string, string> = {
-  SPOT: 'Spots publicitaires',
-  PARRAINAGE: 'Parrainage',
-  HABILLAGE: 'Habillage antenne',
-  AUTRE: 'Autres formats',
-};
-const CATEGORY_ORDER = ['SPOT', 'PARRAINAGE', 'HABILLAGE', 'AUTRE'];
 
 type BriefState = {
   objective: string;
@@ -143,7 +129,7 @@ export function VisitorCampaignPage() {
   const runScoring = async () => {
     setError(null);
     if (!catalog?.rateCard || selectedLines.length === 0) {
-      setStep(3);
+      setStep(4);
       return;
     }
     setScoring(true);
@@ -162,7 +148,7 @@ export function VisitorCampaignPage() {
       setError(err instanceof Error ? err.message : 'Le classement est momentanément indisponible.');
     } finally {
       setScoring(false);
-      setStep(3);
+      setStep(4);
     }
   };
 
@@ -181,8 +167,24 @@ export function VisitorCampaignPage() {
     });
   };
 
-  const submitRequest = async (event: React.FormEvent) => {
+  const removeLine = async (line: VisitorCatalogLine) => {
+    if (await confirmAction({
+      message: `Voulez-vous vraiment retirer « ${catalogProductName(line.formatLabel)} » de votre panier ?`,
+      confirmLabel: 'Retirer',
+    })) updateQuantity(line, '0');
+  };
+
+  const submitContact = (event: React.FormEvent) => {
     event.preventDefault();
+    const invalid = fullNameError(contact.fullName) ?? phoneError(contact.phone);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    void runScoring();
+  };
+
+  const submitRequest = async () => {
     if (!brief.objective) {
       setError('Choisissez l’objectif de votre campagne.');
       setStep(2);
@@ -190,6 +192,7 @@ export function VisitorCampaignPage() {
     }
     if (!contact.companyName.trim() || !contact.fullName.trim() || !contact.email.trim()) {
       setError('Renseignez votre organisation, votre nom et votre adresse e-mail.');
+      setStep(3);
       return;
     }
     setSubmitting(true);
@@ -266,7 +269,7 @@ export function VisitorCampaignPage() {
             <span>Étape {step} sur 4</span>
           </div>
           <div className="grid grid-cols-4 gap-2">
-            {['Découvrir', 'Brief', 'Récapitulatif', 'Coordonnées'].map((label, index) => (
+            {['Découvrir', 'Brief', 'Coordonnées', 'Récapitulatif'].map((label, index) => (
               <div key={label}>
                 <div className={`h-1.5 rounded-full ${index + 1 <= step ? 'bg-[#0055B8]' : 'bg-slate-200'}`} />
                 <p className={`mt-2 hidden text-[11px] font-semibold sm:block ${index + 1 === step ? 'text-[#0055B8]' : 'text-slate-400'}`}>
@@ -312,19 +315,22 @@ export function VisitorCampaignPage() {
                     {(catalog?.segments ?? []).map((segment) => <option key={segment} value={segment}>{segment}</option>)}
                   </select>
                 </Field>
-                <Field label="Budget indicatif (XAF)" optional>
-                  <input
-                    className="form-control"
-                    type="number"
-                    min="1"
-                    value={brief.budgetHT}
-                    onChange={(event) => setBrief({ ...brief, budgetHT: event.target.value })}
-                    placeholder="Non communiqué"
-                  />
+                <Field label="Budget indicatif" optional>
+                  <Fcfa>
+                    <input
+                      className="form-control !pr-14"
+                      type="number"
+                      min="1"
+                      value={brief.budgetHT}
+                      onChange={(event) => setBrief({ ...brief, budgetHT: event.target.value })}
+                      placeholder="Non communiqué"
+                    />
+                  </Fcfa>
                 </Field>
                 <Field label="Secteur d’activité" optional>
                   <input
                     className="form-control"
+                    data-kind="letters"
                     value={brief.sectorCode}
                     onChange={(event) => setBrief({ ...brief, sectorCode: event.target.value })}
                     placeholder="Votre secteur"
@@ -362,10 +368,10 @@ export function VisitorCampaignPage() {
               <button
                 type="button"
                 disabled={loadingCatalog || !brief.objective || scoring}
-                onClick={runScoring}
+                onClick={() => { setError(null); setStep(3); }}
                 className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {scoring ? 'Analyse de votre sélection…' : 'Voir le récapitulatif'}
+                Continuer vers mes coordonnées
               </button>
             </div>
           </section>
@@ -452,11 +458,11 @@ export function VisitorCampaignPage() {
                       {visibleLines.map((line) => {
                         const key = optionKey(line);
                         const quantity = selected[key] ?? 0;
-                        const categoryImage = mediaImageForCategory(line.category);
+                        const formatImage = mediaImageForFormat(line);
                         return (
                           <article key={key} className={`group overflow-hidden rounded-2xl border bg-white transition ${quantity ? 'border-[#0055B8]/40 shadow-[0_12px_30px_rgba(0,85,184,0.12)]' : 'border-slate-200 shadow-[0_8px_24px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:shadow-lg'}`}>
                             <div className="relative flex h-28 items-end justify-between overflow-hidden bg-[#00338D] p-4 text-white">
-                              <img src={categoryImage.src} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                              <img src={formatImage.src} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                               <div className="absolute inset-0 bg-gradient-to-br from-[#00338D]/80 via-[#0055B8]/30 to-[#00338D]/65" />
                               <div className="absolute right-8 top-5 h-2 w-16 rounded-full bg-[#FCD116]" />
                               <div className="absolute right-8 top-9 h-2 w-24 rounded-full bg-[#009A44]" />
@@ -485,7 +491,7 @@ export function VisitorCampaignPage() {
                                 <button
                                   type="button"
                                   aria-pressed={quantity > 0}
-                                  onClick={() => updateQuantity(line, quantity ? '0' : '1')}
+                                  onClick={() => { if (quantity) void removeLine(line); else updateQuantity(line, '1'); }}
                                   className={`min-h-10 rounded-lg px-3 text-xs font-bold transition ${quantity ? 'border border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:text-red-600' : 'bg-[#0055B8] text-white hover:bg-[#00338D]'}`}
                                 >
                                   {quantity ? 'Retirer' : 'Ajouter au panier'}
@@ -499,7 +505,7 @@ export function VisitorCampaignPage() {
                                     min="1"
                                     max="100000"
                                     value={quantity}
-                                    onChange={(event) => updateQuantity(line, event.target.value)}
+                                    onChange={(event) => { if (Number(event.target.value) >= 1) updateQuantity(line, event.target.value); }}
                                     className="form-control !min-h-[34px] !w-20 !py-1 text-right"
                                     aria-label={`Nombre de diffusions pour ${catalogProductName(line.formatLabel)}`}
                                   />
@@ -539,7 +545,7 @@ export function VisitorCampaignPage() {
                               <p className="truncate text-sm font-bold text-slate-800">{catalogProductName(line.formatLabel)}</p>
                               <p className="mt-1 text-xs text-slate-500">{quantity} × {formatMoney(line.grossPrice, line.currency)}</p>
                             </div>
-                            <button type="button" onClick={() => updateQuantity(line, '0')} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600" aria-label={`Retirer ${catalogProductName(line.formatLabel)} du panier`}>
+                            <button type="button" onClick={() => void removeLine(line)} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600" aria-label={`Retirer ${catalogProductName(line.formatLabel)} du panier`}>
                               Retirer
                             </button>
                           </div>
@@ -568,28 +574,106 @@ export function VisitorCampaignPage() {
         )}
 
         {step === 3 && (
+          <form onSubmit={submitContact} className="surface-card mt-6 p-5 sm:p-7">
+            <SectionHeading number="03" title="Vos coordonnées" description="Un commercial GTV utilisera ces informations pour répondre à votre demande." />
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              <Field label="Organisation" required>
+                <input className="form-control" required maxLength={200} value={contact.companyName} onChange={(event) => setContact({ ...contact, companyName: event.target.value })} autoComplete="organization" />
+              </Field>
+              <Field label="Nom complet" required>
+                <input className="form-control" required data-kind="fullname" minLength={8} maxLength={150} value={contact.fullName} onChange={(event) => setContact({ ...contact, fullName: event.target.value })} autoComplete="name" placeholder="8 caractères minimum" />
+              </Field>
+              <Field label="Adresse e-mail" required>
+                <input className="form-control" type="email" required maxLength={150} value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} autoComplete="email" />
+              </Field>
+              <Field label="Téléphone" optional>
+                <PhoneInput value={contact.phone} onChange={(phone) => setContact((current) => ({ ...current, phone }))} />
+              </Field>
+              <Field label="Ville" optional>
+                <input className="form-control" data-kind="letters" maxLength={100} value={contact.city} onChange={(event) => setContact({ ...contact, city: event.target.value })} autoComplete="address-level2" />
+              </Field>
+            </div>
+
+            <div className="mt-5">
+              <Field label="Précisions sur votre besoin" optional>
+                <textarea
+                  className="form-control min-h-28 resize-y"
+                  maxLength={2000}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  placeholder="Décrivez brièvement votre campagne ou vos questions."
+                  rows={4}
+                />
+              </Field>
+            </div>
+
+            <label className="mt-5 flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-500">
+              <input
+                type="checkbox"
+                checked={contact.consentMarketing}
+                onChange={(event) => setContact({ ...contact, consentMarketing: event.target.checked })}
+                className="mt-0.5 h-4 w-4 accent-[#0055B8]"
+              />
+              <span>J’accepte de recevoir des informations et actualités commerciales de Gabon Télévisions. Cette autorisation est facultative.</span>
+            </label>
+
+            <div className="mt-7 flex flex-col-reverse justify-between gap-3 sm:flex-row">
+              <button type="button" onClick={() => setStep(2)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                Retour au brief
+              </button>
+              <button type="submit" disabled={scoring} className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-60">
+                {scoring ? 'Analyse de votre sélection…' : 'Voir le récapitulatif'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {step === 4 && (
           <section className="surface-card mt-6 p-5 sm:p-7">
             <SectionHeading
-              number="03"
-              title="Votre première sélection"
-              description="Vérifiez les formats et les quantités avant de transmettre vos coordonnées."
+              number="04"
+              title="Récapitulatif de votre demande"
+              description="Vérifiez toutes les informations avant de transmettre votre demande."
             />
 
+            <RecapBlock title="Votre campagne" onEdit={() => setStep(2)} rows={[
+              ['Objectif', OBJECTIVES.find(([value]) => value === brief.objective)?.[1] ?? ''],
+              ['Audience recherchée', brief.targetSegment],
+              ['Budget indicatif', brief.budgetHT ? fcfa(Number(brief.budgetHT)) : ''],
+              ['Secteur d’activité', brief.sectorCode],
+              ['Début souhaité', brief.periodStart ? formatDate(brief.periodStart) : ''],
+              ['Fin souhaitée', brief.periodEnd ? formatDate(brief.periodEnd) : ''],
+            ]} />
+
+            <RecapBlock title="Vos coordonnées" onEdit={() => setStep(3)} rows={[
+              ['Organisation', contact.companyName],
+              ['Nom complet', contact.fullName],
+              ['Adresse e-mail', contact.email],
+              ['Téléphone', contact.phone],
+              ['Ville', contact.city],
+              ['Précisions sur votre besoin', message],
+              ['Informations commerciales', contact.consentMarketing ? 'Acceptées' : 'Non acceptées'],
+            ]} />
+
+            <div className="mt-6 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">Votre sélection</h3>
+              <button type="button" onClick={() => setStep(1)} className="text-xs font-bold text-[#0055B8] hover:underline">Modifier</button>
+            </div>
             {selectedLines.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-gtv-blue-light/20 bg-gtv-blue-light/10 p-4 text-sm leading-6 text-gtv-blue-dark">
+              <div className="mt-3 rounded-xl border border-gtv-blue-light/20 bg-gtv-blue-light/10 p-4 text-sm leading-6 text-gtv-blue-dark">
                 Vous n’avez sélectionné aucun format. Vous pouvez tout de même envoyer votre brief; un commercial GTV pourra vous orienter.
               </div>
             ) : (
-              <div className="mt-6 space-y-3">
+              <div className="mt-3 space-y-3">
                 {selectedLines.map(({ line, quantity }) => {
                   const score = scoreByKey.get(optionKey(line));
                   const lineTotal = Math.round(line.grossPrice * 100) * quantity / 100;
                   return (
                     <article key={optionKey(line)} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-bold text-slate-800">{line.formatLabel}</h3>
+                        <h4 className="font-bold text-slate-800">{catalogProductName(line.formatLabel)}</h4>
                         <p className="mt-1 text-xs text-slate-500">
-                          {line.channel} · {line.daypart}
+                          {catalogChannelName(line.channel)} · {catalogDaypartName(line.daypart)}
                           {line.durationSec ? ` · ${line.durationSec} s` : ''}
                           {' · '}{quantity} passage{quantity > 1 ? 's' : ''}
                         </p>
@@ -619,95 +703,18 @@ export function VisitorCampaignPage() {
             )}
 
             <div className="mt-5 rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-              Le classement et le montant sont indicatifs. Les scores reposent sur les données disponibles; l’équipe GTV confirmera les options, tarifs et disponibilités.
-            </div>
-
-            <div className="mt-7 flex flex-col-reverse justify-between gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
-              >
-                Modifier ma sélection
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(4)}
-                className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D]"
-              >
-                Continuer vers mes coordonnées
-              </button>
-            </div>
-          </section>
-        )}
-
-        {step === 4 && (
-          <form onSubmit={submitRequest} className="surface-card mt-6 p-5 sm:p-7">
-            <SectionHeading number="04" title="Vos coordonnées" description="Un commercial GTV utilisera ces informations pour répondre à votre demande." />
-            <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <Field label="Organisation" required>
-                <input className="form-control" required maxLength={200} value={contact.companyName} onChange={(event) => setContact({ ...contact, companyName: event.target.value })} autoComplete="organization" />
-              </Field>
-              <Field label="Nom et prénom" required>
-                <input className="form-control" required maxLength={150} value={contact.fullName} onChange={(event) => setContact({ ...contact, fullName: event.target.value })} autoComplete="name" />
-              </Field>
-              <Field label="Adresse e-mail" required>
-                <input className="form-control" type="email" required maxLength={150} value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} autoComplete="email" />
-              </Field>
-              <Field label="Téléphone" optional>
-                <input className="form-control" type="tel" maxLength={30} value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })} autoComplete="tel" />
-              </Field>
-              <Field label="Ville" optional>
-                <input className="form-control" maxLength={100} value={contact.city} onChange={(event) => setContact({ ...contact, city: event.target.value })} autoComplete="address-level2" />
-              </Field>
-            </div>
-
-            <Field label="Précisions sur votre besoin" optional>
-              <textarea
-                className="form-control min-h-28 resize-y"
-                maxLength={2000}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                placeholder="Décrivez brièvement votre campagne ou vos questions."
-                rows={4}
-              />
-            </Field>
-
-            <label className="mt-5 flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-500">
-              <input
-                type="checkbox"
-                checked={contact.consentMarketing}
-                onChange={(event) => setContact({ ...contact, consentMarketing: event.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#0055B8]"
-              />
-              <span>J’accepte de recevoir des informations et actualités commerciales de Gabon Télévisions. Cette autorisation est facultative.</span>
-            </label>
-
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-slate-500">Formats sélectionnés</span>
-                <span className="font-bold text-slate-800">{selectedLines.length || 'Aucun'}</span>
-              </div>
-              {selectedLines.length > 0 && (
-                <div className="mt-2 flex items-center justify-between gap-3 text-sm">
-                  <span className="text-slate-500">Total indicatif brut</span>
-                  <span className="font-bold text-slate-800">{formatMoney(indicativeTotal, selectedLines[0].line.currency)}</span>
-                </div>
-              )}
-              <p className="mt-3 text-xs leading-5 text-slate-400">
-                La transmission de cette demande n’engage ni vous ni GTV à réserver ou diffuser un espace publicitaire.
-              </p>
+              Le classement et le montant sont indicatifs. La transmission de cette demande n’engage ni vous ni GTV à réserver ou diffuser un espace publicitaire.
             </div>
 
             <div className="mt-7 flex flex-col-reverse justify-between gap-3 sm:flex-row">
               <button type="button" onClick={() => setStep(3)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                Retour au récapitulatif
+                Retour aux coordonnées
               </button>
-              <button type="submit" disabled={submitting} className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-60">
+              <button type="button" disabled={submitting} onClick={() => void submitRequest()} className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-60">
                 {submitting ? 'Envoi en cours…' : 'Envoyer ma demande de devis'}
               </button>
             </div>
-          </form>
+          </section>
         )}
       </main>
     </VisitorShell>
@@ -744,12 +751,31 @@ function Field({ label, required, optional, children }: {
   );
 }
 
+function RecapBlock({ title, rows, onEdit }: { title: string; rows: [string, string][]; onEdit: () => void }) {
+  return (
+    <div className="mt-6 rounded-xl border border-slate-200 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">{title}</h3>
+        <button type="button" onClick={onEdit} className="text-xs font-bold text-[#0055B8] hover:underline">Modifier</button>
+      </div>
+      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[11px] font-semibold text-slate-400">{label}</dt>
+            <dd className="whitespace-pre-wrap break-words text-sm font-semibold text-slate-800">{value.trim() || 'Non communiqué'}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function LoadingMessage({ text }: { text: string }) {
   return <div className="mt-6 rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-500">{text}</div>;
 }
 
 function formatMoney(value: number, currency: string) {
-  return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+  return fcfa(value, currency);
 }
 
 function formatDate(value: string) {

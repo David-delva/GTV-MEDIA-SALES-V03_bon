@@ -3,6 +3,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from core import validators
+
 from .models import Role, User, normalize_email
 
 
@@ -17,7 +19,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
 
 class AdminUserCreateSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=150)
-    name = serializers.CharField(max_length=100)
+    name = serializers.CharField(max_length=100, validators=[validators.full_name])
     role = serializers.ChoiceField(choices=Role.choices)
     password = serializers.CharField(
         min_length=10, max_length=128, write_only=True, trim_whitespace=False
@@ -38,7 +40,7 @@ class AdminUserCreateSerializer(serializers.Serializer):
 class AdminUserUpdateSerializer(serializers.Serializer):
     """``PATCH /admin/users/:id`` : nom, rôle et/ou réinitialisation du mot de passe."""
 
-    name = serializers.CharField(max_length=100, required=False)
+    name = serializers.CharField(max_length=100, required=False, validators=[validators.full_name])
     role = serializers.ChoiceField(choices=Role.choices, required=False)
     password = serializers.CharField(
         min_length=10, max_length=128, write_only=True, trim_whitespace=False, required=False

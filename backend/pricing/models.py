@@ -62,7 +62,7 @@ class RateCardLine(UUIDModel):
     channel = models.CharField(max_length=50)
     gross_price = models.DecimalField(max_digits=12, decimal_places=2)
     discount_max_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    currency = models.CharField(max_length=3, default="XAF")
+    currency = models.CharField(max_length=4, default="FCFA")
     is_negotiable = models.BooleanField(default=True)
     duration_s = models.PositiveIntegerField(null=True, blank=True)
     condition_note = models.TextField(blank=True, null=True)

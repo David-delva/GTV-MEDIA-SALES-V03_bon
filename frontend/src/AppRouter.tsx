@@ -14,6 +14,18 @@ const VisitorLandingPage = lazy(() => import('./pages/VisitorLandingPage').then(
 const VisitorCampaignPage = lazy(() => import('./pages/VisitorCampaignPage').then((m) => ({ default: m.VisitorCampaignPage })));
 const VisitorRequestTrackingPage = lazy(() => import('./pages/VisitorRequestTrackingPage').then((m) => ({ default: m.VisitorRequestTrackingPage })));
 const VisitorRequestInboxPage = lazy(() => import('./pages/VisitorRequestInboxPage').then((m) => ({ default: m.VisitorRequestInboxPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const QuotesPage = lazy(() => import('./pages/QuotesPage').then((m) => ({ default: m.QuotesPage })));
+const QuoteDetailPage = lazy(() => import('./pages/QuoteDetailPage').then((m) => ({ default: m.QuoteDetailPage })));
+const InvoicesPage = lazy(() => import('./pages/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
+const InvoiceDetailPage = lazy(() => import('./pages/InvoiceDetailPage').then((m) => ({ default: m.InvoiceDetailPage })));
+const ClientsPage = lazy(() => import('./pages/ClientsPage').then((m) => ({ default: m.ClientsPage })));
+const ClientDetailPage = lazy(() => import('./pages/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const PortalLoginPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage })));
+const PortalTokenPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalTokenPage })));
+const PortalPage = lazy(() => import('./pages/PortalPage').then((m) => ({ default: m.PortalPage })));
+const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 const PageFallback = () => (
@@ -53,7 +65,7 @@ function SubmitRoute() {
   return (
     <QuoteSubmitPage
       projectId={id!}
-      onSuccess={() => navigate('/projects')}
+      onSuccess={(quoteId) => navigate(`/devis/${quoteId}`, { replace: true })}
       onBack={() => navigate(`/projects/${id}`)}
     />
   );
@@ -68,10 +80,23 @@ export function AppRouter() {
           <Route path="/campagne" element={<VisitorCampaignPage />} />
           <Route path="/demande/:token" element={<VisitorRequestTrackingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/corbeille" element={<RequireAuth><TrashPage /></RequireAuth>} />
           <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
           <Route path="/projects" element={<RequireAuth><ProjectListPage /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><WorkspaceRoute /></RequireAuth>} />
           <Route path="/projects/:id/submit" element={<RequireAuth><SubmitRoute /></RequireAuth>} />
+          <Route path="/tableau-de-bord" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="/devis" element={<RequireAuth><QuotesPage /></RequireAuth>} />
+          <Route path="/devis/:id" element={<RequireAuth><QuoteDetailPage /></RequireAuth>} />
+          <Route path="/factures" element={<RequireAuth><InvoicesPage /></RequireAuth>} />
+          <Route path="/factures/:id" element={<RequireAuth><InvoiceDetailPage /></RequireAuth>} />
+          <Route path="/clients" element={<RequireAuth><ClientsPage /></RequireAuth>} />
+          <Route path="/clients/:id" element={<RequireAuth><ClientDetailPage /></RequireAuth>} />
+          <Route path="/messages" element={<RequireAuth><MessagesPage /></RequireAuth>} />
+          {/* Espace client : session distincte, sans compte GTV */}
+          <Route path="/espace-client" element={<PortalPage />} />
+          <Route path="/espace-client/connexion" element={<PortalLoginPage />} />
+          <Route path="/espace-client/connexion/:token" element={<PortalTokenPage />} />
           <Route path="/demandes-visiteurs" element={<RequireAuth><VisitorRequestInboxPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -51,13 +51,13 @@ export function BudgetGauge({
       </div>
 
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-gray-500">
-        <span>{fmt(totalNet)} XAF alloués</span>
-        <span>Cible : {fmt(budgetTarget)} XAF</span>
+        <span>{fmt(totalNet)} FCFA alloués</span>
+        <span>Cible : {fmt(budgetTarget)} FCFA</span>
       </div>
 
       {isOverBudget && (
         <p role="alert" className="text-xs text-red-600 font-medium">
-          ⚠ Dépassement de {fmt(totalNet - budgetTarget)} XAF
+          ⚠ Dépassement de {fmt(totalNet - budgetTarget)} FCFA
         </p>
       )}
     </div>

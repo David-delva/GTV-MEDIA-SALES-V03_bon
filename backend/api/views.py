@@ -7,6 +7,7 @@
     GET   /api/public/quote-requests/:token          AllowAny, limité par IP
     GET   /api/visitor/quote-requests                ADMIN, COMMERCIAL (filtres : status, q, submittedFrom, submittedTo)
     PATCH /api/visitor/quote-requests/:ref/status    ADMIN, COMMERCIAL
+    POST  /api/visitor/quote-requests/:ref/convert   ADMIN, COMMERCIAL : crée le projet (+ client)
 
 CSRF et visiteurs anonymes (L3). Les vues publiques déclarent ``authentication_classes = []`` :
 la session n'est JAMAIS lue, la requête est toujours anonyme, et DRF n'applique donc pas le CSRF
@@ -25,20 +26,21 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from audience.services import segments_for_rate_card
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.drf.throttling import PublicQuoteSubmitThrottle, PublicReadThrottle, PublicScoringThrottle
 from core.errors import AppError
 from pricing.models import RateCard
-from pricing.services import get_default_rate_card
 from quotes import services
 from quotes.models import QuoteRequest
 from scoring.serializers import ScoringBatchSerializer
 from scoring.services import score_options
 from scoring.views import batch_response
 
+from .catalog import catalog_payload
+from .conversion import convert_visitor_request
 from .serializers import (
+    ConvertRequestSerializer,
     InboxQuerySerializer,
     InboxStatusSerializer,
     VisitorRequestSerializer,
@@ -54,36 +56,7 @@ class PublicCatalogView(PublicView):
     throttle_classes = [PublicReadThrottle]
 
     def get(self, request):
-        try:
-            card = get_default_rate_card()
-        except AppError:  # pas de grille : le site public l'affiche, ce n'est pas une erreur
-            return Response({"rate_card": None, "lines": [], "segments": []})
-        lines = (
-            card.lines.filter(format__is_active=True)
-            .select_related("format")
-            .order_by("format__category", "format__duration_sec", "format__code", "daypart", "channel")
-        )
-        # NB : ``discount_max_pct`` (remise maximale négociable) n'est volontairement PAS exposé
-        # au public : c'est une donnée commerciale interne.
-        return Response(
-            {
-                "rate_card": {"id": card.id, "name": card.name, "valid_from": card.valid_from},
-                "lines": [
-                    {
-                        "format_id": ln.format_id,
-                        "format_label": ln.format.label,
-                        "category": ln.format.category,
-                        "duration_sec": ln.format.duration_sec,
-                        "daypart": ln.daypart,
-                        "channel": ln.channel,
-                        "gross_price": ln.gross_price,
-                        "currency": ln.currency,
-                    }
-                    for ln in lines
-                ],
-                "segments": segments_for_rate_card(card.id),
-            }
-        )
+        return Response(catalog_payload())
 
 
 class PublicScoringBatchView(PublicView):
@@ -143,7 +116,7 @@ class InboxListView(APIView):
         p = query.validated_data
         qs = (
             QuoteRequest.objects.filter(deleted_at__isnull=True)
-            .select_related("contact", "advertiser")
+            .select_related("contact", "advertiser", "project", "advertiser__client")
             .order_by("-submitted_at", "-id")
         )
         if "status" in p:
@@ -169,6 +142,10 @@ class InboxListView(APIView):
                     "full_name": qr.contact.full_name,
                     "email": qr.contact.email,
                     "phone": qr.contact.phone,
+                    "project_id": qr.project_id,
+                    "project_reference": qr.project.reference if qr.project_id else None,
+                    "client_id": qr.advertiser.client_id,
+                    "client_name": qr.advertiser.client.name if qr.advertiser.client_id else None,
                 }
                 for qr in qs
             ]
@@ -200,3 +177,39 @@ class InboxStatusView(APIView):
                     after={"status": new_status},
                 )
         return Response({"reference": qr.reference, "status": qr.status})
+
+
+class InboxConvertView(APIView):
+    permission_classes = [INBOX_ROLES]
+
+    def post(self, request, reference):
+        serializer = ConvertRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project, skipped = convert_visitor_request(
+            reference, serializer.validated_data, user=request.user, request=request
+        )
+        return Response(
+            {"project_id": project.id, "project_reference": project.reference,
+             "client_id": project.client_id, "skipped_lines": skipped},
+            status=201,
+        )
+
+
+class InboxQuoteView(APIView):
+    """Transforme une demande visiteur en devis (brouillon) prêt à être modifié et envoyé."""
+
+    permission_classes = [INBOX_ROLES]
+
+    def post(self, request, reference):
+        from quotes.sales import create_quote_from_visitor_request
+
+        serializer = ConvertRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        quote, skipped = create_quote_from_visitor_request(
+            reference, serializer.validated_data, user=request.user, request=request
+        )
+        return Response(
+            {"quote_id": quote.id, "quote_reference": quote.reference, "project_id": quote.project_id,
+             "client_id": quote.client_id, "skipped_lines": skipped},
+            status=201,
+        )

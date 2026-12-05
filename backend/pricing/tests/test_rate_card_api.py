@@ -41,7 +41,7 @@ def test_grille_active_format_dto_camelcase(admin):
     line = next(ln for ln in data["lines"] if ln["formatId"] == str(ctx["fmt_a"].id))
     assert line == {
         "id": str(ctx["line_a"].id), "formatId": str(ctx["fmt_a"].id), "daypart": "PRIME",
-        "channel": "GTV1", "grossPrice": 500000.0, "discountMaxPct": 15.0, "currency": "XAF",
+        "channel": "GTV1", "grossPrice": 500000.0, "discountMaxPct": 15.0, "currency": "FCFA",
         "isNegotiable": True,
     }
     assert isinstance(line["grossPrice"], (int, float))  # un nombre JSON, pas une chaîne
@@ -99,7 +99,7 @@ def test_ajout_modification_suppression_de_ligne(admin):
     r = c.post(f"/api/admin/rate-cards/{card.id}/lines", line_payload(fmt))
     assert r.status_code == 201
     dto = r.json()["data"]
-    assert dto["currency"] == "XAF" and dto["grossPrice"] == 450000
+    assert dto["currency"] == "FCFA" and dto["grossPrice"] == 450000
 
     r = c.patch(f"/api/admin/rate-cards/{card.id}/lines/{dto['id']}", {"grossPrice": 475000.5})
     assert r.status_code == 200 and r.json()["data"]["grossPrice"] == 475000.5

@@ -13,4 +13,14 @@ urlpatterns = [
         views.InboxStatusView.as_view(),
         name="visitor-inbox-status",
     ),
+    path(
+        "visitor/quote-requests/<str:reference>/convert",
+        views.InboxConvertView.as_view(),
+        name="visitor-inbox-convert",
+    ),
+    path(
+        "visitor/quote-requests/<str:reference>/quote",
+        views.InboxQuoteView.as_view(),
+        name="visitor-inbox-quote",
+    ),
 ]

@@ -1,3 +1,5 @@
+import { apiUrl } from '../services/api';
+
 export type MediaCategoryImage = {
   src: string;
   alt: string;
@@ -24,4 +26,11 @@ const CATEGORY_IMAGES: Record<string, MediaCategoryImage> = {
 
 export function mediaImageForCategory(category: string): MediaCategoryImage {
   return CATEGORY_IMAGES[category] ?? CATEGORY_IMAGES.AUTRE;
+}
+
+/** Visuel envoyé par l'administration pour ce format, sinon image par défaut de sa catégorie. */
+export function mediaImageForFormat(format: { category: string; formatLabel: string; imageUrl: string | null }): MediaCategoryImage {
+  return format.imageUrl
+    ? { src: apiUrl(format.imageUrl), alt: `Visuel du format ${format.formatLabel}` }
+    : mediaImageForCategory(format.category);
 }

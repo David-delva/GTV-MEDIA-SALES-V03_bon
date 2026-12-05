@@ -1,7 +1,10 @@
 # backend/api/dashboard.py
 """``GET /api/admin/dashboard`` (K8) — indicateurs de l'espace d'administration (ADMIN)."""
 
+import uuid
+
 from django.db.models import Count
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -10,6 +13,8 @@ from core.drf.permissions import HasRole
 from pricing.models import RateCard
 from projects.models import Project
 from quotes.models import QuoteRequest
+
+from .sales_dashboard import build_dashboard
 
 CLOSED_REQUEST_STATUSES = (
     QuoteRequest.Status.ACCEPTE,
@@ -67,3 +72,21 @@ class AdminDashboardView(APIView):
                 },
             }
         )
+
+
+class SalesDashboardView(APIView):
+    """``GET /api/dashboard?period=12m&ownerId=`` (R7) : voir ``api/sales_dashboard.py``."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        owner_id = None
+        raw = request.query_params.get("ownerId")
+        if raw:
+            try:
+                owner_id = uuid.UUID(raw)
+            except ValueError:
+                owner_id = None
+        period = request.query_params.get("period") or "12m"
+        group = request.query_params.get("group") or "month"
+        return Response(build_dashboard(request.user, period=period, owner_id=owner_id, group=group))

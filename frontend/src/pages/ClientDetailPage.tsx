@@ -1,0 +1,206 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { AppShell } from '../components/ui/AppShell';
+import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFieldsForm';
+import type { BillingForm } from '../components/sales/BillingFieldsForm';
+import { MessageThread } from '../components/sales/MessageThread';
+import { Alert, Field, InvoiceStatusBadge, Loading, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
+import { ExportButtons } from '../components/ui/TableTools';
+import { INVOICE_COLUMNS, PAYMENT_COLUMNS, QUOTE_COLUMNS } from '../utils/exportColumns';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import { useAuthStore } from '../store/authStore';
+import { appendMessage, clientDetailApi, invoicesApi, messagesApi, paymentsApi, quotesApi } from '../services/salesApi';
+import type { ClientDetailDto, InvoiceDto, MessageDto, PaymentDto, QuoteDto } from '../services/salesApi';
+import { errorMessage, fcfa, fdate } from '../utils/salesFormat';
+
+const TABS = [['fiche', 'Fiche entreprise'], ['devis', 'Devis'], ['factures', 'Factures'], ['paiements', 'Paiements'], ['messages', 'Messages']] as const;
+
+export function ClientDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') ?? 'fiche';
+  const role = useAuthStore((s) => s.user?.role);
+  const canWrite = role === 'ADMIN' || role === 'COMMERCIAL';
+  const [client, setClient] = useState<ClientDetailDto | null>(null);
+  const [form, setForm] = useState<BillingForm | null>(null);
+  const [name, setName] = useState('');
+  const [quotes, setQuotes] = useState<QuoteDto[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
+  const [payments, setPayments] = useState<PaymentDto[]>([]);
+  const [messages, setMessages] = useState<MessageDto[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const applyClient = (data: ClientDetailDto) => {
+    setClient(data);
+    setForm(toBillingForm(data));
+    setName(data.name);
+  };
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      applyClient((await clientDetailApi.get(id!)).data);
+      const [q, i, p] = await Promise.all([quotesApi.list({ clientId: id, scope: 'all' }), invoicesApi.list({ clientId: id }), paymentsApi.list(id)]);
+      setQuotes(q.data);
+      setInvoices(i.data);
+      setPayments(p.data);
+      if (canWrite) setMessages((await messagesApi.list(id!)).data);
+    } catch (err) {
+      setError(errorMessage(err, 'Fiche introuvable.'));
+    }
+  }, [id, canWrite]);
+
+  useEffect(() => { void load(); }, [load]);
+  // Paiements et messages du client, sans toucher à la fiche en cours de saisie.
+  useAutoRefresh(() => {
+    invoicesApi.list({ clientId: id }).then(({ data }) => setInvoices(data)).catch(() => undefined);
+    paymentsApi.list(id).then(({ data }) => setPayments(data)).catch(() => undefined);
+    if (canWrite && tab === 'messages') messagesApi.list(id!).then(({ data }) => setMessages(data)).catch(() => undefined);
+  }, 3000);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      applyClient((await clientDetailApi.update(id!, { ...form!, name })).data);
+      setNotice('Fiche enregistrée. Les factures déjà émises gardent les coordonnées de leur date d’émission.');
+    } catch (err) {
+      setError(errorMessage(err, 'Enregistrement impossible.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!client || !form) {
+    return <AppShell eyebrow="Client" title="Fiche client"><main className="mx-auto max-w-5xl px-5 py-7">{error ? <Alert>{error}</Alert> : <Loading />}</main></AppShell>;
+  }
+
+  const due = invoices.filter((i) => i.kind === 'INVOICE').reduce((s, i) => s + i.balanceDue, 0);
+  const paid = payments.filter((p) => !p.cancelledAt).reduce((s, p) => s + p.amount, 0);
+  const tabs = TABS.filter(([key]) => key !== 'messages' || canWrite);
+
+  return (
+    <AppShell eyebrow="Fiche entreprise" title={client.name}>
+      <main className="mx-auto max-w-5xl space-y-5 px-5 py-7 lg:px-8">
+        <div className="grid gap-3 sm:grid-cols-4">
+          {[
+            ['Devis', String(quotes.length)],
+            ['Factures', String(invoices.filter((i) => i.kind === 'INVOICE').length)],
+            ['Encaissé', fcfa(paid)],
+            ['Reste dû', fcfa(due)],
+          ].map(([label, value]) => (
+            <div key={label} className="surface-card px-4 py-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
+              <p className="text-lg font-bold tabular-nums text-slate-800">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        {client.billingMissing.length > 0 && (
+          <Alert kind="warning">Fiche incomplète pour facturer : {client.billingMissing.join(', ')}.</Alert>
+        )}
+        {error && <Alert>{error}</Alert>}
+        {notice && <Alert kind="success">{notice}</Alert>}
+
+        <div className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
+          {tabs.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setParams(key === 'fiche' ? {} : { tab: key })}
+              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-bold ${tab === key ? 'border-[#0055B8] text-[#0055B8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'fiche' && (
+          <form onSubmit={save} className="surface-card space-y-5 p-5">
+            <Field label="Nom du client">
+              <input value={name} required maxLength={150} disabled={!canWrite} onChange={(e) => setName(e.target.value)} className="form-control" />
+            </Field>
+            <BillingFieldsForm value={form} onChange={setForm} disabled={!canWrite} />
+            <p className="text-xs text-slate-500">
+              Espace client : le client se connecte sur <strong>/espace-client</strong> avec l’e-mail de facturation (ou celui d’un contact rattaché) et reçoit un lien de connexion.
+              {client.consentMarketing ? ' Il accepte les communications commerciales.' : ''}
+            </p>
+            {canWrite && <div className="flex justify-end"><button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button></div>}
+          </form>
+        )}
+
+        {tab === 'devis' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {canWrite ? <Link to={`/devis?nouveau=1&client=${client.id}`} className="btn-primary">+ Nouveau devis</Link> : <span />}
+              <ExportButtons title={`Devis - ${client.name}`} columns={QUOTE_COLUMNS} rows={quotes} />
+            </div>
+            <section className="surface-card divide-y divide-slate-100">
+              {quotes.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun devis.</p>}
+              {quotes.map((q) => (
+                <div key={q.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
+                  <span className="text-sm text-slate-600">{q.projectTitle}</span>
+                  <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
+                  <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
+                  <QuoteStatusBadge status={q.status} />
+                </div>
+              ))}
+            </section>
+          </div>
+        )}
+
+        {tab === 'factures' && (
+          <div className="space-y-3">
+            <ExportButtons title={`Factures - ${client.name}`} columns={INVOICE_COLUMNS} rows={invoices} />
+            <section className="surface-card divide-y divide-slate-100">
+              {invoices.length === 0 && <p className="p-5 text-sm text-slate-500">Aucune facture.</p>}
+              {invoices.map((i) => (
+                <div key={i.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
+                  <span className="text-xs text-slate-500">{fdate(i.issueDate)}</span>
+                  <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(i.totalHt, i.currency)} · TVA {fcfa(i.totalTva, i.currency)}</span>
+                  <span className="text-sm font-semibold tabular-nums">{fcfa(i.totalTtc, i.currency)} TTC</span>
+                  {i.kind === 'CREDIT_NOTE' ? <Badge label="Avoir" tone="violet" /> : <InvoiceStatusBadge status={i.status} overdueDays={i.daysOverdue} />}
+                  <PdfLink href={invoicesApi.pdfUrl(i.id)} />
+                </div>
+              ))}
+            </section>
+          </div>
+        )}
+
+        {tab === 'paiements' && (
+          <div className="space-y-3">
+            <ExportButtons title={`Paiements - ${client.name}`} columns={PAYMENT_COLUMNS} rows={payments} />
+            <section className="surface-card divide-y divide-slate-100">
+              {payments.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun paiement.</p>}
+              {payments.map((p) => (
+                <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
+                  <span className="font-mono text-xs font-bold">{p.reference}</span>
+                  <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference}</span>
+                  <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(p.amount)}</span>
+                  {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
+                </div>
+              ))}
+            </section>
+          </div>
+        )}
+
+        {tab === 'messages' && canWrite && (
+          <section className="surface-card p-5">
+            <MessageThread
+              messages={messages}
+              viewer="STAFF"
+              allowInternal
+              emptyHint="Aucun échange. Le client voit ces messages dans son espace client et reçoit un e-mail."
+              onSend={async (body, isInternal) => {
+                const { data } = await messagesApi.post(client.id, body, isInternal);
+                setMessages((current) => appendMessage(current, data));
+              }}
+            />
+          </section>
+        )}
+      </main>
+    </AppShell>
+  );
+}

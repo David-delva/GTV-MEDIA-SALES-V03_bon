@@ -6,6 +6,7 @@
 import React, { useEffect, useState, type FormEvent } from 'react';
 import { clientsApi, projectsApi, type ClientDto, type ProjectDto } from '../../services/api';
 import { Modal } from '../ui/Modal';
+import { Fcfa } from '../ui/FormInputs';
 
 export function ProjectEditDialog({
   project,
@@ -89,8 +90,10 @@ export function ProjectEditDialog({
           </label>
         </div>
         <label className="block text-sm font-semibold text-slate-700">
-          Budget cible (XAF)
-          <input type="number" min="0" step="1" value={budget} onChange={(e) => setBudget(e.target.value)} className="form-control mt-1.5" placeholder="Facultatif" />
+          Budget cible
+          <Fcfa className="mt-1.5">
+            <input type="number" min="0" step="1" value={budget} onChange={(e) => setBudget(e.target.value)} className="form-control !pr-14" placeholder="Facultatif" />
+          </Fcfa>
         </label>
 
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>}

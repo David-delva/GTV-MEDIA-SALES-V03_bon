@@ -41,3 +41,22 @@ def test_sans_admin_refuse(settings):
     create_user(Role.COMMERCIAL)
     with pytest.raises(CommandError):
         call_command("seed_demo")
+
+
+def test_historique_ventes_refuse_hors_debug(settings):
+    settings.DEBUG = False
+    with pytest.raises(CommandError):
+        call_command("seed_demo", "--with-sales", "--with-users", "--force")
+
+
+def test_historique_ventes_cree_devis_factures_paiements(settings):
+    from billing.models import Invoice, Payment
+    from quotes.models import Quote
+
+    settings.DEBUG = True
+    call_command("seed_demo", "--with-users", "--with-sales", stdout=StringIO())
+    assert Quote.objects.filter(reference__isnull=False).count() >= 10
+    assert Invoice.objects.exists() and Payment.objects.exists()
+    counts = (Quote.objects.count(), Invoice.objects.count())
+    call_command("seed_demo", "--with-users", "--with-sales", stdout=StringIO())  # idempotent
+    assert (Quote.objects.count(), Invoice.objects.count()) == counts

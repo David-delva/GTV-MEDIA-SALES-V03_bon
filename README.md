@@ -43,6 +43,14 @@ Démarrage express en développement : `make seed ARGS="--with-users"` crée aus
 (`admin@gtv.ga`, `commercial@gtv.ga`, `lecteur@gtv.ga`) avec le mot de passe `SEED_PASSWORD`
 (défaut de développement affiché par la commande). Refusé hors `DEBUG` sauf `--force`.
 
+Pour remplir le tableau de bord : `make seed ARGS="--with-users --with-sales"` (ou `npm run seed:sales`) crée en plus
+un historique de ventes fictif sur 12 mois (projets « (démo) », devis, factures, paiements). DEBUG uniquement :
+les factures sont des pièces inaltérables.
+
+E-mails en développement : écrits dans `backend/sent_emails/` (un fichier par envoi, ignoré par git) ;
+`EMAIL_DEV_BACKEND=console` les affiche dans le terminal. En DEBUG, le lien de connexion à l'espace client
+est aussi journalisé dans le terminal du serveur.
+
 Sans `make` : `npm run dev`, `npm run migrate`, `npm run create-user -- --email … --name … --role ADMIN`
 (les scripts racine délèguent au Makefile / à `manage.py`).
 
@@ -105,7 +113,25 @@ Les connexions sont journalisées dans `core.AuditLog`. Réponses de succès : `
 | Plan média | `GET/POST /projects/:id/simulations` : prix relus dans la grille, remise plafonnée, totaux recalculés en `Decimal` |
 | Relances | `GET/POST /projects/:id/follow-ups`, `PATCH/DELETE …/follow-ups/:id` |
 | Administration | `GET/POST /admin/users`, `PATCH /admin/users/:id` (nom, rôle, mot de passe), `PATCH …/active`, `GET /admin/dashboard` |
-| Visiteurs | `/public/catalog`, `/public/scoring/batch`, `/public/quote-requests[/:token]`, `/visitor/quote-requests[/:ref/status]` |
+| Visiteurs | `/public/catalog`, `/public/scoring/batch`, `/public/quote-requests[/:token]`, `/visitor/quote-requests[/:ref/status]`, `POST /visitor/quote-requests/:ref/convert` (fiche client + projet) |
+| Fiche entreprise | `GET/PATCH /clients/:id` (coordonnées de facturation, NIF, RCCM) |
+| Devis officiels | `GET /quotes`, `GET/PATCH /quotes/:id` (brouillon), `POST …/send`, `POST …/decision`, `GET …/pdf`, `GET/POST /projects/:id/quotes` (nouvelle version) |
+| Facturation | `POST /quotes/:id/invoice`, `GET /invoices` (`?unpaid=1`, `?overdue=1`, `status`, `kind`, `clientId`, `q`), `GET /invoices/:id[/pdf]`, `POST …/credit-note` (ADMIN), `POST …/payments` |
+| Paiements | `GET /payments`, `GET /payments/:id/receipt` (reçu PDF, montant en lettres), `POST …/cancel` (ADMIN) ; ADMIN : `GET/PUT /admin/billing-settings` |
+| Tableau de bord | `GET /dashboard?period=30d|90d|12m|ytd[&ownerId=]` (un commercial ne voit que ses ventes) |
+| Messages | `GET /messages/threads`, `GET/POST /clients/:id/messages` (notes internes possibles) |
+| Espace client | `POST /portal/login-request`, `POST /portal/login`, `POST /portal/logout`, `GET /portal/me`, `PATCH /portal/company`, `/portal/quotes[/:id[/decision|/pdf]]`, `/portal/invoices[/:id/pdf]`, `/portal/payments[/:id/receipt]`, `/portal/requests`, `/portal/messages` |
+
+### Cycle de vente
+
+Demande visiteur → **Créer le projet** → plan média → soumission → **devis officiel** `DEV-AAAA-NNNN` (TVA, PDF,
+versions) → envoi au client (e-mail + espace client) → acceptation / refus (projet gagné / perdu) → **facture**
+`FAC-AAAA-NNNN` (numérotation sans trou, inaltérable, coordonnées figées ; correction par **avoir** `AV-`) →
+**paiements** partiels ou totaux (statut automatique) → **reçu** `REC-AAAA-NNNN` en PDF.
+
+L'**espace client** (`/espace-client`) est une session distincte des comptes GTV : connexion par lien magique
+à usage unique (15 min) envoyé à l'e-mail de facturation ou d'un contact, session de 4 h, données limitées à
+l'entreprise du client, actions auditées, limite de 10 demandes de lien par heure.
 
 ## Rôles
 

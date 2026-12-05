@@ -7,6 +7,7 @@ d'accusé de réception.
 """
 
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 from decimal import Decimal
@@ -108,9 +109,10 @@ def present_brief(brief: dict | None) -> dict | None:
 
 
 @transaction.atomic
-def create_visitor_request(data: dict) -> tuple[QuoteRequest, str]:
+def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     """L3 — crée Advertiser + Contact + QuoteRequest (sans projet) + jeton. Retourne
-    ``(demande, jeton_en_clair)``."""
+    ``(demande, jeton_en_clair)``.
+    ``client`` : demande faite depuis l'espace client, rattachée à cette fiche (pas de nouvel accès)."""
     brief, contact_data = data["brief"], data["contact"]
     if forbidden_sector(brief.get("sector_code")):
         raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
@@ -127,6 +129,7 @@ def create_visitor_request(data: dict) -> tuple[QuoteRequest, str]:
         company_name=contact_data["company_name"],
         sector_code=brief.get("sector_code") or None,
         city=contact_data.get("city") or None,
+        client=client,
     )
     contact = Contact.objects.create(
         advertiser=advertiser,
@@ -173,7 +176,24 @@ def create_visitor_request(data: dict) -> tuple[QuoteRequest, str]:
         {"reference": request.reference, "full_name": contact.full_name, "expires_at": expires_at.isoformat()},
     )
     url = f"{settings.PUBLIC_SITE_URL}/demande/{token}"
-    transaction.on_commit(lambda: notifications.deliver(notification.pk, {"tracking_url": url}))
+    transaction.on_commit(
+        lambda: notifications.deliver_in_background(notification.pk, lambda: {"tracking_url": url}))
+    if client is not None:
+        return request, token
+
+    # Espace client : fiche entreprise + numéro de connexion envoyé à l'adresse saisie.
+    from portal.access import provision_for_request
+
+    client, code, login_url = provision_for_request(advertiser, contact.email)
+    welcome = notifications.queue_notification(
+        notifications.PORTAL_WELCOME, contact.email,
+        {"company": client.name, "full_name": contact.full_name, "ttl_minutes": 15},
+    )
+    if settings.DEBUG:
+        logging.getLogger("gtvmediasales.portal").warning(
+            "[DEV] Espace client de %s - numéro : %s - lien : %s", client.name, code or "(déjà attribué)", login_url)
+    transaction.on_commit(lambda: notifications.deliver_in_background(
+        welcome.pk, lambda: {"access_code": code, "login_url": login_url}))
     return request, token
 
 

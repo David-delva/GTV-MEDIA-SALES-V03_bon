@@ -27,7 +27,7 @@ def make_line(id: str, **overrides) -> SimulatorLine:  # noqa: A002
         "format_label": "Spot 30s",
         "daypart": "PRIME",
         "channel": "GTV1",
-        "gross_price_unit": D(100_000),  # DEMO_FICTIF XAF
+        "gross_price_unit": D(100_000),  # DEMO_FICTIF FCFA
         "quantity": 3,
         "discount_pct": D(0),
         "discount_max_pct": D(20),
@@ -40,7 +40,7 @@ def make_line(id: str, **overrides) -> SimulatorLine:  # noqa: A002
 LINE_A = make_line("A", quantity=3)  # net = 300 000
 LINE_B = make_line("B", quantity=2)  # net = 200 000
 LINE_C = make_line("C", quantity=5, is_locked=True)  # net = 500 000, verrouillée
-BUDGET = D(1_000_000)  # DEMO_FICTIF XAF
+BUDGET = D(1_000_000)  # DEMO_FICTIF FCFA
 
 
 def net(lines, line_id):
@@ -102,7 +102,7 @@ class TestComputeSimulator:
     def test_message_over_budget_formate_a_la_francaise(self):
         (warning,) = [w for w in compute_simulator([LINE_A, LINE_B, LINE_C], 900_000).warnings]
         assert warning.type == "OVER_BUDGET"
-        assert warning.message == f"Dépassement de 100{NBSP}000 XAF."
+        assert warning.message == f"Dépassement de 100{NBSP}000 FCFA."
 
     def test_warning_under_budget_sous_80_pour_cent(self):
         warnings = compute_simulator([LINE_A, LINE_B], 800_000).warnings  # 62,5 %

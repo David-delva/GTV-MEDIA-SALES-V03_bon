@@ -7,7 +7,7 @@ from catalog.models import Format
 
 from .models import RateCard, RateCardLine
 
-CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
+CURRENCY_RE = re.compile(r"^(FCFA|[A-Za-z]{3})$", re.IGNORECASE)
 
 
 class RateCardLineSerializer(serializers.ModelSerializer):
@@ -89,10 +89,11 @@ class RateCardLineInputSerializer(serializers.Serializer):
     discount_max_pct = serializers.DecimalField(
         max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0
     )
-    currency = serializers.CharField(max_length=3, default="XAF")
+    currency = serializers.CharField(max_length=4, default="FCFA")
     is_negotiable = serializers.BooleanField(default=True)
 
     def validate_currency(self, value: str) -> str:
         if not CURRENCY_RE.match(value):
-            raise serializers.ValidationError("Code devise ISO à 3 lettres attendu (ex. XAF).")
-        return value.upper()
+            raise serializers.ValidationError("Devise attendue : FCFA (ou code ISO à 3 lettres).")
+        value = value.upper()
+        return "FCFA" if value == "XAF" else value  # le franc CFA s'affiche « FCFA »

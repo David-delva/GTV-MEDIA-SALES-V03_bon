@@ -124,6 +124,32 @@ class AuditLog(UUIDModel):
         return f"{self.occurred_at:%Y-%m-%d %H:%M} {self.action}"
 
 
+class TrashItem(UUIDModel):
+    """Élément de la corbeille : copie sérialisée d'une donnée supprimée (voir ``core.trash``)."""
+
+    class Kind(models.TextChoices):
+        RATE_CARD_LINE = "rate_card_line", "Assistant de campagne / ligne tarifaire"
+        QUOTE = "quote", "Devis"
+        FOLLOW_UP = "follow_up", "Relance"
+        QUOTE_LINE = "quote_line", "Ligne de devis"
+
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    label = models.CharField(max_length=255)
+    object_id = models.UUIDField()
+    data = models.TextField()
+    extra = models.JSONField(default=dict, blank=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    deleted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["-deleted_at"], name="idx_trash_deleted_at")]
+
+    def __str__(self) -> str:
+        return self.label
+
+
 class AnalyticsEvent(UUIDModel):
     """Collecte comportementale anonymisée (M12)."""
 

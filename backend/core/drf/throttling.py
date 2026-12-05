@@ -30,3 +30,7 @@ class PublicScoringThrottle(ClientIPThrottle):
 
 class PublicReadThrottle(ClientIPThrottle):
     scope = "public_read"
+
+
+class PortalLoginThrottle(ClientIPThrottle):
+    scope = "portal_login"

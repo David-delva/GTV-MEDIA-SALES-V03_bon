@@ -9,6 +9,7 @@ Les clés JSON arrivent déjà converties en snake_case par le parseur (voir ``c
 
 from rest_framework import serializers
 
+from core import validators
 from pricing.models import RateCardLine
 from quotes.models import QuoteRequest
 
@@ -37,7 +38,7 @@ class VisitorBriefSerializer(serializers.Serializer):
     )
     period_start = serializers.DateField(required=False, allow_null=True)
     period_end = serializers.DateField(required=False, allow_null=True)
-    sector_code = OptionalText(max_length=50)
+    sector_code = OptionalText(max_length=50, validators=[validators.letters_only])
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and "budget_hT" in data:  # voir l'en-tête du module
@@ -55,11 +56,14 @@ class VisitorBriefSerializer(serializers.Serializer):
 
 class VisitorContactSerializer(serializers.Serializer):
     company_name = serializers.CharField(max_length=200)
-    full_name = serializers.CharField(max_length=150)
+    full_name = serializers.CharField(max_length=150, validators=[validators.full_name])
     email = serializers.EmailField(max_length=150)
     phone = OptionalText(max_length=30)
-    city = OptionalText(max_length=100)
+    city = OptionalText(max_length=100, validators=[validators.letters_only])
     consent_marketing = serializers.BooleanField(default=False)
+
+    def validate_phone(self, value):
+        return validators.gabon_phone(value)
 
 
 class VisitorSelectionSerializer(serializers.Serializer):
@@ -95,3 +99,8 @@ class InboxQuerySerializer(serializers.Serializer):
 
 class InboxStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=INBOX_STATUS_CHOICES)
+
+
+class ConvertRequestSerializer(serializers.Serializer):
+    client_id = serializers.UUIDField(required=False, allow_null=True)
+    title = serializers.CharField(max_length=200, required=False, allow_blank=True)

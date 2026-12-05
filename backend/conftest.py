@@ -38,6 +38,12 @@ def _clear_cache():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _synchronous_email(settings):
+    """Pas de fil d'exécution en test : l'e-mail est expédié dès le commit."""
+    settings.EMAIL_ASYNC = False
+
+
 # ── utilisateurs par rôle ────────────────────────────────────────────────────
 @pytest.fixture
 def user_admin(db) -> User:

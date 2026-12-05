@@ -5,6 +5,7 @@ import logging
 import uuid
 from typing import Any
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from .models import AuditLog
@@ -30,7 +31,8 @@ def write_audit(
         meta = request.META if request is not None else {}
         with transaction.atomic():  # savepoint : une erreur SQL n'abîme pas la transaction parente
             AuditLog.objects.create(
-                user=user if getattr(user, "is_authenticated", False) else None,
+                # un client connecté à son espace (PortalPrincipal) n'est pas un User : auteur NULL
+                user=user if isinstance(user, get_user_model()) and user.is_authenticated else None,
                 action=action,
                 entity=entity,
                 entity_id=entity_id,

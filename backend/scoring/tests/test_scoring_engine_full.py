@@ -44,7 +44,7 @@ DEMO_WEIGHT_SET = FullWeightSet(
 DEMO_BRIEF = CampaignBrief(
     objective="NOTORIETE",
     target_segment="FEMMES_25_49",
-    budget_ht=Decimal(5_000_000),  # DEMO_FICTIF XAF
+    budget_ht=Decimal(5_000_000),  # DEMO_FICTIF FCFA
     flexibility=Decimal("0.10"),
     period_start="2025-06-01",
     period_end="2025-07-15",
@@ -57,7 +57,7 @@ DEMO_CANDIDATE = ScoringCandidate(
     format_category="SPOT",
     channel="CHAINE-DEMO-1",
     daypart="PRIME",
-    gross_price_unit=Decimal(200_000),  # DEMO_FICTIF XAF
+    gross_price_unit=Decimal(200_000),  # DEMO_FICTIF FCFA
     min_order=5,
     lead_time_days=7,
     is_published=True,
@@ -95,7 +95,7 @@ class TestEliminationFilters:
     def test_message_du_budget_maximum_arrondi_comme_math_round(self):
         expensive = replace(DEMO_CANDIDATE, gross_price_unit=Decimal(1_000_000), min_order=10)
         result = apply_elimination_filters(expensive, DEMO_BRIEF, CAMPAIGN_DURATION)
-        assert result.reason == "Coût d'entrée (10000000 XAF) dépasse le budget maximum (5500000 XAF)"
+        assert result.reason == "Coût d'entrée (10000000 FCFA) dépasse le budget maximum (5500000 FCFA)"
 
     def test_cout_dentree_egal_au_budget_maximum_passe(self):
         edge = replace(DEMO_CANDIDATE, gross_price_unit=Decimal(1_100_000), min_order=5)  # = 5,5 M
@@ -283,7 +283,7 @@ class TestRecommend:
         assert out.has_assouplissement is True
         message = out.assouplissement_message
         assert message.startswith("Aucun format ne correspond exactement à vos critères. Vous pourriez : ")
-        assert "augmenter la flexibilité budgétaire à ±20% (budget actuel : 5\u202f000\u202f000 XAF)" in message
+        assert "augmenter la flexibilité budgétaire à ±20% (budget actuel : 5\u202f000\u202f000 FCFA)" in message
         assert "élargir la période de campagne" in message and "contacter directement la régie" in message
 
     def test_pas_de_suggestion_de_flexibilite_si_deja_a_20_pour_cent(self):

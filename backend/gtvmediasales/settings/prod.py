@@ -6,7 +6,7 @@ import os
 
 from django.core.exceptions import ImproperlyConfigured
 
-from gtvmediasales.env import get_bool, get_int
+from gtvmediasales.env import get_bool, get_int, get_str
 
 from .base import *  # noqa: F403
 
@@ -32,8 +32,10 @@ X_FRAME_OPTIONS = "DENY"
 if TRUST_PROXY:  # noqa: F405
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-# Transport e-mail à définir en production (question Q7). Exemple SMTP (Django 6.1, MAILERS) :
-# MAILERS = {"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend", "OPTIONS": {...}}}
+# Transport e-mail : SMTP réel, configuré par EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD...
+if not get_str("EMAIL_HOST"):
+    raise ImproperlyConfigured("EMAIL_HOST doit être défini en production (envoi des e-mails clients).")
+MAILERS = smtp_mailers()  # noqa: F405
 
 # Cache en base, partagé entre les workers Gunicorn (limiteur de connexion, Q6).
 # Table à créer UNE fois : python manage.py createcachetable

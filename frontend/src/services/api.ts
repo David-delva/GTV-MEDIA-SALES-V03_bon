@@ -34,14 +34,20 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 }
 
 /** Les routes /auth/* gèrent elles-mêmes leurs 401 (ex. INVALID_CREDENTIALS). */
-const isAuthPath = (path: string) => path.startsWith('/auth/');
+// /portal/* : session de l'espace client, distincte de la session GTV (un 401 n'y déconnecte personne)
+const isAuthPath = (path: string) => path.startsWith('/auth/') || path.startsWith('/portal/');
+
+/** URL absolue d'une ressource de l'API (liens directs vers les PDF). */
+export function apiUrl(path: string): string {
+  return `${BASE_URL}${path}`;
+}
 
 /** Demande au serveur de poser le cookie `csrftoken` (appelé au démarrage de l'app). */
 export async function ensureCsrfCookie(): Promise<void> {
   await fetch(`${BASE_URL}/auth/csrf`, { credentials: 'include' });
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {},
   retryCsrf = true
@@ -58,7 +64,7 @@ async function request<T>(
       ...options,
       credentials: 'include',
       headers: {
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(typeof options.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
         ...(csrf ? { 'X-CSRFToken': csrf } : {}),
         ...options.headers,
       },
@@ -112,9 +118,63 @@ export class ApiError extends Error {
   }
 }
 
+// ── Tableaux : export Excel / PDF et import Excel ────────────────────────────
+
+export type ExportCell = string | number | null;
+
+export interface ImportReport {
+  created: number;
+  updated: number;
+  errorCount: number;
+  errors: Array<{ row: number; message: string }>;
+}
+
+/** Fait générer le fichier par le serveur puis le télécharge. */
+export async function exportTable(
+  format: 'xlsx' | 'pdf', title: string, columns: string[], rows: ExportCell[][], retryCsrf = true
+): Promise<void> {
+  if (!readCookie('csrftoken')) await ensureCsrfCookie();
+  const csrf = readCookie('csrftoken');
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}/export`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRFToken': csrf } : {}) },
+      body: JSON.stringify({ format, title, columns, rows }),
+    });
+  } catch {
+    throw new ApiError('NETWORK_ERROR', 'Impossible de joindre le serveur.', 0);
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    if (retryCsrf && body.error?.code === 'CSRF_FAILED') {
+      await ensureCsrfCookie();
+      return exportTable(format, title, columns, rows, false);
+    }
+    throw new ApiError(body.error?.code ?? 'UNKNOWN', body.error?.message ?? 'Export impossible.', res.status);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  link.download = `${slug.toLowerCase() || 'export'}.${format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export async function importExcel(path: string, file: File): Promise<ImportReport> {
+  const form = new FormData();
+  form.append('file', file);
+  return (await request<ImportReport>(path, { method: 'POST', body: form })).data;
+}
+
 // ── Authentification (session Django) ────────────────────────────────────────
 
 import type { AuthUser } from '../types/auth';
+import type { ClientBillingFields } from './salesApi';
 
 export const authApi = {
   login: (email: string, password: string) =>
@@ -147,6 +207,8 @@ export interface AdminFormatDto extends FormatDto {
   isActive: boolean;
   createdAt: string;
   lineCount: number;
+  /** Chemin d'API du visuel ; null : image par défaut. */
+  imageUrl: string | null;
 }
 
 export interface FormatPayload {
@@ -160,8 +222,19 @@ export interface FormatPayload {
 export const formatsApi = {
   list: () => request<FormatDto[]>('/formats'),
   listAdmin: () => request<AdminFormatDto[]>('/admin/formats'),
-  create: (payload: FormatPayload) =>
-    request<AdminFormatDto>('/admin/formats', { method: 'POST', body: JSON.stringify(payload) }),
+  importExcel: (file: File) => importExcel('/admin/import/formats', file),
+  /** Format et visuel envoyés ensemble : une image refusée ne crée aucun format. */
+  create: (payload: FormatPayload, image: File) => {
+    const form = new FormData();
+    Object.entries(payload).forEach(([key, value]) => { if (value !== null) form.append(key, String(value)); });
+    form.append('image', image);
+    return request<AdminFormatDto>('/admin/formats', { method: 'POST', body: form });
+  },
+  setImage: (id: string, image: File) => {
+    const form = new FormData();
+    form.append('image', image);
+    return request<AdminFormatDto>(`/admin/formats/${id}/image`, { method: 'PUT', body: form });
+  },
   update: (id: string, payload: Partial<FormatPayload>) =>
     request<AdminFormatDto>(`/admin/formats/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 };
@@ -206,6 +279,7 @@ export const rateCardsApi = {
   /** Grille d'un projet (reste lisible une fois archivée). */
   getOne: (id: string) => request<RateCardDetailDto>(`/rate-cards/${id}`),
   listAdmin: () => request<AdminRateCardDto[]>('/admin/rate-cards'),
+  importLines: (rateCardId: string, file: File) => importExcel(`/admin/rate-cards/${rateCardId}/import`, file),
   create: (payload: { name: string; validFrom: string; validTo?: string }) =>
     request<{ id: string }>('/rate-cards', { method: 'POST', body: JSON.stringify(payload) }),
   addLine: (rateCardId: string, payload: {
@@ -236,6 +310,39 @@ export const rateCardsApi = {
     request<never>(`/admin/rate-cards/${rateCardId}/lines/${lineId}`, { method: 'DELETE' }),
   activate: (id: string) =>
     request<never>(`/rate-cards/${id}/activate`, { method: 'PATCH' }),
+  // Assistants de campagne : offres de la grille d'un projet, quel que soit son statut (ADMIN)
+  addOffer: (rateCardId: string, payload: OfferPayload) =>
+    request<RateCardLineDto>(`/rate-cards/${rateCardId}/offers`, { method: 'POST', body: JSON.stringify(payload) }),
+  updateOffer: (rateCardId: string, lineId: string, payload: OfferPayload) =>
+    request<RateCardLineDto>(`/rate-cards/${rateCardId}/offers/${lineId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteOffer: (rateCardId: string, lineId: string) =>
+    request<never>(`/rate-cards/${rateCardId}/offers/${lineId}`, { method: 'DELETE' }),
+};
+
+export interface OfferPayload {
+  formatId: string;
+  daypart: string;
+  channel: string;
+  grossPrice: number;
+  discountMaxPct: number;
+  currency: string;
+  isNegotiable: boolean;
+}
+
+// ── Corbeille ─────────────────────────────────────────────────────────────────
+
+export interface TrashItemDto {
+  id: string;
+  kind: string;
+  kindLabel: string;
+  label: string;
+  deletedAt: string;
+  deletedByName: string | null;
+}
+
+export const trashApi = {
+  list: () => request<TrashItemDto[]>('/trash'),
+  restore: (id: string) => request<{ kind: string; label: string }>(`/trash/${id}/restore`, { method: 'POST' }),
 };
 
 // ── Scoring ───────────────────────────────────────────────────────────────────
@@ -271,6 +378,9 @@ export const audienceApi = {
       `/audience/segments?${new URLSearchParams({ formatId, daypart, channel })}`
     ),
 
+  create: (name: string) =>
+    request<{ name: string }>('/audience/segments', { method: 'POST', body: JSON.stringify({ name }) }),
+
   // Segments disponibles tous formats confondus pour un projet
   allSegments: (rateCardId: string) =>
     request<string[]>(`/audience/segments/all?${new URLSearchParams({ rateCardId })}`),
@@ -284,7 +394,7 @@ export interface ClientDto {
   sector: string | null;
 }
 
-export interface AdminClientDto extends ClientDto {
+export interface AdminClientDto extends ClientDto, ClientBillingFields {
   isActive: boolean;
   createdAt: string;
   projectCount: number;
@@ -293,9 +403,12 @@ export interface AdminClientDto extends ClientDto {
 export const clientsApi = {
   list: () => request<ClientDto[]>('/clients'),
   /** ADMIN et COMMERCIAL : création depuis le formulaire « Nouveau projet ». */
-  create: (payload: { name: string; sector?: string | null }) =>
+  create: (payload: { name: string; sector?: string | null } & Partial<ClientBillingFields>) =>
     request<ClientDto>('/clients', { method: 'POST', body: JSON.stringify(payload) }),
   listAdmin: () => request<AdminClientDto[]>('/admin/clients'),
+  /** Fiches complètes pour le tableau des clients (tous rôles). */
+  listDetails: () => request<AdminClientDto[]>('/clients?details=1'),
+  importExcel: (file: File) => importExcel('/import/clients', file),
   update: (id: string, payload: { name?: string; sector?: string | null }) =>
     request<AdminClientDto>(`/admin/clients/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   setActive: (id: string, isActive: boolean) =>
@@ -321,6 +434,15 @@ export interface ProjectDto {
   scoringSnapshot: unknown | null;
   createdAt: string;
   updatedAt: string;
+  /** Commande = devis accepté du projet ; ``null`` tant que le client n'a pas accepté. */
+  order: {
+    quoteId: string;
+    quoteReference: string;
+    totalTtc: number;
+    currency: string;
+    acceptedAt: string | null;
+    invoice: { id: string; reference: string; status: string; sentAt: string | null; totalTtc: number; amountPaid: number } | null;
+  } | null;
 }
 
 export interface ProjectUpdatePayload {
@@ -457,6 +579,7 @@ export interface VisitorCatalogLine {
     formatLabel: string;
     category: string;
     durationSec: number | null;
+    imageUrl: string | null;
     daypart: string;
     channel: string;
     grossPrice: number;
@@ -516,6 +639,10 @@ export interface VisitorInboxItem extends VisitorTrackedRequest {
   fullName: string;
   email: string;
   phone: string | null;
+  projectId: string | null;
+  projectReference: string | null;
+  clientId: string | null;
+  clientName: string | null;
 }
 
 export const visitorApi = {
@@ -536,6 +663,16 @@ export const visitorApi = {
     track: (token: string) =>
       request<VisitorTrackedRequest>(`/public/quote-requests/${encodeURIComponent(token)}`),
     inbox: () => request<VisitorInboxItem[]>('/visitor/quote-requests'),
+    convert: (reference: string, payload: { clientId?: string | null; title?: string }) =>
+      request<{ projectId: string; projectReference: string; clientId: string; skippedLines: number }>(
+        `/visitor/quote-requests/${encodeURIComponent(reference)}/convert`,
+        { method: 'POST', body: JSON.stringify(payload) }
+      ),
+    toQuote: (reference: string, payload: { clientId?: string | null; title?: string } = {}) =>
+      request<{ quoteId: string; quoteReference: string; projectId: string; clientId: string; skippedLines: number }>(
+        `/visitor/quote-requests/${encodeURIComponent(reference)}/quote`,
+        { method: 'POST', body: JSON.stringify(payload) }
+      ),
     updateStatus: (reference: string, status: string) =>
       request<{ reference: string; status: string }>(
         `/visitor/quote-requests/${encodeURIComponent(reference)}/status`,

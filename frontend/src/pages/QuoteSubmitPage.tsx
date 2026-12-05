@@ -1,7 +1,7 @@
 // =============================================================================
 // GTV Media Sales — Page : QuoteSubmitPage
-// Page de récapitulatif et de soumission du devis.
-// Flux : récapitulatif → confirmation → soumission → succès/erreur
+// Page de récapitulatif et de création du devis.
+// Flux : récapitulatif → confirmation → soumission + génération → page du devis
 //
 // POURQUOI une page dédiée et non une modale :
 // La soumission est un acte irréversible (changement de statut DRAFT → SUBMITTED).
@@ -21,7 +21,7 @@ import { AppShell } from '../components/ui/AppShell';
 
 interface QuoteSubmitPageProps {
   projectId: string;
-  onSuccess: () => void;   // callback navigation post-soumission
+  onSuccess: (quoteId: string) => void;   // navigation vers le devis créé
   onBack: () => void;      // retour au simulateur
 }
 
@@ -32,7 +32,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
   const [confirmed, setConfirmed]     = useState(false);
 
   const { lines, computed, budgetTarget } = useSimulatorStore();
-  const { status, error, submit }         = useQuoteSubmit();
+  const { status, error, quoteId, submit } = useQuoteSubmit();
   // Après un rafraîchissement de page, le plan est rechargé depuis le serveur
   const { isRestoring, restoreError }     = useSimulatorSync(project);
 
@@ -48,13 +48,10 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Redirection automatique après succès
+  // Ouverture du devis dès qu'il est créé
   useEffect(() => {
-    if (status === 'success') {
-      const timer = setTimeout(onSuccess, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [status, onSuccess]);
+    if (quoteId) onSuccess(quoteId);
+  }, [quoteId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loadingProject || isRestoring) return <PageLoader />;
 
@@ -73,12 +70,12 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
   // Succès : le store est réinitialisé, on affiche la confirmation jusqu'à la redirection
   if (status === 'success') {
     return (
-      <AppShell eyebrow={`${project.reference} — Récapitulatif`} title="Devis soumis">
+      <AppShell eyebrow={`${project.reference} — Récapitulatif`} title="Devis créé">
         <div className="flex min-h-[420px] items-center justify-center px-5">
           <div role="status" className="surface-card max-w-md px-8 py-10 text-center">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-xl text-emerald-600">✓</div>
-            <p className="font-semibold text-slate-800">Devis soumis avec succès</p>
-            <p className="mt-1 text-sm text-slate-500">Redirection vers vos projets…</p>
+            <p className="font-semibold text-slate-800">Devis créé</p>
+            <p className="mt-1 text-sm text-slate-500">Ouverture du devis…</p>
           </div>
         </div>
       </AppShell>
@@ -111,7 +108,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
   return (
     <AppShell
       eyebrow={project ? `${project.reference} — Récapitulatif` : 'Récapitulatif'}
-      title="Préparer le devis"
+      title="Créer le devis"
     >
       <div className="mx-auto max-w-6xl px-5 pb-10 pt-6 lg:px-8 print:px-0">
       <div className="mb-5 flex items-center print:hidden">
@@ -149,11 +146,11 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
             <MetaField label="Fin campagne"   value={project.campaignEnd   ?? '[À REMPLIR]'} />
             <MetaField
               label="Budget cible"
-              value={budgetTarget ? `${fmt(budgetTarget)} XAF` : '[À REMPLIR PAR GTV]'}
+              value={budgetTarget ? `${fmt(budgetTarget)} FCFA` : '[À REMPLIR PAR GTV]'}
             />
             <MetaField
               label="Budget net proposé"
-              value={`${fmt(computed.totalNet)} XAF`}
+              value={`${fmt(computed.totalNet)} FCFA`}
               highlight={isOverBudget ? 'danger' : computed.budgetUsagePct >= 95 ? 'warning' : 'ok'}
             />
           </section>
@@ -185,9 +182,9 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
         {/* Avertissements bloquants */}
         {isOverBudget && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <strong>Dépassement budgétaire</strong> — Le plan net ({fmt(computed.totalNet)} XAF)
-            dépasse le budget cible ({fmt(budgetTarget)} XAF) de{' '}
-            <strong>{fmt(computed.totalNet - budgetTarget)} XAF</strong>.
+            <strong>Dépassement budgétaire</strong> — Le plan net ({fmt(computed.totalNet)} FCFA)
+            dépasse le budget cible ({fmt(budgetTarget)} FCFA) de{' '}
+            <strong>{fmt(computed.totalNet - budgetTarget)} FCFA</strong>.
             Vous pouvez soumettre quand même, mais cela sera signalé dans le devis.
           </div>
         )}
@@ -201,11 +198,11 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
         {/* Bloc de confirmation et soumission */}
         {isDraft && (
         <section className="surface-card p-5 space-y-4 print:hidden">
-          <h2 className="text-base font-bold text-slate-800">Soumettre le devis</h2>
+          <h2 className="text-base font-bold text-slate-800">Créer le devis</h2>
 
           <p className="text-sm text-gray-600">
-            En soumettant, le plan média sera figé et transmis à l'équipe commerciale GTV
-            pour validation. Cette action est <strong>irréversible</strong>.
+            En créant le devis, le plan média sera figé et un devis en brouillon sera généré. Vous pourrez
+            le vérifier avant de l’envoyer au client. Le gel du plan est <strong>irréversible</strong>.
           </p>
 
           {/* Case de confirmation obligatoire */}
@@ -247,7 +244,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
             >
-              {status === 'loading' ? 'Soumission en cours…' : 'Soumettre le devis'}
+              {status === 'loading' ? 'Création en cours…' : 'Créer le devis'}
             </button>
           </div>
         </section>

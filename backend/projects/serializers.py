@@ -18,6 +18,7 @@ class ProjectSerializer(serializers.ModelSerializer):
     owner_id = serializers.UUIDField(read_only=True)
     client_name = serializers.CharField(source="client.name", read_only=True)
     owner_name = serializers.CharField(source="owner.name", read_only=True)
+    order = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -37,8 +38,24 @@ class ProjectSerializer(serializers.ModelSerializer):
             "owner_name",
             "created_at",
             "updated_at",
+            "order",
         )
         read_only_fields = fields
+
+    def get_order(self, project):
+        """Commande = devis accepté du projet, avec sa facture en cours (``None`` avant l'accord)."""
+        accepted = next((q for q in project.quotes.all() if q.status == "ACCEPTED"), None)
+        if accepted is None:
+            return None
+        invoice = next((i for i in accepted.invoices.all() if i.kind == "INVOICE" and i.status != "CANCELLED"), None)
+        return {
+            "quote_id": accepted.id, "quote_reference": accepted.reference, "total_ttc": accepted.total_ttc,
+            "currency": accepted.currency, "accepted_at": accepted.client_decision_at,
+            "invoice": None if invoice is None else {
+                "id": invoice.id, "reference": invoice.reference, "status": invoice.status,
+                "sent_at": invoice.sent_at, "total_ttc": invoice.total_ttc, "amount_paid": invoice.amount_paid,
+            },
+        }
 
 
 class ProjectListQuerySerializer(serializers.Serializer):

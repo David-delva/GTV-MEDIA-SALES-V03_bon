@@ -33,5 +33,6 @@ backups/
 Thumbs.db
 
 # Divers
+backend/sent_emails/
 *.log
 charge.pdf

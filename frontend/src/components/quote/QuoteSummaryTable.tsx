@@ -8,6 +8,9 @@ import React from 'react';
 import { ScoreBadge } from '../ui/ScoreBadge';
 import { lineNetPrice, lineGrossPrice } from '../../engine/simulatorEngine';
 import type { SimulatorLine } from '../../types/simulator';
+import { useTva, vatTotals } from '../../hooks/useTva';
+import { ExportButtons } from '../ui/TableTools';
+import { planColumns } from '../../utils/planColumns';
 
 interface QuoteSummaryTableProps {
   lines: SimulatorLine[];
@@ -23,9 +26,12 @@ export function QuoteSummaryTable({
   budgetTarget,
 }: QuoteSummaryTableProps) {
   const savings = totalGross - totalNet;
+  const tvaRate = useTva();
+  const vat = tvaRate === null ? null : vatTotals(totalNet, tvaRate);
 
   return (
     <>
+      <ExportButtons title="Plan média" columns={planColumns(tvaRate)} rows={lines} className="mb-2" />
       <div className="space-y-3 lg:hidden">
         {lines.map((line) => (
           <article key={line.id} className="surface-card min-w-0 p-4">
@@ -38,16 +44,18 @@ export function QuoteSummaryTable({
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3 text-sm">
               <SummaryItem label="Quantité" value={String(line.quantity)} />
-              <SummaryItem label="Prix unitaire brut" value={`${fmt(line.grossPriceUnit)} XAF`} />
+              <SummaryItem label="Prix unitaire brut" value={`${fmt(line.grossPriceUnit)} FCFA`} />
               <SummaryItem label="Remise" value={line.discountPct > 0 ? `-${line.discountPct}%` : '—'} />
-              <SummaryItem label="Montant net" value={`${fmt(lineNetPrice(line))} XAF`} strong />
+              <SummaryItem label="Montant net" value={`${fmt(lineNetPrice(line))} FCFA`} strong />
             </dl>
           </article>
         ))}
         <div className="surface-card space-y-2 p-4 text-sm">
           <SummaryTotal label="Total brut" value={totalGross} />
           {savings > 0 && <SummaryTotal label="Économies remises" value={-savings} tone="text-emerald-700" />}
-          <SummaryTotal label="Total net" value={totalNet} strong />
+          <SummaryTotal label="Total net HT" value={totalNet} strong />
+          {vat && <SummaryTotal label={`TVA (${tvaRate} %)`} value={vat.tva} />}
+          {vat && <SummaryTotal label="Total TTC" value={vat.ttc} strong />}
           {budgetTarget > 0 && <SummaryTotal label="Budget cible" value={budgetTarget} tone="text-slate-500" />}
         </div>
       </div>
@@ -59,9 +67,9 @@ export function QuoteSummaryTable({
             <th className="px-4 py-2 text-left">Format / Écran</th>
             <th className="px-4 py-2 text-center">Score</th>
             <th className="px-4 py-2 text-center">Qté</th>
-            <th className="px-4 py-2 text-right">PU Brut (XAF)</th>
+            <th className="px-4 py-2 text-right">PU Brut (FCFA)</th>
             <th className="px-4 py-2 text-right">Remise</th>
-            <th className="px-4 py-2 text-right">Montant Net (XAF)</th>
+            <th className="px-4 py-2 text-right">Montant Net (FCFA)</th>
           </tr>
         </thead>
         <tbody>
@@ -108,9 +116,21 @@ export function QuoteSummaryTable({
             </tr>
           )}
           <tr className="font-bold text-base">
-            <td colSpan={5} className="px-4 py-2 text-right">Total net</td>
+            <td colSpan={5} className="px-4 py-2 text-right">Total net HT</td>
             <td className="px-4 py-2 text-right font-mono">{fmt(totalNet)}</td>
           </tr>
+          {vat && (
+            <>
+              <tr>
+                <td colSpan={5} className="px-4 py-2 text-right text-gray-500">TVA ({tvaRate} %)</td>
+                <td className="px-4 py-2 text-right font-mono text-gray-500">{fmt(vat.tva)}</td>
+              </tr>
+              <tr className="font-bold text-base">
+                <td colSpan={5} className="px-4 py-2 text-right text-[#0055B8]">Total TTC</td>
+                <td className="px-4 py-2 text-right font-mono text-[#0055B8]">{fmt(vat.ttc)}</td>
+              </tr>
+            </>
+          )}
           {budgetTarget > 0 && (
             <tr>
               <td colSpan={5} className="px-4 py-2 text-right text-gray-500 text-xs">
@@ -146,7 +166,7 @@ function SummaryTotal({ label, value, tone = 'text-slate-700', strong = false }:
   return (
     <div className={`flex flex-wrap items-center justify-between gap-2 ${strong ? 'border-t border-slate-100 pt-2 text-base font-bold' : ''} ${tone}`}>
       <span>{label}</span>
-      <span className="font-mono">{fmt(value)} XAF</span>
+      <span className="font-mono">{fmt(value)} FCFA</span>
     </div>
   );
 }

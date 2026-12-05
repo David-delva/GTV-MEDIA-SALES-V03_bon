@@ -3,9 +3,14 @@
 
     python manage.py seed_demo                 # référentiels + grille active + audiences + clients
     python manage.py seed_demo --with-users    # + comptes admin / commercial / lecteur de démo
+    python manage.py seed_demo --with-sales    # + historique de ventes fictif sur 12 mois
+                                               #   (devis, factures, paiements : tableau de bord)
 
 Idempotente : relancée, elle complète ce qui manque sans dupliquer ni écraser une donnée déjà
 modifiée. Toutes les valeurs (tarifs, audiences, clients) sont FICTIVES (source ``DEMO_FICTIF``).
+
+L'historique de ventes crée des FACTURES (pièces inaltérables) : refusé hors DEBUG, même avec
+``--force``. Il n'est créé qu'une fois (projets « (démo) » déjà présents → ignoré).
 
 Comptes de démo : mot de passe lu dans ``SEED_PASSWORD`` (sinon une valeur de développement
 est utilisée et affichée). Refusé hors DEBUG sauf ``--force`` : jamais de comptes connus en
@@ -13,17 +18,20 @@ production.
 """
 
 import os
-from datetime import timedelta
+import random
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.test.utils import override_settings
 from django.utils import timezone
 
 from accounts.models import Role, User
 from audience.models import AudienceDataset
 from catalog.models import Format
+from core.references import next_reference
 from crm.models import Client
 from pricing.models import RateCard, RateCardLine
 from scoring.engine.scoring_engine import DEFAULT_WEIGHTS
@@ -49,7 +57,7 @@ FORMATS = [
 
 CHANNELS = ["GABON 1ère", "GABON 24"]
 
-# tarif brut de base d'un spot 30 s (XAF) par tranche ; les autres formats en dérivent
+# tarif brut de base d'un spot 30 s (FCFA) par tranche ; les autres formats en dérivent
 DAYPART_BASE = {"PRIME": 450_000, "DAY": 220_000, "NUIT": 90_000, "WEEKEND": 300_000}
 FORMAT_FACTOR = {
     "SPOT_15S": Decimal("0.60"),
@@ -73,13 +81,22 @@ SEGMENTS = {
 DAYPART_AUDIENCE = {"PRIME": 1.0, "DAY": 0.55, "NUIT": 0.30, "WEEKEND": 0.75}
 CHANNEL_AUDIENCE = {"GABON 1ère": 1.0, "GABON 24": 0.65}
 
+# (nom, secteur, adresse, ville, e-mail de facturation) — adresses e-mail en « .example » (réservé)
 CLIENTS = [
-    ("Banque Équatoriale du Gabon (démo)", "BANQUE"),
-    ("Okoumé Télécom (démo)", "TELECOM"),
-    ("Brasseries de l'Estuaire (démo)", "BOISSONS"),
-    ("Supermarchés Nyanga (démo)", "DISTRIBUTION"),
-    ("Assurances Ogooué (démo)", "ASSURANCE"),
+    ("Banque Équatoriale du Gabon (démo)", "BANQUE", "Boulevard Triomphal Omar Bongo", "Libreville",
+     "compta@banque-equatoriale.example"),
+    ("Okoumé Télécom (démo)", "TELECOM", "Quartier Louis, immeuble Okoumé", "Libreville",
+     "factures@okoume-telecom.example"),
+    ("Brasseries de l'Estuaire (démo)", "BOISSONS", "Zone industrielle d'Oloumi", "Libreville",
+     "marketing@brasseries-estuaire.example"),
+    ("Supermarchés Nyanga (démo)", "DISTRIBUTION", "Avenue du Grand Village", "Port-Gentil",
+     "direction@nyanga.example"),
+    ("Assurances Ogooué (démo)", "ASSURANCE", "Rue Pecqueur, centre-ville", "Libreville",
+     "comptabilite@ogooue-assurances.example"),
 ]
+SALES_MARKER = "(démo)"
+MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+          "octobre", "novembre", "décembre"]
 
 
 class Command(BaseCommand):
@@ -92,6 +109,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--force", action="store_true", help="autorise --with-users hors DEBUG (déconseillé)"
         )
+        parser.add_argument(
+            "--with-sales", action="store_true",
+            help="crée un historique de ventes fictif (devis, factures, paiements) — DEBUG uniquement",
+        )
 
     def handle(self, *args, **options):
         if options["with_users"] and not settings.DEBUG and not options["force"]:
@@ -99,6 +120,8 @@ class Command(BaseCommand):
                 "Comptes de démo refusés hors DEBUG (mots de passe connus). Ajoutez --force si "
                 "vous savez ce que vous faites."
             )
+        if options["with_sales"] and not settings.DEBUG:
+            raise CommandError("Historique de ventes fictif refusé hors DEBUG : les factures sont inaltérables.")
         with transaction.atomic():
             password = None
             if options["with_users"]:
@@ -118,7 +141,17 @@ class Command(BaseCommand):
             self._weight_set(admin)
             self._clients()
 
+        sales = 0
+        if options["with_sales"]:
+            # e-mails de démo capturés en mémoire : ni envoi, ni PDF imprimés dans la console
+            with override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}):
+                with transaction.atomic():
+                    sales = self._sales(card)
+
         self.stdout.write(self.style.SUCCESS("Données de démonstration prêtes."))
+        if options["with_sales"]:
+            self.stdout.write(f"  Historique de ventes : {sales} projet(s) créé(s)" if sales
+                              else "  Historique de ventes : déjà présent, rien d'ajouté")
         self.stdout.write(f"  Grille par défaut : {card.name} ({card.lines.count()} lignes)")
         if password:
             self.stdout.write("  Comptes (mot de passe identique) :")
@@ -164,7 +197,7 @@ class Command(BaseCommand):
                         channel=channel,
                         gross_price=(price / 1000).quantize(Decimal(1)) * 1000,  # arrondi au millier
                         discount_max_pct=Decimal(DISCOUNT_MAX[daypart]),
-                        currency="XAF",
+                        currency="FCFA",
                         is_negotiable=daypart != "PRIME",
                     )
         return card
@@ -211,5 +244,105 @@ class Command(BaseCommand):
         )
 
     def _clients(self) -> None:
-        for name, sector in CLIENTS:
-            Client.objects.get_or_create(name=name, defaults={"sector": sector})
+        for name, sector, address, city, email in CLIENTS:
+            client, _ = Client.objects.get_or_create(name=name, defaults={"sector": sector})
+            # complète la fiche de facturation sans écraser une valeur déjà saisie
+            changed = False
+            for field, value in (("legal_name", name.replace(" (démo)", "") + " SA"), ("address", address),
+                                 ("city", city), ("email", email)):
+                if not getattr(client, field):
+                    setattr(client, field, value)
+                    changed = True
+            if changed:
+                client.save()
+
+    def _sales(self, card: RateCard) -> int:
+        """Historique fictif réaliste, créé par les VRAIS services (mêmes règles que l'interface),
+        puis antidaté. Déterministe (graine fixe)."""
+        from billing import services as billing
+        from billing.models import Invoice, Payment
+        from projects.models import Project
+        from projects.services import save_simulation
+        from quotes import sales
+        from quotes.models import Quote
+
+        if Project.objects.filter(title__endswith=SALES_MARKER).exists():
+            return 0
+        rng = random.Random(2026)
+        sellers = list(User.objects.filter(role=Role.COMMERCIAL, is_active=True)) or list(
+            User.objects.filter(role=Role.ADMIN, is_active=True)
+        )
+        clients = list(Client.objects.filter(name__endswith="(démo)").order_by("name"))
+        lines = list(card.lines.select_related("format"))
+        today = timezone.localdate()
+        methods = [Payment.Method.TRANSFER, Payment.Method.TRANSFER, Payment.Method.CHEQUE,
+                   Payment.Method.AIRTEL_MONEY, Payment.Method.MOOV_MONEY, Payment.Method.CASH]
+        created = 0
+        for index in range(22):
+            days_ago = int(350 - index * 15.5) + rng.randint(-4, 4)
+            day = today - timedelta(days=max(days_ago, 1))
+            seller, client = rng.choice(sellers), rng.choice(clients)
+            project = Project.objects.create(
+                reference=next_reference(Project, "PRJ"), title=f"Campagne {MONTHS[day.month - 1]} {day.year} — {client.name.split(' (')[0]} {SALES_MARKER}",
+                client=client, owner=seller, rate_card=card, campaign_start=day + timedelta(days=10),
+                campaign_end=day + timedelta(days=40), budget_target=None,
+            )
+            picks = rng.sample(lines, k=rng.randint(2, 4))
+            save_simulation(project.id, {"lines": [
+                {"format_id": ln.format_id, "daypart": ln.daypart, "channel": ln.channel,
+                 "quantity": rng.randint(3, 14),
+                 "discount_pct": Decimal(rng.choice([0, 0, 5, ln.discount_max_pct])).min(ln.discount_max_pct),
+                 "is_locked": False}
+                for ln in picks
+            ]}, user=seller, request=None)
+            project.status = Project.Status.SUBMITTED
+            project.save(update_fields=["status", "updated_at"])
+            quote = sales.create_quote_from_project(project.id, user=seller, request=None)
+            sales.send_quote(quote.id, user=seller, request=None)
+            created += 1
+
+            roll = rng.random()
+            recent = days_ago < 25
+            if recent and roll < 0.6:
+                outcome = "PENDING"
+            elif roll < 0.3:
+                outcome = "REFUSE"
+            else:
+                outcome = "ACCEPT"
+            sent_at = timezone.make_aware(datetime(day.year, day.month, day.day, 10))
+            decided_at = sent_at + timedelta(days=rng.randint(2, 9))
+            Project.objects.filter(pk=project.pk).update(created_at=sent_at - timedelta(days=3))
+            if outcome != "PENDING":  # décision AVANT d'antidater la validité (sinon : devis expiré)
+                reason = None if outcome == "ACCEPT" else rng.choice(
+                    ["Budget reporté", "Tarif trop élevé", "Choix d'un autre média"])
+                locked = Quote.objects.select_for_update().get(pk=quote.pk)
+                sales.apply_decision(locked, outcome, reason, via=Quote.DecidedVia.STAFF, user=seller)
+            Quote.objects.filter(pk=quote.pk).update(
+                created_at=sent_at - timedelta(days=1), sent_at=sent_at, valid_until=day + timedelta(days=30),
+                client_decision_at=None if outcome == "PENDING" else decided_at,
+            )
+            if outcome in ("PENDING", "REFUSE"):
+                continue
+            invoice = billing.create_invoice_from_quote(quote.id, user=seller, request=None)
+            issue = decided_at.date() + timedelta(days=1)
+            if issue > today:
+                issue = today
+            Invoice.objects.filter(pk=invoice.pk).update(issue_date=issue, due_date=issue + timedelta(days=30))
+            invoice.refresh_from_db()
+            age = (today - issue).days
+            ttc = invoice.total_ttc
+            if age > 75:
+                plan = [ttc] if rng.random() < 0.85 else [(ttc * Decimal("0.5")).quantize(Decimal("1"))]
+            elif age > 35:
+                plan = rng.choice([[ttc], [(ttc * Decimal("0.4")).quantize(Decimal("1"))], []])
+            else:
+                plan = rng.choice([[], [(ttc * Decimal("0.3")).quantize(Decimal("1"))]])
+            for amount in plan:
+                method = rng.choice(methods)
+                payment = billing.record_payment(invoice.id, {
+                    "amount": amount, "paid_on": today, "method": method,
+                    "transaction_ref": None if method == Payment.Method.CASH else f"DEMO-{rng.randint(10000, 99999)}",
+                }, user=seller, request=None)
+                paid_on = min(issue + timedelta(days=rng.randint(8, 50)), today)
+                Payment.objects.filter(pk=payment.pk).update(paid_on=paid_on)
+        return created

@@ -1,7 +1,12 @@
 # backend/crm/serializers.py
 from rest_framework import serializers
 
+from core import validators
+
 from .models import Client
+
+BILLING_FIELDS = ("legal_name", "tax_id", "rccm", "address", "city", "country", "email", "phone",
+                  "full_name", "civility", "client_type", "postal_code", "vat_number", "legal_form")
 
 
 class ClientSerializer(serializers.ModelSerializer):
@@ -18,18 +23,76 @@ class AdminClientSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Client
-        fields = ("id", "name", "sector", "is_active", "created_at", "project_count")
+        fields = ("id", "name", "sector", "is_active", "created_at", "project_count", *BILLING_FIELDS)
         read_only_fields = fields
 
 
-class ClientCreateSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=150)
-    sector = serializers.CharField(max_length=50, required=False, allow_null=True, allow_blank=True)
+class ClientDetailSerializer(serializers.ModelSerializer):
+    """Fiche entreprise complète (facturation + consentement)."""
+
+    billing_missing = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Client
+        fields = ("id", "name", "sector", "is_active", "created_at", "updated_at", *BILLING_FIELDS,
+                  "consent_marketing", "billing_missing")
+        read_only_fields = fields
+
+    def get_billing_missing(self, client):
+        from billing.services import billing_missing
+
+        return billing_missing(client)
 
 
-class ClientUpdateSerializer(serializers.Serializer):
+def _optional(max_length: int, **kwargs):
+    return serializers.CharField(max_length=max_length, required=False, allow_null=True, allow_blank=True, **kwargs)
+
+
+class ClientBillingFieldsMixin(serializers.Serializer):
+    legal_name = _optional(200)
+    tax_id = _optional(50)
+    rccm = _optional(50)
+    address = _optional(255)
+    city = _optional(100, validators=[validators.letters_only])
+    country = _optional(100, validators=[validators.letters_only])
+    email = serializers.EmailField(max_length=150, required=False, allow_null=True, allow_blank=True)
+    phone = _optional(30)
+    full_name = _optional(150, validators=[validators.full_name])
+    civility = _optional(20)
+    client_type = _optional(50)
+    postal_code = _optional(20)
+    vat_number = _optional(50)
+    legal_form = _optional(100)
+
+    def validate_phone(self, value):
+        return validators.gabon_phone(value)
+
+
+class ClientCreateSerializer(ClientBillingFieldsMixin):
+    """``name`` (nom affiché) est déduit de la raison sociale, sinon du nom complet."""
+
+    name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    sector = _optional(50)
+
+    def validate(self, attrs):
+        name = next((v.strip() for v in (attrs.get("name"), attrs.get("legal_name"), attrs.get("full_name"))
+                     if v and v.strip()), "")
+        if not name:
+            raise serializers.ValidationError({"name": "Indiquez un nom complet ou une raison sociale."})
+        attrs["name"] = name[:150]
+        return attrs
+
+
+class ClientUpdateSerializer(ClientBillingFieldsMixin):
     name = serializers.CharField(max_length=150, required=False)
-    sector = serializers.CharField(max_length=50, required=False, allow_null=True, allow_blank=True)
+    sector = _optional(50)
+
+
+class PortalCompanyUpdateSerializer(ClientBillingFieldsMixin):
+    """Ce que le client peut compléter lui-même depuis son espace (pas le nom commercial)."""
+
+    sector = _optional(50)
+    consent_marketing = serializers.BooleanField(required=False)
 
 
 class ActiveFlagSerializer(serializers.Serializer):

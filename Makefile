@@ -215,7 +215,7 @@ create-user: ## Crée un compte : make create-user ARGS="--email a@b.ga --name X
 	$(MANAGE) create_user $(ARGS) $(DJ)
 
 .PHONY: seed
-seed: ## Données de démo fictives (idempotent) ; ARGS="--with-users" pour les comptes de démo
+seed: ## Données de démo fictives (idempotent) ; ARGS="--with-users --with-sales" pour comptes + historique de ventes
 	$(MANAGE) seed_demo $(ARGS) $(DJ)
 
 .PHONY: changepassword

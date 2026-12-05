@@ -7,6 +7,7 @@ SQL 003, 004 (demandes visiteurs sans projet, ``campaign_brief``, ``plan_snapsho
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from core.models import SoftDeleteModel, UUIDModel
 
@@ -80,18 +81,48 @@ class QuoteRequest(UUIDModel, SoftDeleteModel):
 
 
 class Quote(UUIDModel):
+    """Devis officiel (R2), généré depuis un projet soumis. Une nouvelle version remplace la
+    précédente (``REPLACED``) sans la modifier."""
+
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Brouillon"
         SENT = "SENT", "Envoyé"
         ACCEPTED = "ACCEPTED", "Accepté"
         REFUSED = "REFUSED", "Refusé"
         EXPIRED = "EXPIRED", "Expiré"
+        REPLACED = "REPLACED", "Remplacé"
 
-    quote_request = models.ForeignKey(QuoteRequest, on_delete=models.PROTECT, related_name="quotes")
+    class DecidedVia(models.TextChoices):
+        STAFF = "STAFF", "Saisi par GTV"
+        PORTAL = "PORTAL", "Espace client"
+
+    reference = models.CharField(max_length=30, unique=True, null=True, blank=True)  # DEV-AAAA-NNNN
+    quote_request = models.ForeignKey(
+        QuoteRequest, on_delete=models.PROTECT, null=True, blank=True, related_name="quotes"
+    )
+    project = models.ForeignKey(
+        "projects.Project", on_delete=models.PROTECT, null=True, blank=True, related_name="quotes"
+    )
+    client = models.ForeignKey(
+        "crm.Client", on_delete=models.PROTECT, null=True, blank=True, related_name="quotes"
+    )
     version = models.PositiveIntegerField(default=1)
+    subject = models.CharField(max_length=200, blank=True, default="")  # objet d'un devis sans projet
     total_ht = models.DecimalField(max_digits=14, decimal_places=2)
     tva_rate = models.DecimalField(max_digits=5, decimal_places=2)  # paramétré par GTV (RG-11)
+    total_tva = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total_ttc = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=4, default="FCFA")
+    valid_until = models.DateField(null=True, blank=True)  # fixée à l'envoi
+    decided_via = models.CharField(max_length=10, choices=DecidedVia.choices, null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="created_quotes",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
     conditions = models.TextField(blank=True, null=True)
     validity_days = models.PositiveIntegerField(default=30)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
@@ -109,10 +140,25 @@ class Quote(UUIDModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["quote_request", "version"], name="uq_quote_version"),
+            models.UniqueConstraint(fields=["project", "version"], name="uq_quote_project_version"),
+            models.CheckConstraint(
+                condition=Q(project__isnull=False) | Q(quote_request__isnull=False) | Q(client__isnull=False),
+                name="chk_quote_has_origin",
+            ),
         ]
+        indexes = [models.Index(fields=["client", "status"], name="quote_client_status_idx")]
 
     def __str__(self) -> str:
-        return f"{self.quote_request_id} v{self.version}"
+        return self.reference or f"{self.project_id or self.quote_request_id or self.client_id} v{self.version}"
+
+    @property
+    def title(self) -> str:
+        return self.project.title if self.project_id else (self.subject or "Devis direct")
+
+    @property
+    def owner(self):
+        """Commercial responsable : celui du projet, sinon l'auteur du devis."""
+        return self.project.owner if self.project_id else self.created_by
 
 
 class QuoteLine(UUIDModel):
@@ -125,9 +171,12 @@ class QuoteLine(UUIDModel):
         blank=True,
         related_name="quote_lines",
     )
+    daypart = models.CharField(max_length=20, blank=True, null=True)
+    channel = models.CharField(max_length=50, blank=True, null=True)
     quantity = models.PositiveIntegerField()
     unit_price_ht = models.DecimalField(max_digits=12, decimal_places=2)
     discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    discount_max_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     total_ht = models.DecimalField(max_digits=14, decimal_places=2)
     sort_order = models.IntegerField(default=0)
 
@@ -192,7 +241,11 @@ class Message(UUIDModel):
         SYSTEM = "SYSTEM", "Système"
 
     quote_request = models.ForeignKey(
-        QuoteRequest, on_delete=models.PROTECT, related_name="messages"
+        QuoteRequest, on_delete=models.PROTECT, null=True, blank=True, related_name="messages"
+    )
+    # Fil de discussion de l'espace client (R6) : un fil par entreprise.
+    client = models.ForeignKey(
+        "crm.Client", on_delete=models.PROTECT, null=True, blank=True, related_name="messages"
     )
     author_type = models.CharField(max_length=10, choices=AuthorType.choices)
     # Pas de FK : l'auteur est un utilisateur (SALES), un contact (PROSPECT) ou personne (SYSTEM).
@@ -202,6 +255,15 @@ class Message(UUIDModel):
     is_internal = models.BooleanField(default=False)  # note interne, invisible du prospect
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quote_request__isnull=False) | Q(client__isnull=False),
+                name="chk_message_has_thread",
+            ),
+        ]
+        indexes = [models.Index(fields=["client", "-created_at"], name="message_client_idx")]
 
 
 class Document(UUIDModel):

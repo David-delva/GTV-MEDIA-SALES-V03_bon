@@ -31,7 +31,7 @@ from core.numeric import (
 
 WarningType = Literal["OVER_BUDGET", "UNDER_BUDGET", "ALL_LOCKED", "DISCOUNT_EXCEEDED", "NO_LINES"]
 
-# Tolérance pour considérer le budget comme équilibré (en XAF)
+# Tolérance pour considérer le budget comme équilibré (en FCFA)
 BALANCE_TOLERANCE = Decimal(1)
 
 _HUNDRED = Decimal(100)
@@ -110,7 +110,7 @@ def compute_simulator(lines: Sequence[SimulatorLine], budget_target: Number) -> 
     # Avertissements
     if total_net > budget_target + BALANCE_TOLERANCE:
         warnings.append(
-            SimulatorWarning("OVER_BUDGET", f"Dépassement de {_fmt(total_net - budget_target)} XAF.")
+            SimulatorWarning("OVER_BUDGET", f"Dépassement de {_fmt(total_net - budget_target)} FCFA.")
         )
     if budget_target > 0 and total_net < budget_target * Decimal("0.8"):
         usage = round_half_up(budget_usage_pct, "0.1")

@@ -4,8 +4,10 @@
 // supprimé (des lignes tarifaires y font référence) : on le désactive.
 // =============================================================================
 
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { formatsApi, type AdminFormatDto, type FormatCategory, type FormatPayload } from '../../services/api';
+import React, { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ExportButtons } from '../ui/TableTools';
+import { mediaImageForFormat } from '../../utils/mediaAssets';
+import { apiUrl, formatsApi, type AdminFormatDto, type FormatCategory, type FormatPayload } from '../../services/api';
 
 const CATEGORIES: Array<{ value: FormatCategory; label: string }> = [
   { value: 'SPOT', label: 'Spot' },
@@ -13,6 +15,9 @@ const CATEGORIES: Array<{ value: FormatCategory; label: string }> = [
   { value: 'HABILLAGE', label: 'Habillage' },
   { value: 'AUTRE', label: 'Autre' },
 ];
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const EMPTY = { code: '', label: '', category: 'SPOT' as FormatCategory, durationSec: '' };
 
@@ -32,6 +37,32 @@ export function FormatsPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [image, setImage] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const editing = formats.find((fmt) => fmt.id === editingId);
+  const currentImage = preview ?? (editing?.imageUrl ? apiUrl(editing.imageUrl) : null);
+
+  useEffect(() => {
+    if (!image) { setPreview(null); return undefined; }
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+
+  const clearImage = () => {
+    setImage(null);
+    if (imageInput.current) imageInput.current.value = '';
+  };
+
+  const chooseImage = (file: File | null) => {
+    onError(null);
+    if (file && (!IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
+      clearImage();
+      return onError('Choisissez une image JPG, PNG, WEBP, GIF ou BMP de 5 Mo maximum.');
+    }
+    setImage(file);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,17 +91,20 @@ export function FormatsPanel({
       category: form.category,
       durationSec: duration,
     };
+    if (!editingId && !image) return onError('Ajoutez une image pour le nouveau format.');
     setSaving(true);
     try {
       if (editingId) {
         await formatsApi.update(editingId, payload);
+        if (image) await formatsApi.setImage(editingId, image);
         onNotice(`Format ${payload.code} modifié.`);
       } else {
-        await formatsApi.create({ ...(payload as FormatPayload), isActive: true });
+        await formatsApi.create({ ...(payload as FormatPayload), isActive: true }, image as File);
         onNotice(`Format ${payload.code} créé.`);
       }
       setForm(EMPTY);
       setEditingId(null);
+      clearImage();
       await load();
       onChanged();
     } catch (err) {
@@ -82,6 +116,7 @@ export function FormatsPanel({
 
   const edit = (fmt: AdminFormatDto) => {
     setEditingId(fmt.id);
+    clearImage();
     setForm({
       code: fmt.code,
       label: fmt.label,
@@ -129,12 +164,17 @@ export function FormatsPanel({
             <input type="number" min="1" step="1" value={form.durationSec} onChange={(e) => setForm({ ...form, durationSec: e.target.value })} className="form-control mt-1.5" placeholder="Sans objet" />
           </label>
         </div>
+        <label className="block text-xs font-bold text-slate-600">{editingId ? 'Remplacer l’image (facultatif)' : 'Image du format'}
+          <input ref={imageInput} type="file" required={!editingId} accept={IMAGE_TYPES.join(',')} onChange={(e) => chooseImage(e.target.files?.[0] ?? null)} className="form-control mt-1.5" />
+          <span className="mt-1 block font-normal text-slate-400">JPG, PNG, WEBP, GIF ou BMP, 5 Mo maximum. Affichée sur la page d’accueil.</span>
+        </label>
+        {currentImage && <img src={currentImage} alt="Aperçu de l’image du format" className="h-36 w-full rounded-lg border border-slate-200 object-cover" />}
         <div className="flex gap-2">
           <button type="submit" disabled={saving} className="h-11 flex-1 rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
             {saving ? 'Enregistrement…' : editingId ? 'Enregistrer' : 'Créer le format'}
           </button>
           {editingId && (
-            <button type="button" onClick={() => { setEditingId(null); setForm(EMPTY); }} className="h-11 rounded-lg border border-slate-200 px-4 text-sm font-bold text-slate-600 hover:bg-slate-50">
+            <button type="button" onClick={() => { setEditingId(null); setForm(EMPTY); clearImage(); }} className="h-11 rounded-lg border border-slate-200 px-4 text-sm font-bold text-slate-600 hover:bg-slate-50">
               Annuler
             </button>
           )}
@@ -144,6 +184,13 @@ export function FormatsPanel({
       <section className="surface-card min-w-0 p-5 sm:p-6">
         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Catalogue</p>
         <h2 className="mt-1 text-lg font-bold text-slate-900">{formats.length} format(s)</h2>
+        <div className="mt-3 flex flex-col items-end gap-2">
+          <ExportButtons title="Formats" rows={formats} columns={[
+            ['Code', (f) => f.code], ['Libellé', (f) => f.label], ['Catégorie', (f) => f.category],
+            ['Durée (s)', (f) => f.durationSec], ['Lignes tarifaires', (f) => f.lineCount], ['Statut', (f) => (f.isActive ? 'Actif' : 'Inactif')],
+          ]} importer={{ onImport: formatsApi.importExcel, onDone: () => { void load(); onChanged(); },
+            template: { title: 'Modèle formats', columns: ['Code', 'Libellé', 'Catégorie', 'Durée (s)'] } }} />
+        </div>
         {loading ? (
           <p className="mt-5 text-sm text-slate-500">Chargement…</p>
         ) : formats.length === 0 ? (
@@ -152,11 +199,13 @@ export function FormatsPanel({
           <ul className="mt-4 divide-y divide-slate-100">
             {formats.map((fmt) => (
               <li key={fmt.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
+                <img src={mediaImageForFormat({ ...fmt, formatLabel: fmt.label }).src} alt="" className="h-12 w-16 shrink-0 rounded-md object-cover" />
+                <div className="min-w-0 flex-1">
                   <p className={`break-words text-sm font-bold ${fmt.isActive ? 'text-slate-800' : 'text-slate-400'}`}>{fmt.label}</p>
                   <p className="text-xs text-slate-500">
                     <span className="font-mono">{fmt.code}</span> · {CATEGORIES.find((c) => c.value === fmt.category)?.label ?? fmt.category}
                     {fmt.durationSec ? ` · ${fmt.durationSec} s` : ''} · {fmt.lineCount} ligne(s) tarifaire(s)
+                    {fmt.imageUrl ? '' : ' · image par défaut'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

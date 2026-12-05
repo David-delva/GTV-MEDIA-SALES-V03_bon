@@ -18,7 +18,7 @@ Visibilité : voir ``projects.services.visible_projects``.
 """
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
@@ -27,8 +27,11 @@ from rest_framework.views import APIView
 
 from core.audit import write_audit
 from core.drf.permissions import HasRole
+from core.models import TrashItem
 from core.references import next_reference
+from core.trash import move_to_trash
 from pricing.services import get_default_rate_card
+from quotes.models import Quote
 
 from .models import Project, ProjectFollowUp
 from .serializers import (
@@ -76,6 +79,7 @@ class ProjectListCreateView(APIView):
             qs = qs.filter(
                 Q(title__icontains=params["q"]) | Q(reference__icontains=params["q"])
             )
+        qs = qs.prefetch_related(Prefetch("quotes", queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices")))
         return Response(ProjectSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -214,5 +218,7 @@ class FollowUpDetailView(APIView):
         return Response(FollowUpSerializer(follow_up).data)
 
     def delete(self, request, project_id, follow_up_id):
-        self._get(request, project_id, follow_up_id).delete()
+        follow_up = self._get(request, project_id, follow_up_id)
+        label = f"{follow_up.note[:120]} — projet {follow_up.project.reference}"
+        move_to_trash([follow_up], kind=TrashItem.Kind.FOLLOW_UP, label=label, user=request.user)
         return Response(status=204)
