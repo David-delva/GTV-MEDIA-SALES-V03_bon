@@ -24,7 +24,7 @@ from core.references import next_reference
 from crm.models import Advertiser, Contact
 from pricing.models import RateCard, RateCardLine
 
-from . import notifications
+from . import booking, notifications
 from .models import QuoteRequest, TrackingToken
 
 SUBJECT = "quote_request"
@@ -123,6 +123,10 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
         if rate_card is None:
             raise AppError(400, "INVALID_RATE_CARD", "La grille tarifaire choisie n'est plus disponible.")
         plan = build_plan(rate_card, data["selections"])
+        booking.check_request(
+            [{**sel, "format_label": item["format_label"]} for sel, item in zip(data["selections"], plan, strict=True)],
+            brief.get("period_start"), brief.get("period_end"),
+        )
 
     now = timezone.now()
     advertiser = Advertiser.objects.create(

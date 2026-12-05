@@ -591,6 +591,8 @@ export interface VisitorCatalogDto {
     rateCard: { id: string; name: string; validFrom: string } | null;
     lines: VisitorCatalogLine[];
     segments: string[];
+    /** Créneaux à places limitées : des dates y sont exigées. */
+    limitedSlots: Array<{ channel: string; daypart: string }>;
 }
 
 export interface VisitorRequestPayload {

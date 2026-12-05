@@ -83,6 +83,7 @@ def _restore_quote(item: TrashItem, objects: list):
             quote.status = Quote.Status.REPLACED
 
     def after():
+        _release_if_full(quote.pk)
         # La suppression avait fait reculer la demande et le projet : on les remet où ils étaient,
         # sauf s'ils ont évolué depuis.
         for model, key, pk in (
@@ -94,6 +95,24 @@ def _restore_quote(item: TrashItem, objects: list):
                 model.objects.filter(pk=pk, status=change["after"]).update(status=change["before"])
 
     return after
+
+
+def _release_if_full(quote_id) -> None:
+    """Les places d'un devis supprimé ont pu être prises : il revient alors en brouillon."""
+    from quotes import booking
+    from quotes.models import Quote
+
+    quote = Quote.objects.filter(pk=quote_id, status=Quote.Status.SENT).first()
+    if quote is None:
+        return
+    try:
+        full = bool(booking.conflicts(quote))
+    except AppError:  # période manquante sur un créneau désormais limité
+        full = True
+    if full:
+        quote.status = Quote.Status.DRAFT
+        quote.sent_at = quote.valid_until = None
+        quote.save(update_fields=["status", "sent_at", "valid_until"])
 
 
 def _restore_quote_line(item: TrashItem, objects: list):

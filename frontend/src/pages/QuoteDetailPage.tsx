@@ -7,11 +7,16 @@ import { ExportButtons } from '../components/ui/TableTools';
 import { quoteLineColumns } from '../utils/exportColumns';
 import { useAuthStore } from '../store/authStore';
 import { invoicesApi, quotesApi } from '../services/salesApi';
+import { ApiError } from '../services/api';
+import { ForceSendDialog } from '../components/sales/ForceSendDialog';
 import type { QuoteDetailDto } from '../services/salesApi';
-import { DAYPARTS, errorMessage, fcfa, fdate, fdatetime, PROJECT_STATUS } from '../utils/salesFormat';
+import { DAYPARTS, errorMessage, fcfa, fdate, fdatetime, periodLabel, PROJECT_STATUS } from '../utils/salesFormat';
 import { confirmAction } from '../components/ui/ConfirmDialog';
 
-type EditLine = { id: string; quantity: number; discountPct: number; keep: boolean };
+type EditLine = { id: string; quantity: number; discountPct: number; startDate: string; endDate: string; keep: boolean };
+
+const linePayload = (edit: Record<string, EditLine>) => Object.values(edit).filter((l) => l.keep)
+  .map(({ id, quantity, discountPct, startDate, endDate }) => ({ id, quantity, discountPct, startDate: startDate || null, endDate: endDate || null }));
 
 export function QuoteDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,11 +32,13 @@ export function QuoteDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refuseOpen, setRefuseOpen] = useState(false);
+  const [full, setFull] = useState<{ message: string; refused: boolean } | null>(null);
+  const isAdmin = role === 'ADMIN';
   const [reason, setReason] = useState('');
 
   const apply = (data: QuoteDetailDto) => {
     setQuote(data);
-    setEdit(Object.fromEntries(data.lines.map((l) => [l.id, { id: l.id, quantity: l.quantity, discountPct: l.discountPct, keep: true }])));
+    setEdit(Object.fromEntries(data.lines.map((l) => [l.id, { id: l.id, quantity: l.quantity, discountPct: l.discountPct, startDate: l.startDate ?? '', endDate: l.endDate ?? '', keep: true }])));
     setConditions(data.conditions ?? '');
     setValidity(data.validityDays);
     setTvaRate(String(data.tvaRate));
@@ -79,24 +86,34 @@ export function QuoteDetailPage() {
 
   const dirty = !!quote && (isDraft || reopenable) && (
     conditions !== (quote.conditions ?? '') || validity !== quote.validityDays || Number(tvaRate) !== quote.tvaRate ||
-    quote.lines.some((l) => { const e = edit[l.id]; return !e.keep || e.quantity !== l.quantity || e.discountPct !== l.discountPct; })
+    quote.lines.some((l) => { const e = edit[l.id]; return !e.keep || e.quantity !== l.quantity || e.discountPct !== l.discountPct || e.startDate !== (l.startDate ?? '') || e.endDate !== (l.endDate ?? ''); })
   );
 
   const save = () => run('save', async () => {
-    const lines = Object.values(edit).filter((l) => l.keep).map(({ id: lineId, quantity, discountPct }) => ({ id: lineId, quantity, discountPct }));
+    const lines = linePayload(edit);
     if (lines.length === 0) throw new Error('Le devis doit garder au moins une ligne.');
     apply((await quotesApi.update(quote!.id, { conditions, validityDays: validity, tvaRate: Number(tvaRate) || 0, lines })).data);
     setNotice(reopenable ? 'Devis modifié : il repasse en brouillon, pensez à le renvoyer au client.' : 'Brouillon enregistré.');
   });
 
-  const send = () => run('send', async () => {
+  const send = (forceReason?: string) => run('send', async () => {
     if (dirty) {
       apply((await quotesApi.update(quote!.id, {
         conditions, validityDays: validity, tvaRate: Number(tvaRate) || 0,
-        lines: Object.values(edit).filter((l) => l.keep).map(({ id: lineId, quantity, discountPct }) => ({ id: lineId, quantity, discountPct })),
+        lines: linePayload(edit),
       })).data);
     }
-    const { data } = await quotesApi.send(quote!.id);
+    let data;
+    try {
+      data = (await quotesApi.send(quote!.id, forceReason)).data;
+    } catch (err) {
+      if (isAdmin && err instanceof ApiError && err.code === 'SLOT_FULL') {
+        setFull({ message: err.message, refused: Boolean(forceReason) });
+        return;
+      }
+      throw err;
+    }
+    setFull(null);
     apply(data);
     setNotice(data.emailSent
       ? `Devis envoyé à ${data.clientEmail} avec le PDF en pièce jointe. Le client peut aussi l'accepter depuis son espace client.`
@@ -179,6 +196,7 @@ export function QuoteDetailPage() {
               </p>
             )}
             {quote.decisionReason && <p className="text-xs text-slate-600">Motif : {quote.decisionReason}</p>}
+            {quote.capacityOverrideReason && <p className="text-xs text-amber-700">Envoyé malgré un créneau complet : {quote.capacityOverrideReason}</p>}
           </div>
         </section>
 
@@ -204,6 +222,24 @@ export function QuoteDetailPage() {
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-800">{l.label}</div>
                         <div className="text-[11px] text-slate-400">{[DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · ')}</div>
+                        {editable && e?.keep && l.channel ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            Diffusion du
+                            <input type="date" value={e.startDate} aria-label={`Début de diffusion ${l.label}`}
+                              onChange={(ev) => setEdit({ ...edit, [l.id]: { ...e, startDate: ev.target.value, endDate: e.endDate || ev.target.value } })}
+                              className="form-control !min-h-[32px] !w-36 !py-1 !text-xs" />
+                            au
+                            <input type="date" value={e.endDate} min={e.startDate || undefined} aria-label={`Fin de diffusion ${l.label}`}
+                              onChange={(ev) => setEdit({ ...edit, [l.id]: { ...e, endDate: ev.target.value } })}
+                              className="form-control !min-h-[32px] !w-36 !py-1 !text-xs" />
+                            {quote.lines.length > 1 && e.startDate && e.endDate && (
+                              <button type="button" className="font-bold text-[#0055B8] hover:underline"
+                                onClick={() => setEdit(Object.fromEntries(Object.entries(edit).map(([key, v]) => [key, { ...v, startDate: e.startDate, endDate: e.endDate }])))}>
+                                Appliquer à toutes les lignes
+                              </button>
+                            )}
+                          </div>
+                        ) : l.startDate && <div className="text-[11px] text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
                       </td>
                       <td className="py-2.5 pr-3 text-right">
                         {editable && e?.keep ? (
@@ -314,6 +350,10 @@ export function QuoteDetailPage() {
           </section>
         )}
       </main>
+
+      {full && (
+        <ForceSendDialog message={full.message} refused={full.refused} busy={busy !== null} onClose={() => setFull(null)} onConfirm={(text) => void send(text)} />
+      )}
 
       {refuseOpen && (
         <Modal title="Refus du client" description="Vous pourrez modifier le devis puis le renvoyer, ou préparer une nouvelle version." onClose={() => setRefuseOpen(false)}>

@@ -13,7 +13,7 @@ import { CLIENT_COLUMNS } from '../utils/clientFields';
 import { ApiError } from '../services/api';
 import { appendMessage, CLIENT_PAYMENT_METHODS, portalApi } from '../services/salesApi';
 import type { MessageDto, PortalInvoiceDto, PaymentMethod, PortalMeDto, PortalPaymentDto, PortalQuoteDto, PortalRequestDto } from '../services/salesApi';
-import { DAYPARTS, errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
+import { periodLabel, DAYPARTS, errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
 import { PortalPasswordForm } from '../components/portal/PortalPasswordForm';
 import { PortalCreditNotes } from '../components/portal/PortalCreditNotes';
 
@@ -451,6 +451,7 @@ export function PortalPage() {
                   <span>
                     <span className="font-semibold text-slate-800">{l.label}</span>
                     <span className="block text-xs text-slate-500">{[DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · ')} · {l.quantity} passage(s){l.discountPct ? ` · remise ${l.discountPct} %` : ''}</span>
+                    {l.startDate && <span className="block text-xs text-slate-500">{periodLabel(l.startDate, l.endDate)}</span>}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums">{fcfa(l.totalHt, openQuote.currency)}</span>
                 </li>

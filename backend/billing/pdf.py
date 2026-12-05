@@ -232,7 +232,10 @@ def quote_pdf(quote) -> bytes:
         story += [p(f"Objet : {project.title}{period}", BOLD), Spacer(1, 4 * mm)]
     elif quote.subject:
         story += [p(f"Objet : {quote.subject}", BOLD), Spacer(1, 4 * mm)]
-    rows = [[line_label(ln), ln.quantity, ln.unit_price_ht, ln.discount_pct, ln.total_ht] for ln in quote.lines.all()]
+    rows = [[
+        line_label(ln) + (f" (diffusion du {fdate(ln.start_date)} au {fdate(ln.end_date)})" if ln.start_date else ""),
+        ln.quantity, ln.unit_price_ht, ln.discount_pct, ln.total_ht,
+    ] for ln in quote.lines.all()]
     story += [_lines_table(rows, quote.currency), Spacer(1, 4 * mm)]
     story.append(_totals([
         ("Total HT", money(quote.total_ht, quote.currency), False),

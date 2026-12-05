@@ -11,7 +11,7 @@ class QuoteLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuoteLine
         fields = ("id", "label", "format_id", "daypart", "channel", "quantity", "unit_price_ht",
-                  "discount_pct", "discount_max_pct", "total_ht")
+                  "discount_pct", "discount_max_pct", "total_ht", "start_date", "end_date")
         read_only_fields = fields
 
 
@@ -52,7 +52,7 @@ class QuoteDetailSerializer(QuoteSerializer):
     lines = QuoteLineSerializer(many=True, read_only=True)
 
     class Meta(QuoteSerializer.Meta):
-        fields = (*QuoteSerializer.Meta.fields, "conditions", "lines")
+        fields = (*QuoteSerializer.Meta.fields, "conditions", "capacity_override_reason", "lines")
         read_only_fields = fields
 
 
@@ -80,6 +80,8 @@ class QuoteLineUpdateSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
     discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
+    start_date = serializers.DateField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
 
 
 class DirectQuoteLineSerializer(serializers.Serializer):
@@ -93,6 +95,8 @@ class DirectQuoteLineSerializer(serializers.Serializer):
                                              allow_null=True)
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
     discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0)
+    start_date = serializers.DateField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
 
     def validate(self, attrs):
         if not attrs.get("format_id") and (not (attrs.get("label") or "").strip() or attrs.get("unit_price_ht") is None):
@@ -120,6 +124,10 @@ class QuoteUpdateSerializer(serializers.Serializer):
         if len(ids) != len(set(ids)):
             raise serializers.ValidationError("Ligne en double.")
         return lines
+
+
+class QuoteSendSerializer(serializers.Serializer):
+    force_reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
 class QuoteDecisionSerializer(serializers.Serializer):

@@ -46,6 +46,11 @@ export function fdateAt(date: string, timestamp: string | null | undefined): str
   return day === date ? fdatetime(timestamp) : fdate(date);
 }
 
+export function periodLabel(start: string | null, end: string | null): string {
+  if (!start || !end) return '';
+  return start === end ? `Diffusion le ${fdate(start)}` : `Diffusion du ${fdate(start)} au ${fdate(end)}`;
+}
+
 export function todayIso(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);

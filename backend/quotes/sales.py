@@ -32,7 +32,7 @@ from pricing.services import get_default_rate_card
 from projects.models import Project
 from projects.services import _rate_lines_by_key, ensure_can_write, get_visible_project
 
-from . import notifications
+from . import booking, notifications
 from .models import Quote, QuoteLine, QuoteRequest
 
 S = Quote.Status
@@ -172,9 +172,19 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
         status=S.DRAFT,
         created_by=user,
     )
+    start, end = project.campaign_start, project.campaign_end
+    if not (start and end and end >= start and (end - start).days < booking.MAX_PERIOD_DAYS):
+        start = end = None
+
+    def period(daypart):
+        """La période de campagne sert de période de diffusion, si la tranche peut y passer."""
+        usable = start and booking.broadcast_days(daypart, start, end)
+        return {"start_date": start, "end_date": end} if usable else {}
+
     QuoteLine.objects.bulk_create([
         QuoteLine(
             quote=quote,
+            **period(rate_line.daypart),
             label=rate_line.format.label,
             format=rate_line.format,
             daypart=rate_line.daypart,
@@ -226,7 +236,9 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
         else:
             line = {"label": item["label"].strip(), "unit_price_ht": item["unit_price_ht"],
                     "discount_max_pct": _HUNDRED}
+        booking.check_period(line.get("daypart"), item.get("start_date"), item.get("end_date"))
         line.update(quantity=quantity, discount_pct=discount, sort_order=index,
+                    start_date=item.get("start_date"), end_date=item.get("end_date"),
                     total_ht=line_total(line["unit_price_ht"], quantity, discount))
         prepared.append(line)
 
@@ -296,7 +308,10 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
             line.quantity = item["quantity"]
             line.discount_pct = item["discount_pct"]
             line.total_ht = line_total(line.unit_price_ht, line.quantity, line.discount_pct)
-            line.save(update_fields=["quantity", "discount_pct", "total_ht"])
+            line.start_date = item.get("start_date", line.start_date)
+            line.end_date = item.get("end_date", line.end_date)
+            booking.check_period(line.daypart, line.start_date, line.end_date)
+            line.save(update_fields=["quantity", "discount_pct", "total_ht", "start_date", "end_date"])
     refresh_totals(quote)
     _ensure_amount_fits(quote.total_ttc)
     fields = ["conditions", "validity_days", "tva_rate", "total_ht", "total_tva", "total_ttc"]
@@ -305,7 +320,8 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
         quote.status = S.DRAFT
         quote.sent_at = quote.valid_until = quote.client_decision_at = quote.decided_via = None
         quote.decision_reason = None
-        fields += ["status", "sent_at", "valid_until", "client_decision_at", "decided_via", "decision_reason"]
+        quote.capacity_override_reason = ""
+        fields += ["capacity_override_reason", "status", "sent_at", "valid_until", "client_decision_at", "decided_via", "decision_reason"]
         if quote.quote_request_id:
             QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
                 status=QuoteRequest.Status.DEVIS_EN_PREPARATION)
@@ -348,19 +364,22 @@ def _queue_document_email(template, recipient, payload, filename, builder, obj_m
 
 
 @transaction.atomic
-def send_quote(quote_id, *, user, request) -> tuple[Quote, bool]:
+def send_quote(quote_id, *, user, request, force_reason: str = "") -> tuple[Quote, bool]:
     """DRAFT → SENT (ou renvoi d'un devis SENT). Retourne ``(devis, e-mail_mis_en_file)`` : sans e-mail client, le devis est
     marqué envoyé (remis en main propre) mais rien n'est expédié."""
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
     if quote.status not in (S.DRAFT, S.SENT):  # SENT : renvoi du même devis (e-mail perdu, relance)
         raise AppError(409, "QUOTE_LOCKED", "Modifiez d'abord ce devis pour pouvoir le renvoyer.")
+    force_reason = (force_reason or "").strip()
+    booking.ensure_available(quote, user=user, reason=force_reason)
+    quote.capacity_override_reason = ""
     now = timezone.now()
     quote.status = S.SENT
     quote.sent_at = now
     quote.valid_until = timezone.localdate() + timedelta(days=quote.validity_days)
     quote.approved_by = user
-    quote.save(update_fields=["status", "sent_at", "valid_until", "approved_by"])
+    quote.save(update_fields=["status", "sent_at", "valid_until", "approved_by", "capacity_override_reason"])
     project = quote.project
     if project and project.status == PS.SUBMITTED:
         project.status = PS.NEGOTIATION

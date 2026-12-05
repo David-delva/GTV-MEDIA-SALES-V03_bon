@@ -34,6 +34,7 @@ from catalog.models import Format
 from core.references import next_reference
 from crm.models import Client
 from pricing.models import RateCard, RateCardLine
+from quotes.models import SlotCapacity
 from scoring.engine.scoring_engine import DEFAULT_WEIGHTS
 from scoring.models import ScoringWeightSet
 
@@ -69,6 +70,7 @@ FORMAT_FACTOR = {
 }
 CHANNEL_FACTOR = {"GABON 1ère": Decimal("1.00"), "GABON 24": Decimal("0.70")}
 DISCOUNT_MAX = {"PRIME": 10, "DAY": 15, "NUIT": 25, "WEEKEND": 12}
+SPOTS_PER_DAY = {"PRIME": 20, "DAY": 40, "NUIT": 30, "WEEKEND": 25}  # capacités d'exemple
 
 # segment -> (GRP de base, couverture % de base, affinité par tranche)
 SEGMENTS = {
@@ -147,6 +149,10 @@ class Command(BaseCommand):
             with override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}):
                 with transaction.atomic():
                     sales = self._sales(card)
+
+        for channel in CHANNELS:
+            for daypart, spots in SPOTS_PER_DAY.items():
+                SlotCapacity.objects.get_or_create(channel=channel, daypart=daypart, defaults={"spots_per_day": spots})
 
         self.stdout.write(self.style.SUCCESS("Données de démonstration prêtes."))
         if options["with_sales"]:

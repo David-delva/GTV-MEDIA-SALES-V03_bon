@@ -74,7 +74,7 @@ def test_catalogue_public_anonyme_sans_remise_maximale(ctx):
 
 def test_catalogue_sans_grille_active_donne_un_catalogue_vide():
     r = client_for().get("/api/public/catalog")
-    assert r.status_code == 200 and r.json()["data"] == {"rateCard": None, "lines": [], "segments": []}
+    assert r.status_code == 200 and r.json()["data"] == {"rateCard": None, "lines": [], "segments": [], "limitedSlots": []}
 
 
 def test_catalogue_ignore_les_formats_inactifs(ctx):

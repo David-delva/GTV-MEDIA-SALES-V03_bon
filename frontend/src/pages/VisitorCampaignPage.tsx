@@ -6,9 +6,10 @@ import { confirmAction } from '../components/ui/ConfirmDialog';
 import { Fcfa, PhoneInput } from '../components/ui/FormInputs';
 import { fullNameError, phoneError } from '../utils/validation';
 import { fcfa } from '../utils/salesFormat';
-import { visitorApi } from '../services/api';
+import { ApiError, visitorApi } from '../services/api';
 import { catalogChannelName, catalogDaypartName, catalogProductName } from '../utils/catalogDisplay';
 import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../utils/campaignOptions';
+import { needsPeriod } from '../utils/slots';
 import { mediaImageForFormat } from '../utils/mediaAssets';
 import type {
   ScoredOptionDto,
@@ -72,6 +73,7 @@ export function VisitorCampaignPage() {
   const [scoring, setScoring] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slotFull, setSlotFull] = useState(false);
   const [catalogWarning, setCatalogWarning] = useState<string | null>(null);
 
   useEffect(() => {
@@ -118,6 +120,8 @@ export function VisitorCampaignPage() {
       );
   }, [activeCategory, catalog, productSearch]);
 
+  const dated = needsPeriod(catalog, selectedLines.map(({ line }) => line));
+  const missingPeriod = dated && (!brief.periodStart || !brief.periodEnd);
   const indicativeTotal = selectedLines.reduce(
     (sum, item) => sum + Math.round(item.line.grossPrice * 100) * item.quantity / 100,
     0
@@ -185,6 +189,12 @@ export function VisitorCampaignPage() {
   };
 
   const submitRequest = async () => {
+    setSlotFull(false);
+    if (missingPeriod) {
+      setError('Indiquez les dates de début et de fin souhaitées : les places des créneaux choisis sont limitées.');
+      setStep(2);
+      return;
+    }
     if (!brief.objective) {
       setError('Choisissez l’objectif de votre campagne.');
       setStep(2);
@@ -231,6 +241,7 @@ export function VisitorCampaignPage() {
         state: { reference: data.reference },
       });
     } catch (err) {
+      setSlotFull(err instanceof ApiError && err.code === 'SLOT_FULL');
       setError(err instanceof Error ? err.message : 'La demande n’a pas pu être envoyée.');
     } finally {
       setSubmitting(false);
@@ -283,6 +294,12 @@ export function VisitorCampaignPage() {
         {error && (
           <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
+            {slotFull && step === 4 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => { setError(null); setStep(2); }}>Changer les dates</button>
+                <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => { setError(null); setStep(1); }}>Changer les offres</button>
+              </div>
+            )}
           </div>
         )}
 
@@ -337,11 +354,11 @@ export function VisitorCampaignPage() {
                     maxLength={50}
                   />
                 </Field>
-                <Field label="Début souhaité" optional>
-                  <input className="form-control" type="date" value={brief.periodStart} onChange={(event) => setBrief({ ...brief, periodStart: event.target.value })} />
+                <Field label="Début souhaité" required={dated} optional={!dated}>
+                  <input className="form-control" type="date" required={dated} value={brief.periodStart} onChange={(event) => setBrief({ ...brief, periodStart: event.target.value })} />
                 </Field>
-                <Field label="Fin souhaitée" optional>
-                  <input className="form-control" type="date" value={brief.periodEnd} onChange={(event) => setBrief({ ...brief, periodEnd: event.target.value })} />
+                <Field label="Fin souhaitée" required={dated} optional={!dated}>
+                  <input className="form-control" type="date" required={dated} min={brief.periodStart || undefined} value={brief.periodEnd} onChange={(event) => setBrief({ ...brief, periodEnd: event.target.value })} />
                 </Field>
               </div>
             )}
@@ -367,7 +384,7 @@ export function VisitorCampaignPage() {
               </button>
               <button
                 type="button"
-                disabled={loadingCatalog || !brief.objective || scoring}
+                disabled={loadingCatalog || !brief.objective || missingPeriod || scoring}
                 onClick={() => { setError(null); setStep(3); }}
                 className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-not-allowed disabled:opacity-50"
               >

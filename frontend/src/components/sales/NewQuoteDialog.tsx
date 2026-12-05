@@ -21,10 +21,12 @@ interface Line {
   unitPrice: string;
   quantity: string;
   discount: string;
+  startDate: string;
+  endDate: string;
 }
 
 let nextKey = 1;
-const emptyLine = (): Line => ({ key: nextKey++, rateId: '', label: '', unitPrice: '', quantity: '1', discount: '0' });
+const emptyLine = (): Line => ({ key: nextKey++, rateId: '', label: '', unitPrice: '', quantity: '1', discount: '0', startDate: '', endDate: '' });
 
 export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
   initialClientId?: string;
@@ -95,7 +97,10 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
         ...(conditions.trim() ? { conditions: conditions.trim() } : {}),
         lines: lines.map((line) => {
           const rate = rateOf(line);
-          const common = { quantity: Number(line.quantity), discountPct: Number(line.discount) || 0 };
+          const common = {
+            quantity: Number(line.quantity), discountPct: Number(line.discount) || 0,
+            ...(rate && line.startDate ? { startDate: line.startDate, endDate: line.endDate || line.startDate } : {}),
+          };
           return rate
             ? { ...common, formatId: rate.formatId, daypart: rate.daypart, channel: rate.channel }
             : { ...common, label: line.label.trim(), unitPriceHt: Number(line.unitPrice) };
@@ -147,6 +152,16 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
                   </Field>
                   <p className="pb-2 text-right text-sm font-bold tabular-nums text-slate-800">{fcfa(lineTotal(line))} HT</p>
                 </div>
+                {rate && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Diffusion du">
+                      <input type="date" value={line.startDate} onChange={(e) => update(line.key, { startDate: e.target.value })} className="form-control" />
+                    </Field>
+                    <Field label="au" hint="Vide : même jour">
+                      <input type="date" value={line.endDate} min={line.startDate || undefined} required={false} onChange={(e) => update(line.key, { endDate: e.target.value })} className="form-control" />
+                    </Field>
+                  </div>
+                )}
                 {lines.length > 1 && (
                   <button type="button" className="text-xs font-bold text-slate-500 hover:text-red-600" onClick={() => void removeLine(line.key)}>Retirer la ligne</button>
                 )}

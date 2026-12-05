@@ -64,6 +64,9 @@ export interface QuoteLineDto {
   discountPct: number;
   discountMaxPct: number;
   totalHt: number;
+  /** Période de diffusion (``null`` : non précisée). */
+  startDate: string | null;
+  endDate: string | null;
 }
 
 export interface QuoteDto {
@@ -96,6 +99,7 @@ export interface QuoteDto {
 }
 
 export interface QuoteDetailDto extends QuoteDto {
+  capacityOverrideReason: string;
   conditions: string | null;
   lines: QuoteLineDto[];
 }
@@ -113,20 +117,37 @@ export const quotesApi = {
     tvaRate?: number;
     validityDays?: number;
     conditions?: string;
-    lines: Array<{ quantity: number; discountPct: number; formatId?: string; daypart?: string; channel?: string; label?: string; unitPriceHt?: number }>;
+    lines: Array<{ quantity: number; discountPct: number; formatId?: string; daypart?: string; channel?: string; label?: string; unitPriceHt?: number; startDate?: string; endDate?: string }>;
   }) => request<QuoteDetailDto>('/quotes', { method: 'POST', body: JSON.stringify(payload) }),
   update: (id: string, payload: {
     tvaRate?: number;
     conditions?: string | null;
     validityDays?: number;
-    lines?: Array<{ id: string; quantity: number; discountPct: number }>;
+    lines?: Array<{ id: string; quantity: number; discountPct: number; startDate: string | null; endDate: string | null }>;
   }) => request<QuoteDetailDto>(`/quotes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  send: (id: string) =>
-    request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: '{}' }),
+  send: (id: string, forceReason?: string) =>
+    request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: JSON.stringify({ forceReason }) }),
   decide: (id: string, decision: 'ACCEPT' | 'REFUSE', reason?: string) =>
     request<QuoteDetailDto>(`/quotes/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, reason }) }),
   remove: (id: string) => request<null>(`/quotes/${id}`, { method: 'DELETE' }),
   pdfUrl: (id: string) => apiUrl(`/quotes/${id}/pdf`),
+};
+
+// ── Disponibilités des créneaux ──────────────────────────────────────────────
+
+export interface SlotCellDto { date: string; optioned: number; booked: number; closed: boolean }
+export interface SlotRowDto { channel: string; daypart: string; daypartLabel: string; capacity: number; cells: SlotCellDto[] }
+export interface AvailabilityDto { start: string; dates: string[]; slots: SlotRowDto[] }
+export interface SlotDetailDto { quoteId: string | null; reference: string | null; clientName: string | null; firm: boolean; spots: number }
+export interface CapacityDto { channel: string; daypart: string; daypartLabel: string; spotsPerDay: number | null }
+
+export const availabilityApi = {
+  calendar: (start: string, days: number) => request<AvailabilityDto>(`/availability?start=${start}&days=${days}`),
+  detail: (channel: string, daypart: string, date: string) =>
+    request<SlotDetailDto[]>(`/availability/detail?channel=${encodeURIComponent(channel)}&daypart=${daypart}&date=${date}`),
+  capacities: () => request<CapacityDto[]>('/availability/capacities'),
+  setCapacity: (channel: string, daypart: string, spotsPerDay: number | null) =>
+    request<CapacityDto[]>('/availability/capacities', { method: 'PUT', body: JSON.stringify({ channel, daypart, spotsPerDay }) }),
 };
 
 // ── Factures, avoirs, paiements ──────────────────────────────────────────────

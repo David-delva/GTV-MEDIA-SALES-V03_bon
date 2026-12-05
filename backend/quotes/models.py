@@ -136,6 +136,8 @@ class Quote(UUIDModel):
     sent_at = models.DateTimeField(null=True, blank=True)
     client_decision_at = models.DateTimeField(null=True, blank=True)
     decision_reason = models.TextField(blank=True, null=True)
+    # motif saisi par un administrateur qui envoie un devis malgré un créneau complet
+    capacity_override_reason = models.CharField(max_length=500, blank=True, default="")
 
     class Meta:
         constraints = [
@@ -173,6 +175,8 @@ class QuoteLine(UUIDModel):
     )
     daypart = models.CharField(max_length=20, blank=True, null=True)
     channel = models.CharField(max_length=50, blank=True, null=True)
+    start_date = models.DateField(null=True, blank=True)  # période de diffusion
+    end_date = models.DateField(null=True, blank=True)
     quantity = models.PositiveIntegerField()
     unit_price_ht = models.DecimalField(max_digits=12, decimal_places=2)
     discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
@@ -185,7 +189,30 @@ class QuoteLine(UUIDModel):
         constraints = [
             # PositiveIntegerField autorise 0 : la contrainte SQL ``quantity > 0`` est reprise ici.
             models.CheckConstraint(condition=Q(quantity__gt=0), name="chk_quote_line_quantity"),
+            models.CheckConstraint(
+                condition=Q(start_date__isnull=True, end_date__isnull=True)
+                | Q(start_date__isnull=False, end_date__gte=models.F("start_date")),
+                name="chk_quote_line_period",
+            ),
         ]
+        indexes = [models.Index(fields=["channel", "start_date", "end_date"], name="quote_line_period_idx")]
+
+
+class SlotCapacity(UUIDModel):
+    """Nombre de passages vendables par jour sur une chaîne et une tranche."""
+
+    channel = models.CharField(max_length=50)
+    daypart = models.CharField(max_length=20)
+    spots_per_day = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["channel", "daypart"], name="uq_slot_capacity"),
+            models.CheckConstraint(condition=Q(spots_per_day__gt=0), name="chk_slot_capacity_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.channel} {self.daypart} : {self.spots_per_day}"
 
 
 class Appointment(UUIDModel):

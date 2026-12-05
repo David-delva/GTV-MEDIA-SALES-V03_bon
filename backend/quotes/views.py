@@ -30,6 +30,7 @@ from .serializers import (
     DirectQuoteSerializer,
     QuoteDecisionSerializer,
     QuoteDetailSerializer,
+    QuoteSendSerializer,
     QuoteSerializer,
     QuoteUpdateSerializer,
 )
@@ -120,7 +121,10 @@ class QuoteSendView(APIView):
     permission_classes = [WRITERS]
 
     def post(self, request, quote_id):
-        _, emailed = sales.send_quote(quote_id, user=request.user, request=request)
+        serializer = QuoteSendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        _, emailed = sales.send_quote(quote_id, user=request.user, request=request,
+                                      force_reason=serializer.validated_data.get("force_reason", ""))
         data = QuoteDetailSerializer(_detail(request.user, quote_id)).data
         return Response({**data, "email_sent": emailed})
 

@@ -8,6 +8,8 @@ import { Alert, Empty, Loading, QuoteStatusBadge } from '../components/sales/Sal
 import { useAuthStore } from '../store/authStore';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { quotesApi } from '../services/salesApi';
+import { ApiError } from '../services/api';
+import { ForceSendDialog } from '../components/sales/ForceSendDialog';
 import type { QuoteDto } from '../services/salesApi';
 import { errorMessage, fcfa, fdate, QUOTE_STATUS, fdatetime } from '../utils/salesFormat';
 import { confirmAction } from '../components/ui/ConfirmDialog';
@@ -16,6 +18,8 @@ export function QuotesPage() {
   const role = useAuthStore((s) => s.user?.role);
   const canWrite = role === 'ADMIN' || role === 'COMMERCIAL';
   const navigate = useNavigate();
+  const isAdmin = role === 'ADMIN';
+  const [full, setFull] = useState<{ quote: QuoteDto; message: string; refused: boolean } | null>(null);
   const [params, setParams] = useSearchParams();
   const creating = canWrite && params.get('nouveau') === '1';
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,8 +65,15 @@ export function QuotesPage() {
     }
   };
 
-  const send = (q: QuoteDto) => act(q.id, 'send', async () => {
-    const { data } = await quotesApi.send(q.id);
+  const send = (q: QuoteDto, forceReason?: string) => act(q.id, 'send', async () => {
+    let data;
+    try {
+      data = (await quotesApi.send(q.id, forceReason)).data;
+    } catch (err) {
+      if (isAdmin && err instanceof ApiError && err.code === 'SLOT_FULL') setFull({ quote: q, message: err.message, refused: Boolean(forceReason) });
+      throw err;
+    }
+    setFull(null);
     return data.emailSent
       ? `Devis ${q.reference} envoyé à ${q.clientEmail} avec son PDF.`
       : `Devis ${q.reference} marqué comme envoyé (pas d’e-mail sur la fiche client : remettez le PDF en main propre).`;
@@ -172,6 +183,10 @@ export function QuotesPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {full && (
+          <ForceSendDialog message={full.message} refused={full.refused} busy={busy !== null} onClose={() => { setFull(null); setError(null); }}
+            onConfirm={(reason) => void send(full.quote, reason)} />
         )}
         {creating && (
           <NewQuoteDialog initialClientId={params.get('client') ?? undefined} onClose={() => setParams({})}

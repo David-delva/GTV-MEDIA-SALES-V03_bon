@@ -12,6 +12,7 @@ import { portalApi } from '../../services/salesApi';
 import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../../utils/campaignOptions';
 import { catalogChannelName, catalogDaypartName, catalogProductName } from '../../utils/catalogDisplay';
 import { mediaImageForFormat } from '../../utils/mediaAssets';
+import { needsPeriod } from '../../utils/slots';
 import { errorMessage, fcfa } from '../../utils/salesFormat';
 import { confirmAction } from '../ui/ConfirmDialog';
 import { Fcfa } from '../ui/FormInputs';
@@ -55,6 +56,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
   const selected = lines.filter((l) => keyOf(l) in quantities);
   const total = selected.reduce((sum, l) => sum + l.grossPrice * quantities[keyOf(l)], 0);
   const incomplete = selected.some((l) => quantities[keyOf(l)] < 1);
+  const dated = needsPeriod(catalog, selected);
 
   const setQuantity = (line: VisitorCatalogLine, value: number) => {
     const quantity = Number.isInteger(value) && value > 0 ? Math.min(value, 100000) : 0; // 0 : saisie en cours
@@ -208,8 +210,12 @@ export function PortalCatalog({ cart, onChange, onSent }: {
                 </select>
               </Field>
               <Field label="Budget indicatif"><Fcfa><input type="number" min="1" value={form.budgetHT} onChange={set('budgetHT')} className="form-control !pr-14" /></Fcfa></Field>
-              <Field label="Début souhaité"><input type="date" value={form.periodStart} onChange={set('periodStart')} className="form-control" /></Field>
-              <Field label="Fin souhaitée"><input type="date" min={form.periodStart || undefined} value={form.periodEnd} onChange={set('periodEnd')} className="form-control" /></Field>
+              <Field label="Début souhaité" hint={dated ? 'Obligatoire : places limitées' : undefined}>
+                <input type="date" required={dated} value={form.periodStart} onChange={set('periodStart')} className="form-control" />
+              </Field>
+              <Field label="Fin souhaitée">
+                <input type="date" required={dated} min={form.periodStart || undefined} value={form.periodEnd} onChange={set('periodEnd')} className="form-control" />
+              </Field>
             </div>
             <Field label="Message (facultatif)"><textarea rows={3} maxLength={5000} value={form.message} onChange={set('message')} className="form-control" /></Field>
             {error && <Alert>{error}</Alert>}

@@ -79,11 +79,13 @@ function lineColumns<T extends { quantity: number; unitPriceHt: number; discount
   ];
 }
 
-export const quoteLineColumns = (quote: QuoteDetailDto | PortalQuoteDto) =>
-  lineColumns<QuoteLineDto>(
+export const quoteLineColumns = (quote: QuoteDetailDto | PortalQuoteDto): Array<ExportColumn<QuoteLineDto>> => {
+  const [label, ...rest] = lineColumns<QuoteLineDto>(
     (l) => [l.label, DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · '),
     quote.tvaRate
   );
+  return [label, ['Diffusion du', (l) => day(l.startDate)], ['Diffusion au', (l) => day(l.endDate)], ...rest];
+};
 
 export const invoiceLineColumns = (invoice: InvoiceDetailDto) => lineColumns<InvoiceLineDto>((l) => l.label, invoice.tvaRate);
 

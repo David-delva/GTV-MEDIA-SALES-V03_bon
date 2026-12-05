@@ -49,6 +49,7 @@ export function AppShell({
     ['/demandes-visiteurs', 'Demandes', writer],
     ['/devis', 'Devis', true],
     ['/projects', 'Commandes', true],
+    ['/disponibilites', 'Disponibilités', true],
     ['/factures', 'Factures', true],
     ['/clients', 'Clients', true],
     ['/messages', 'Messages', writer],

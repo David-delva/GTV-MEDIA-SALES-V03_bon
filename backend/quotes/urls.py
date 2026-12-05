@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import booking_views, views
 
 urlpatterns = [
     path("quotes", views.QuoteListView.as_view(), name="quotes"),
@@ -9,4 +9,7 @@ urlpatterns = [
     path("quotes/<uuid:quote_id>/decision", views.QuoteDecisionView.as_view(), name="quote-decision"),
     path("quotes/<uuid:quote_id>/pdf", views.QuotePdfView.as_view(), name="quote-pdf"),
     path("projects/<uuid:project_id>/quotes", views.ProjectQuotesView.as_view(), name="project-quotes"),
+    path("availability", booking_views.AvailabilityView.as_view(), name="availability"),
+    path("availability/detail", booking_views.AvailabilityDetailView.as_view(), name="availability-detail"),
+    path("availability/capacities", booking_views.CapacityView.as_view(), name="availability-capacities"),
 ]
