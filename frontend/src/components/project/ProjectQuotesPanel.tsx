@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { quotesApi } from '../../services/salesApi';
 import type { QuoteDto } from '../../services/salesApi';
-import { errorMessage, fcfa, fdate } from '../../utils/salesFormat';
+import { errorMessage, fcfa, fdate, fdatetime } from '../../utils/salesFormat';
 import { Alert, QuoteStatusBadge } from '../sales/SalesUi';
 
 const STEPS = ['Plan média', 'Devis', 'Envoi', 'Facture'];
@@ -108,7 +108,7 @@ export function ProjectQuotesPanel({ projectId, projectStatus, canWrite }: {
           {quotes.map((q) => (
             <li key={q.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
-              <span className="text-xs text-slate-500">v{q.version} · {fdate(q.createdAt)}</span>
+              <span className="text-xs text-slate-500">v{q.version} · {fdatetime(q.createdAt)}</span>
               <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
               <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
               <QuoteStatusBadge status={q.status} />

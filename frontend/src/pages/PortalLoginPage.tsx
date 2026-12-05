@@ -25,10 +25,9 @@ export function PortalLoginPage() {
   const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'password' | 'code' | 'link'>('password');
+  const [mode, setMode] = useState<'password' | 'link'>('password');
   const [password, setPassword] = useState('');
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
-  const [code, setCode] = useState('');
   const navigate = useNavigate();
 
   const submitPassword = async (event: React.FormEvent) => {
@@ -64,20 +63,6 @@ export function PortalLoginPage() {
     }
   };
 
-  const submitCode = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await portalApi.loginWithCode(email.trim(), code.trim());
-      navigate('/espace-client', { replace: true });
-    } catch (err) {
-      setError(errorMessage(err, 'Connexion impossible.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -106,8 +91,8 @@ export function PortalLoginPage() {
         </div>
       ) : (
         <>
-          <div className="mt-6 grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-sm font-semibold">
-            {([['password', 'Mot de passe'], ['code', 'Numéro de connexion'], ['link', 'Lien par e-mail']] as const).map(([key, label]) => (
+          <div className="mt-6 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-sm font-semibold">
+            {([['password', 'Mot de passe'], ['link', 'Lien par e-mail']] as const).map(([key, label]) => (
               <button key={key} type="button" onClick={() => { setMode(key); setError(null); }}
                 className={`rounded-md px-3 py-2 transition ${mode === key ? 'bg-white text-[#0055B8] shadow-sm' : 'text-slate-500'}`}>
                 {label}
@@ -132,20 +117,6 @@ export function PortalLoginPage() {
                 <p className="mt-1 text-xs text-slate-500">Pas encore de mot de passe, ou oublié ? Un mot de passe est généré et envoyé à votre adresse e-mail. Vous pourrez le changer dans votre espace client.</p>
                 <button type="button" className="btn-secondary mt-2 w-full" disabled={busy} onClick={() => void generatePassword()}>Générer un mot de passe</button>
               </div>
-            </form>
-          ) : mode === 'code' ? (
-            <form onSubmit={submitCode} className="mt-5 space-y-4">
-              {error && <Alert>{error}</Alert>}
-              <label className="block">
-                <span className="mb-1 block text-xs font-bold text-slate-600">Adresse e-mail de votre demande</span>
-                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="form-control" placeholder="vous@entreprise.ga" />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-xs font-bold text-slate-600">Numéro de connexion</span>
-                <input required autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} className="form-control font-mono uppercase tracking-wider" placeholder="GTV-XXXX-XXXX" />
-              </label>
-              <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? 'Connexion…' : 'Me connecter'}</button>
-              <p className="text-xs text-slate-400">Le numéro vous a été envoyé par e-mail à la soumission de votre demande de devis. Numéro perdu ? Utilisez « Lien par e-mail ».</p>
             </form>
           ) : (
             <form onSubmit={submit} className="mt-5 space-y-4">

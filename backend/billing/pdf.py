@@ -280,18 +280,19 @@ def invoice_pdf(invoice) -> bytes:
         (f"TVA ({pct(invoice.tva_rate)})", money(invoice.total_tva, invoice.currency), False),
         ("Total TTC", money(invoice.total_ttc, invoice.currency), True),
     ]
-    if not is_credit:
+    cancelled = invoice.status == invoice.Status.CANCELLED
+    if not is_credit and not cancelled:
         totals += [("Déjà réglé", money(invoice.amount_paid, invoice.currency), False),
                    ("Reste à payer", money(invoice.balance_due, invoice.currency), True)]
     story.append(_totals(totals))
     word = "le présent avoir" if is_credit else "la présente facture"
     story += [Spacer(1, 3 * mm), p(f"Arrêté{'' if is_credit else 'e'} {word} à la somme de : "
                                    f"{amount_to_words(abs(invoice.total_ttc), invoice.currency)} TTC.", SMALL)]
-    if invoice.status == invoice.Status.CANCELLED:
+    if cancelled:
         story += [Spacer(1, 4 * mm), p("Facture annulée par avoir.", BOLD)]
-    elif invoice.status == invoice.Status.PAID:
+    elif not is_credit and invoice.status == invoice.Status.PAID:
         story += [Spacer(1, 4 * mm), p("FACTURE ACQUITTÉE", BOLD)]
-    if not is_credit and invoice.seller_snapshot.get("bank_details"):
+    if not is_credit and not cancelled and invoice.seller_snapshot.get("bank_details"):
         story += [Spacer(1, 6 * mm), p("Règlement", BOLD), p(f"Virement : {invoice.seller_snapshot['bank_details']}", SMALL),
                   p(f"Merci de rappeler la référence {invoice.reference} lors de votre paiement.", SMALL)]
     if invoice.notes:

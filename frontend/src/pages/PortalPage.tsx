@@ -13,11 +13,12 @@ import { CLIENT_COLUMNS } from '../utils/clientFields';
 import { ApiError } from '../services/api';
 import { appendMessage, CLIENT_PAYMENT_METHODS, portalApi } from '../services/salesApi';
 import type { MessageDto, PortalInvoiceDto, PaymentMethod, PortalMeDto, PortalPaymentDto, PortalQuoteDto, PortalRequestDto } from '../services/salesApi';
-import { DAYPARTS, errorMessage, fcfa, fdate } from '../utils/salesFormat';
+import { DAYPARTS, errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
 import { PortalPasswordForm } from '../components/portal/PortalPasswordForm';
+import { PortalCreditNotes } from '../components/portal/PortalCreditNotes';
 
 const TABS = [
-  ['accueil', 'Accueil'], ['catalogue', 'Catalogue'], ['devis', 'Devis'], ['factures', 'Factures'], ['paiements', 'Paiements'],
+  ['accueil', 'Accueil'], ['catalogue', 'Catalogue'], ['devis', 'Devis'], ['factures', 'Factures'], ['avoirs', 'Avoirs'], ['paiements', 'Paiements'],
   ['demandes', 'Demandes'], ['messages', 'Messages'], ['entreprise', 'Mon entreprise'],
   ['mot-de-passe', 'Mot de passe'],
 ] as const;
@@ -296,7 +297,7 @@ export function PortalPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-mono text-xs font-bold text-[#0055B8]">{q.reference} · v{q.version}</p>
                       <p className="font-semibold text-slate-800">{q.projectTitle}</p>
-                      <p className="text-xs text-slate-500">Reçu le {fdate(q.sentAt)}{q.validUntil ? ` · valable jusqu’au ${fdate(q.validUntil)}` : ''}</p>
+                      <p className="text-xs text-slate-500">Reçu le {fdatetime(q.sentAt)}{q.validUntil ? ` · valable jusqu’au ${fdate(q.validUntil)}` : ''}</p>
                     </div>
                     <span className="text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
                     <span className="text-sm font-bold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
@@ -321,8 +322,8 @@ export function PortalPage() {
                   <tbody className="divide-y divide-slate-100">
                     {invoices.map((i) => (
                       <tr key={i.id}>
-                        <td className="px-4 py-3 font-mono text-xs font-bold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}</td>
-                        <td className="px-4 py-3">{fdate(i.issueDate)}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-bold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}{i.status === 'CANCELLED' && <span className="block font-sans font-normal text-slate-400">Annulée par {invoices.find((c) => c.kind === 'CREDIT_NOTE' && c.originalInvoiceReference === i.reference)?.reference ?? 'un avoir'}</span>}</td>
+                        <td className="px-4 py-3">{fdateAt(i.issueDate, i.createdAt)}</td>
                         <td className="px-4 py-3">{i.kind === 'INVOICE' ? fdate(i.dueDate) : '—'}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalHt, i.currency)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalTva, i.currency)}</td>
@@ -346,13 +347,18 @@ export function PortalPage() {
               </div>
             ))}
 
+            {tab === 'avoirs' && <PortalCreditNotes credits={invoices.filter((i) => i.kind === 'CREDIT_NOTE')} />}
+
             {tab === 'paiements' && (payments.length === 0 ? <Empty title="Aucun paiement enregistré" /> : (
               <ul className="surface-card divide-y divide-slate-100">
                 <li className="px-5 py-3"><ExportButtons title="Mes paiements" columns={PORTAL_PAYMENT_COLUMNS} rows={payments} /></li>
                 {payments.map((p) => (
                   <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                     <span className="font-mono text-xs font-bold">{p.reference}</span>
-                    <span className="text-sm">{fdate(p.paidOn)} · {p.methodLabel} · facture {p.invoiceReference}</span>
+                    <span className="text-sm">
+                      {fdate(p.paidOn)} · {p.methodLabel} · facture {p.invoiceReference}
+                      <span className="block text-[11px] text-slate-400">Enregistré le {fdatetime(p.createdAt)}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
+                    </span>
                     <span className="ml-auto font-semibold tabular-nums">{fcfa(p.amount)}</span>
                     {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={portalApi.receiptUrl(p.id)} label="Reçu" />}
                   </li>
@@ -367,7 +373,7 @@ export function PortalPage() {
                   <li key={r.reference} className="flex flex-wrap items-center gap-3 px-5 py-3">
                     <span className="font-mono text-xs font-bold">{r.reference}</span>
                     <span className="text-sm text-slate-700">{r.projectTitle ?? r.objective ?? 'Demande de devis'}</span>
-                    <span className="text-xs text-slate-500">{fdate(r.submittedAt)}</span>
+                    <span className="text-xs text-slate-500">{fdatetime(r.submittedAt)}</span>
                     <span className="ml-auto"><Badge label={r.statusLabel} tone="blue" /></span>
                   </li>
                 ))}

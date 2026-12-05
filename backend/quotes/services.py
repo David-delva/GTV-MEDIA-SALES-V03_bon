@@ -181,19 +181,19 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     if client is not None:
         return request, token
 
-    # Espace client : fiche entreprise + numéro de connexion envoyé à l'adresse saisie.
+    # Espace client : fiche entreprise + lien de connexion envoyé à l'adresse saisie.
     from portal.access import provision_for_request
 
-    client, code, login_url = provision_for_request(advertiser, contact.email)
+    client, login_url = provision_for_request(advertiser, contact.email)
     welcome = notifications.queue_notification(
         notifications.PORTAL_WELCOME, contact.email,
         {"company": client.name, "full_name": contact.full_name, "ttl_minutes": 15},
     )
     if settings.DEBUG:
         logging.getLogger("gtvmediasales.portal").warning(
-            "[DEV] Espace client de %s - numéro : %s - lien : %s", client.name, code or "(déjà attribué)", login_url)
+            "[DEV] Espace client de %s - lien : %s", client.name, login_url)
     transaction.on_commit(lambda: notifications.deliver_in_background(
-        welcome.pk, lambda: {"access_code": code, "login_url": login_url}))
+        welcome.pk, lambda: {"login_url": login_url}))
     return request, token
 
 

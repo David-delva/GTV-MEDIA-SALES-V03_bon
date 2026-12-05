@@ -379,7 +379,9 @@ export interface PortalQuoteDto {
 }
 
 export interface PortalInvoiceDto {
+  createdAt: string;
   id: string;
+  creditReason: string | null;
   reference: string;
   kind: 'INVOICE' | 'CREDIT_NOTE';
   status: InvoiceStatus;
@@ -399,6 +401,7 @@ export interface PortalInvoiceDto {
 }
 
 export interface PortalPaymentDto {
+  createdAt: string;
   id: string;
   reference: string;
   invoiceId: string;
@@ -434,8 +437,6 @@ export const portalApi = {
     request<{ message: string }>('/portal/login-request', { method: 'POST', body: JSON.stringify({ email }) }),
   login: (token: string) =>
     request<{ client: { id: string; name: string } }>('/portal/login', { method: 'POST', body: JSON.stringify({ token }) }),
-  loginWithCode: (email: string, code: string) =>
-    request<{ client: { id: string; name: string } }>('/portal/login-code', { method: 'POST', body: JSON.stringify({ email, code }) }),
   requestPassword: (email: string) =>
     request<{ message: string }>('/portal/password-request', { method: 'POST', body: JSON.stringify({ email }) }),
   loginWithPassword: (email: string, password: string) =>

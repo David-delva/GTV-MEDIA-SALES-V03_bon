@@ -9,7 +9,7 @@ import { useAuthStore } from '../store/authStore';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { quotesApi } from '../services/salesApi';
 import type { QuoteDto } from '../services/salesApi';
-import { errorMessage, fcfa, fdate, QUOTE_STATUS } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdate, QUOTE_STATUS, fdatetime } from '../utils/salesFormat';
 import { confirmAction } from '../components/ui/ConfirmDialog';
 
 export function QuotesPage() {
@@ -80,7 +80,7 @@ export function QuotesPage() {
 
   return (
     <AppShell eyebrow="Vente" title="Devis">
-      <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
+      <main className="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">
         <p className="mb-5 text-sm text-slate-500">
           Créez un devis directement pour un client, ou depuis une demande ou une commande : modifiez-le, envoyez-le ou supprimez-le.
           Dès que le client accepte, le devis passe automatiquement dans <Link to="/projects" className="font-bold text-[#0055B8] hover:underline">« Commandes »</Link>.
@@ -110,7 +110,7 @@ export function QuotesPage() {
           <Empty title="Aucun devis en cours" hint="Créez un nouveau devis, transformez une demande de visiteur ou générez le devis d’une commande." />
         ) : (
           <div className="surface-card overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm">
+            <table className="w-full min-w-[1180px] text-sm">
               <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Devis</th>
@@ -119,6 +119,7 @@ export function QuotesPage() {
                   <th className="px-4 py-3 text-right">Total HT</th>
                   <th className="px-4 py-3 text-right">TVA</th>
                   <th className="px-4 py-3 text-right">Total TTC</th>
+                  <th className="px-4 py-3">Créé / envoyé le</th>
                   <th className="px-4 py-3">Validité</th>
                   <th className="px-4 py-3">Statut</th>
                   {canWrite && <th className="px-4 py-3 text-right">Actions</th>}
@@ -127,7 +128,7 @@ export function QuotesPage() {
               <tbody className="divide-y divide-slate-100">
                 {quotes.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
                       <div className="text-[11px] text-slate-400">v{q.version} · {q.ownerName}</div>
                     </td>
@@ -142,6 +143,10 @@ export function QuotesPage() {
                     <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(q.totalHt, q.currency)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(q.totalTva, q.currency)}<div className="text-[11px] text-slate-400">{q.tvaRate} %</div></td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{fcfa(q.totalTtc, q.currency)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                      <div>Créé : {fdatetime(q.createdAt)}</div>
+                      <div>Envoyé : {fdatetime(q.sentAt)}</div>
+                    </td>
                     <td className="px-4 py-3 text-slate-500">{q.validUntil ? fdate(q.validUntil) : '—'}</td>
                     <td className="px-4 py-3">
                       <QuoteStatusBadge status={q.status} />

@@ -34,7 +34,7 @@ class Client(UUIDModel):
     vat_number = models.CharField(max_length=50, blank=True, null=True)  # numéro de TVA
     legal_form = models.CharField(max_length=100, blank=True, null=True)  # forme juridique
     updated_at = models.DateTimeField(auto_now=True)
-    # Numéro de connexion à l'espace client (haché ; envoyé en clair une seule fois par e-mail)
+    # Ancien numéro de connexion, plus utilisé (colonne conservée pour ne pas effacer de données)
     access_code_hash = models.CharField(max_length=200, blank=True, default="")
     access_failed_attempts = models.PositiveSmallIntegerField(default=0)
     access_locked_until = models.DateTimeField(null=True, blank=True)

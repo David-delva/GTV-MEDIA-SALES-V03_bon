@@ -135,14 +135,10 @@ def render(template_code: str, payload: dict[str, Any], extra: dict[str, Any]) -
             " devis, factures et échangez avec notre équipe.",
             "",
         ]
-        if extra.get("access_code"):
-            lines += [f"Votre numéro de connexion : {extra['access_code']}",
-                      "Conservez-le : il ne vous sera pas communiqué de nouveau. Pour vous connecter, saisissez "
-                      "votre adresse e-mail et ce numéro sur la page « Espace client ».", ""]
-        else:
-            lines += ["Utilisez votre numéro de connexion habituel, ou le lien direct ci-dessous.", ""]
         lines += [f"Connexion directe (valable {payload.get('ttl_minutes', 15)} minutes, usage unique) :",
-                  extra.get("login_url", "(lien indisponible)")]
+                  extra.get("login_url", "(lien indisponible)"), "",
+                  "Ensuite, sur la page « Espace client », saisissez votre adresse e-mail et cliquez sur "
+                  "« Générer un mot de passe » pour vous connecter."]
         return "Votre espace client GTV Media Sales", "\n".join(lines + SIGNATURE)
     if template_code == QUOTE_SENT:
         lines = [

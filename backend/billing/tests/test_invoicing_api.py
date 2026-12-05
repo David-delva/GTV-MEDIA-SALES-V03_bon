@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from accounts.models import Role
 from billing.models import Invoice, Payment
+from billing.serializers import PortalInvoiceSerializer
 from billing.tests.helpers import EXPECTED_TTC, make_invoice, make_quote, sales_context
 from billing.words import amount_to_words, number_to_words
 from core.tests.factories import client_for, create_user
@@ -159,6 +160,22 @@ def test_avoir_annule_la_facture_et_permet_de_refacturer(ctx):
     assert admin.get(f"/api/invoices/{inv['id']}").json()["data"]["status"] == "CANCELLED"
     r = admin.post(f"/api/quotes/{inv['quoteId']}/invoice", {})
     assert r.status_code == 201 and r.json()["data"]["reference"] != inv["reference"]
+
+
+def test_avoir_solde_la_facture_annulee_et_peut_etre_renvoye(ctx):
+    inv = make_invoice(ctx)
+    admin = client_for(ctx["admin"])
+    credit = admin.post(f"/api/invoices/{inv['id']}/credit-note", {"reason": "Erreur de remise"}).json()["data"]
+    assert credit["balanceDue"] == 0 and credit["sentAt"]
+    original = admin.get(f"/api/invoices/{inv['id']}").json()["data"]
+    assert original["balanceDue"] == 0
+    r = admin.post(f"/api/invoices/{credit['id']}/send", {})
+    assert r.status_code == 200 and r.json()["data"]["emailSent"] is True
+    r = admin.post(f"/api/invoices/{inv['id']}/send", {})
+    assert r.status_code == 409
+    stored = Invoice.objects.get(pk=credit["id"])
+    assert PortalInvoiceSerializer(stored).data["credit_reason"] == "Erreur de remise"
+    assert PortalInvoiceSerializer(Invoice.objects.get(pk=inv["id"])).data["credit_reason"] is None
 
 
 def test_avoir_refuse_si_paiement(ctx):

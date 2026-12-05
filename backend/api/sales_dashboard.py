@@ -126,7 +126,8 @@ def pipeline_funnel(invoices, quotes, scoped_owner, start: date, end: date) -> l
     created = quotes.filter(created_at__date__gte=start, created_at__date__lte=end)
     accepted = quotes.filter(status=Quote.Status.ACCEPTED, client_decision_at__date__gte=start,
                              client_decision_at__date__lte=end)
-    issued = invoices.filter(kind=Invoice.Kind.INVOICE, issue_date__gte=start, issue_date__lte=end)
+    issued = (invoices.filter(kind=Invoice.Kind.INVOICE, issue_date__gte=start, issue_date__lte=end)
+              .exclude(status=Invoice.Status.CANCELLED))
     paid = issued.filter(status=Invoice.Status.PAID)
     return [
         {"key": "requests", "label": "Demandes reçues", "count": requests.count(), "amount": ZERO},
@@ -237,7 +238,7 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
     top_clients = [
         {"client_id": r["client_id"], "name": r["client__name"], "amount": r["s"], "count": r["n"]}
         for r in invoices.filter(in_period).values("client_id", "client__name")
-        .annotate(s=Sum("total_ttc"), n=Count("id", filter=Q(kind=Invoice.Kind.INVOICE)))
+        .annotate(s=Sum("total_ttc"), n=Count("id", filter=Q(kind=Invoice.Kind.INVOICE) & ~Q(status=Invoice.Status.CANCELLED)))
         .filter(s__gt=0).order_by("-s")[:7]
     ]
 

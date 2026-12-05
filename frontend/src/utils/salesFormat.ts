@@ -37,6 +37,15 @@ export function fdatetime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : DATE_TIME.format(date);
 }
 
+/** Date d'une pièce suivie de l'heure de son enregistrement (générée par le serveur).
+ *  Si la date affichée n'est pas celle de l'enregistrement, aucune heure n'est inventée. */
+export function fdateAt(date: string, timestamp: string | null | undefined): string {
+  const moment = timestamp ? new Date(timestamp) : null;
+  if (!moment || Number.isNaN(moment.getTime())) return fdate(date);
+  const day = `${moment.getFullYear()}-${String(moment.getMonth() + 1).padStart(2, '0')}-${String(moment.getDate()).padStart(2, '0')}`;
+  return day === date ? fdatetime(timestamp) : fdate(date);
+}
+
 export function todayIso(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);

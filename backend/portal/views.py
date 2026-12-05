@@ -125,26 +125,6 @@ class PortalLoginView(PublicPortalView):
         return Response({"client": {"id": client.id, "name": client.name}})
 
 
-class CodeLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField(max_length=150)
-    code = serializers.CharField(max_length=40)
-
-
-class PortalCodeLoginView(PublicPortalView):
-    throttle_classes = [PortalLoginThrottle]
-
-    def post(self, request):
-        enforce_csrf(request._request)
-        serializer = CodeLoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        client = access.login_with_code(serializer.validated_data["email"], serializer.validated_data["code"])
-        if client is None:
-            raise AppError(400, "INVALID_CREDENTIALS", "Adresse e-mail ou numéro de connexion incorrect.")
-        open_session(request._request, client)
-        write_audit("PORTAL_LOGIN", entity="client", entity_id=client.id, request=request, after={"method": "code"})
-        return Response({"client": {"id": client.id, "name": client.name}})
-
-
 class PortalPasswordRequestView(PublicPortalView):
     throttle_classes = [PortalLoginThrottle]
 

@@ -12,7 +12,7 @@ import { invoicesApi, quotesApi, type QuoteDto } from '../services/salesApi';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ExportButtons } from '../components/ui/TableTools';
 import { PROJECT_COLUMNS } from '../utils/exportColumns';
-import { errorMessage, fcfa } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdatetime } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -262,6 +262,7 @@ export function ProjectListPage() {
                   <th className="px-4 py-3 text-left">Référence</th>
                   <th className="px-4 py-3 text-left">Titre</th>
                   <th className="px-4 py-3 text-left">Annonceur</th>
+                  <th className="px-4 py-3 text-left">Créée le</th>
                   <th className="px-4 py-3 text-center">Statut</th>
                   <th className="px-4 py-3 text-right">{tab === 'orders' ? 'Montant TTC' : 'Budget cible'}</th>
                   <th className="px-4 py-3 text-left">{tab === 'orders' ? 'Facture' : 'Début'}</th>
@@ -276,6 +277,7 @@ export function ProjectListPage() {
                       <td className="px-4 py-3 font-mono text-xs text-gray-500">{p.reference}</td>
                       <td className="px-4 py-3 font-medium">{p.title}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{p.clientName}</td>
+                      <td className="px-4 py-3 text-xs text-slate-500">{fdatetime(p.createdAt)}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusMeta.color}`}>
                           {statusMeta.label}
@@ -326,6 +328,7 @@ export function ProjectListPage() {
                       <p className="font-mono text-[11px] text-slate-400">{project.reference}</p>
                       <h2 className="mt-1 break-words font-bold text-slate-900">{project.title}</h2>
                       <p className="mt-0.5 text-xs text-slate-500">{project.clientName}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">Créée le {fdatetime(project.createdAt)}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-medium ${statusMeta.color}`}>
                       {statusMeta.label}

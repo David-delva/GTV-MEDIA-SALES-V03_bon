@@ -5,7 +5,6 @@ from . import views
 urlpatterns = [
     path("portal/login-request", views.PortalLoginRequestView.as_view(), name="portal-login-request"),
     path("portal/login", views.PortalLoginView.as_view(), name="portal-login"),
-    path("portal/login-code", views.PortalCodeLoginView.as_view(), name="portal-login-code"),
     path("portal/password-request", views.PortalPasswordRequestView.as_view(), name="portal-password-request"),
     path("portal/login-password", views.PortalPasswordLoginView.as_view(), name="portal-login-password"),
     path("portal/password", views.PortalPasswordView.as_view(), name="portal-password"),

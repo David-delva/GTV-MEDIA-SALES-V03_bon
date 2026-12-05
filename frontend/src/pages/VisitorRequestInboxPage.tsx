@@ -7,7 +7,7 @@ import { Alert, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { visitorApi } from '../services/api';
 import type { VisitorInboxItem } from '../services/api';
-import { fcfa } from '../utils/salesFormat';
+import { fcfa, fdatetime } from '../utils/salesFormat';
 
 const STATUSES = [
   ['ACCUSE_RECU', 'Accusé réception'],
@@ -89,7 +89,7 @@ export function VisitorRequestInboxContent() {
           ['Référence', (r) => r.reference], ['Entreprise', (r) => r.companyName], ['Nom complet', (r) => r.fullName],
           ['E-mail', (r) => r.email], ['Téléphone', (r) => r.phone], ['Objectif', (r) => r.objective ?? r.brief.objective],
           ['Statut', (r) => statusLabel(r.status)],
-          ['Date', (r) => (r.submittedAt ? new Intl.DateTimeFormat('fr-FR').format(new Date(r.submittedAt)) : '')],
+          ['Envoyée le', (r) => (r.submittedAt ? fdatetime(r.submittedAt) : '')],
           ['Formats demandés', (r) => r.plan.map((l) => `${l.formatLabel} x${l.quantity}`).join(', ')],
           ['Montant brut', (r) => r.plan.reduce((sum, l) => sum + l.grossTotal, 0)],
         ]} />
@@ -119,7 +119,7 @@ export function VisitorRequestInboxContent() {
                       <p className="mt-2 text-xs text-slate-400">
                         {item.objective ?? item.brief.objective}
                         {item.brief.targetSegment ? ` · ${item.brief.targetSegment}` : ''}
-                        {item.submittedAt ? ` · ${new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(item.submittedAt))}` : ''}
+                        {item.submittedAt ? ` · ${fdatetime(item.submittedAt)}` : ''}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">

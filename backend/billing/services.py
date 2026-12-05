@@ -140,10 +140,14 @@ def send_invoice(invoice_id, *, user, request) -> tuple[Invoice, bool]:
     sans adresse e-mail, la facture est marquée remise en main propre et rien n'est expédié."""
     invoice = get_visible_invoice(user, invoice_id, for_update=True)
     ensure_can_write_invoice(user, invoice)
-    if invoice.kind != Invoice.Kind.INVOICE or invoice.status == IS.CANCELLED:
-        raise AppError(409, "INVOICE_NOT_SENDABLE", "Seule une facture en cours peut être envoyée.")
+    if invoice.status == IS.CANCELLED:
+        raise AppError(409, "INVOICE_NOT_SENDABLE", "Une facture annulée ne peut plus être envoyée.")
     emailed = bool(invoice.billing_snapshot.get("email"))
-    _email_invoice(invoice, notifications.INVOICE_ISSUED, {"due_date_label": pdf.fdate(invoice.due_date)})
+    if invoice.kind == Invoice.Kind.CREDIT_NOTE:
+        _email_invoice(invoice, notifications.CREDIT_NOTE_ISSUED,
+                       {"original": invoice.original_invoice.reference})
+    else:
+        _email_invoice(invoice, notifications.INVOICE_ISSUED, {"due_date_label": pdf.fdate(invoice.due_date)})
     invoice.sent_at = timezone.now()
     invoice.save(update_fields=["sent_at"])
     write_audit("INVOICE_SENT", entity="invoice", entity_id=invoice.id, user=user, request=request,
@@ -197,6 +201,9 @@ def create_credit_note(invoice_id, reason: str, *, user, request) -> Invoice:
         after={"reference": credit.reference, "original": invoice.reference, "reason": reason.strip()},
     )
     _email_invoice(credit, notifications.CREDIT_NOTE_ISSUED, {"original": invoice.reference})
+    if credit.billing_snapshot.get("email"):
+        credit.sent_at = timezone.now()
+        credit.save(update_fields=["sent_at"])
     return credit
 
 

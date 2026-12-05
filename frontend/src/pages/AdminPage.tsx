@@ -15,7 +15,7 @@ import {
 } from '../services/api';
 import { confirmAction } from '../components/ui/ConfirmDialog';
 import { Fcfa } from '../components/ui/FormInputs';
-import { fcfa } from '../utils/salesFormat';
+import { fcfa, fdatetime } from '../utils/salesFormat';
 
 type AdminTab = 'rates' | 'formats' | 'billing' | 'users';
 
@@ -499,7 +499,7 @@ function UsersPanel({
         </div>
         <ExportButtons title="Comptes" rows={users} className="mt-3" columns={[
           ['Nom', (u) => u.name], ['E-mail', (u) => u.email], ['Rôle', (u) => roleLabel(u.role)],
-          ['Statut', (u) => (u.isActive ? 'Actif' : 'Désactivé')], ['Créé le', (u) => formatDate(u.createdAt.slice(0, 10))],
+          ['Statut', (u) => (u.isActive ? 'Actif' : 'Désactivé')], ['Créé le', (u) => fdatetime(u.createdAt)],
         ]} />
         {users.length === 0 ? (
           <p className="mt-5 text-sm text-slate-500">Aucun compte à afficher.</p>
@@ -510,7 +510,7 @@ function UsersPanel({
                 <div className="min-w-0">
                   <p className="break-words text-sm font-bold text-slate-800">{user.name}</p>
                   <p className="break-all text-xs text-slate-500">{user.email} · {roleLabel(user.role)}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">Créé le {formatDate(user.createdAt.slice(0, 10))}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">Créé le {fdatetime(user.createdAt)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={user.isActive ? 'ACTIVE' : 'INACTIVE'} />

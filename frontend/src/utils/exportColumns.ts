@@ -7,9 +7,10 @@ import type {
   InvoiceDetailDto, InvoiceDto, InvoiceLineDto, PaymentDto, PortalInvoiceDto, PortalPaymentDto,
   PortalQuoteDto, PortalRequestDto, QuoteDetailDto, QuoteDto, QuoteLineDto,
 } from '../services/salesApi';
-import { DAYPARTS, fdate, INVOICE_STATUS, PROJECT_STATUS, QUOTE_STATUS } from './salesFormat';
+import { DAYPARTS, fdate, INVOICE_STATUS, PROJECT_STATUS, QUOTE_STATUS, fdateAt, fdatetime } from './salesFormat';
 
 const day = (value: string | null | undefined) => (value ? fdate(value) : '');
+const moment = (value: string | null | undefined) => (value ? fdatetime(value) : '');
 const quoteStatus = (status: string) => QUOTE_STATUS[status]?.[0] ?? status;
 const invoiceStatus = (kind: string, status: string) => (kind === 'CREDIT_NOTE' ? 'Avoir' : INVOICE_STATUS[status]?.[0] ?? status);
 
@@ -31,6 +32,8 @@ export const QUOTE_COLUMNS: Array<ExportColumn<QuoteDto>> = [
   ['Objet / projet', (q) => q.projectTitle],
   ['Statut', (q) => quoteStatus(q.status)],
   ...amountColumns<QuoteDto>(),
+  ['Créé le', (q) => moment(q.createdAt)],
+  ['Envoyé le', (q) => moment(q.sentAt)],
   ['Validité', (q) => day(q.validUntil)],
   ['Commercial', (q) => q.ownerName],
 ];
@@ -38,7 +41,7 @@ export const QUOTE_COLUMNS: Array<ExportColumn<QuoteDto>> = [
 export const INVOICE_COLUMNS: Array<ExportColumn<InvoiceDto>> = [
   ['Pièce', (i) => i.reference],
   ['Client', (i) => i.clientName],
-  ['Émise le', (i) => day(i.issueDate)],
+  ['Émise le', (i) => fdateAt(i.issueDate, i.createdAt)],
   ['Échéance', (i) => (i.kind === 'INVOICE' ? day(i.dueDate) : '')],
   ['Statut', (i) => invoiceStatus(i.kind, i.status)],
   ...amountColumns<InvoiceDto>(),
@@ -49,6 +52,8 @@ export const INVOICE_COLUMNS: Array<ExportColumn<InvoiceDto>> = [
 export const PAYMENT_COLUMNS: Array<ExportColumn<PaymentDto>> = [
   ['Reçu', (p) => p.reference],
   ['Date', (p) => day(p.paidOn)],
+  ['Enregistré le', (p) => moment(p.createdAt)],
+  ['Annulé le', (p) => moment(p.cancelledAt)],
   ['Client', (p) => p.clientName],
   ['Facture', (p) => p.invoiceReference],
   ['Mode', (p) => p.methodLabel],
@@ -86,6 +91,7 @@ export const PROJECT_COLUMNS: Array<ExportColumn<ProjectDto>> = [
   ['Référence', (p) => p.reference],
   ['Titre', (p) => p.title],
   ['Annonceur', (p) => p.clientName],
+  ['Créée le', (p) => moment(p.createdAt)],
   ['Statut', (p) => PROJECT_STATUS[p.status] ?? p.status],
   ['Budget cible', (p) => p.budgetTarget],
   ['Montant TTC', (p) => p.order?.totalTtc],
@@ -98,7 +104,7 @@ export const PROJECT_COLUMNS: Array<ExportColumn<ProjectDto>> = [
 export const PORTAL_QUOTE_COLUMNS: Array<ExportColumn<PortalQuoteDto>> = [
   ['Devis', (q) => q.reference],
   ['Objet', (q) => q.projectTitle],
-  ['Reçu le', (q) => day(q.sentAt)],
+  ['Reçu le', (q) => moment(q.sentAt)],
   ['Validité', (q) => day(q.validUntil)],
   ['Statut', (q) => quoteStatus(q.status)],
   ...amountColumns<PortalQuoteDto>(),
@@ -106,7 +112,7 @@ export const PORTAL_QUOTE_COLUMNS: Array<ExportColumn<PortalQuoteDto>> = [
 
 export const PORTAL_INVOICE_COLUMNS: Array<ExportColumn<PortalInvoiceDto>> = [
   ['Pièce', (i) => i.reference],
-  ['Date', (i) => day(i.issueDate)],
+  ['Date', (i) => fdateAt(i.issueDate, i.createdAt)],
   ['Échéance', (i) => (i.kind === 'INVOICE' ? day(i.dueDate) : '')],
   ['Statut', (i) => invoiceStatus(i.kind, i.status)],
   ...amountColumns<PortalInvoiceDto>(),
@@ -116,6 +122,8 @@ export const PORTAL_INVOICE_COLUMNS: Array<ExportColumn<PortalInvoiceDto>> = [
 export const PORTAL_PAYMENT_COLUMNS: Array<ExportColumn<PortalPaymentDto>> = [
   ['Reçu', (p) => p.reference],
   ['Date', (p) => day(p.paidOn)],
+  ['Enregistré le', (p) => moment(p.createdAt)],
+  ['Annulé le', (p) => moment(p.cancelledAt)],
   ['Facture', (p) => p.invoiceReference],
   ['Mode', (p) => p.methodLabel],
   ['Montant', (p) => p.amount],
@@ -125,6 +133,6 @@ export const PORTAL_PAYMENT_COLUMNS: Array<ExportColumn<PortalPaymentDto>> = [
 export const PORTAL_REQUEST_COLUMNS: Array<ExportColumn<PortalRequestDto>> = [
   ['Référence', (r) => r.reference],
   ['Objet', (r) => r.projectTitle ?? r.objective ?? 'Demande de devis'],
-  ['Date', (r) => day(r.submittedAt)],
+  ['Envoyée le', (r) => moment(r.submittedAt)],
   ['Statut', (r) => r.statusLabel],
 ];

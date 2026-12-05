@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { projectsApi, type FollowUpDto } from '../../services/api';
 import { confirmAction } from '../ui/ConfirmDialog';
+import { fdatetime } from '../../utils/salesFormat';
 
 export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const [items, setItems] = useState<FollowUpDto[]>([]);
@@ -143,6 +144,9 @@ export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; can
                   </p>
                   <p className={`mt-0.5 text-[11px] ${late ? 'font-semibold text-red-600' : 'text-slate-400'}`}>
                     Échéance {formatDate(item.dueDate)}{late ? ' · en retard' : ''} · {item.authorName}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Ajoutée le {fdatetime(item.createdAt)}{item.completedAt ? ` · faite le ${fdatetime(item.completedAt)}` : ''}
                   </p>
                 </div>
                 {canWrite && (

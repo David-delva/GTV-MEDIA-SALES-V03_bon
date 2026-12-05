@@ -11,7 +11,7 @@ import { clientsApi, type AdminClientDto } from '../../services/api';
 import { clientDetailApi } from '../../services/salesApi';
 import { useAuthStore } from '../../store/authStore';
 import { CLIENT_COLUMNS } from '../../utils/clientFields';
-import { errorMessage } from '../../utils/salesFormat';
+import { errorMessage, fdatetime } from '../../utils/salesFormat';
 import { BillingFieldsForm, EMPTY_BILLING, toBillingForm, type BillingForm } from '../sales/BillingFieldsForm';
 import { Alert, Field } from '../sales/SalesUi';
 import { Modal } from '../ui/Modal';
@@ -24,6 +24,7 @@ const EXPORT_COLUMNS: Array<ExportColumn<AdminClientDto>> = [
   ['Nom du client', (c) => c.name],
   ...CLIENT_COLUMNS.map(([key, label]): ExportColumn<AdminClientDto> => [label, (c) => c[key]]),
   ['Statut', (c) => (c.isActive ? 'Actif' : 'Inactif')],
+  ['Ajouté le', (c) => fdatetime(c.createdAt)],
 ];
 
 export function ClientsPanel({
@@ -112,6 +113,7 @@ export function ClientsPanel({
                   <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3">Nom du client</th>
                   {CLIENT_COLUMNS.map(([key, label]) => <th key={key} className="px-3 py-3">{label}</th>)}
                   <th className="px-3 py-3">Statut</th>
+                  <th className="px-3 py-3">Ajouté le</th>
                   {canWrite && <th className="px-3 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
@@ -131,6 +133,7 @@ export function ClientsPanel({
                         {client.isActive ? 'Actif' : 'Inactif'}
                       </span>
                     </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-500">{fdatetime(client.createdAt)}</td>
                     {canWrite && (
                       <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs font-bold">
                         <button type="button" onClick={() => { onError(null); setEditing(client); }} className="text-[#0055B8] hover:underline">Modifier</button>

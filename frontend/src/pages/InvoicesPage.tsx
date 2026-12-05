@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { Alert, Badge, Empty, InvoiceStatusBadge, Loading, PdfLink } from '../components/sales/SalesUi';
@@ -7,7 +7,9 @@ import { ExportButtons } from '../components/ui/TableTools';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS } from '../utils/exportColumns';
 import { invoicesApi, paymentsApi } from '../services/salesApi';
 import type { InvoiceDto, PaymentDto } from '../services/salesApi';
-import { errorMessage, fcfa, fdate } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
+import { NewCreditNoteDialog } from '../components/sales/NewCreditNoteDialog';
+import { useAuthStore } from '../store/authStore';
 
 const FILTERS = [
   ['all', 'Toutes'],
@@ -28,6 +30,9 @@ export function InvoicesPage() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [creditOpen, setCreditOpen] = useState(false);
+  const navigate = useNavigate();
+  const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -88,6 +93,13 @@ export function InvoicesPage() {
           </div>
         )}
 
+        {tab === 'invoices' && filter === 'credit' && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <p className="min-w-0 flex-1 text-sm text-slate-600">Un avoir annule entièrement une facture émise par erreur. Il est définitif et envoyé au client.{isAdmin ? '' : ' Seul un administrateur peut en émettre.'}</p>
+            {isAdmin && <button type="button" className="btn-primary" onClick={() => setCreditOpen(true)}>+ Nouvel avoir</button>}
+          </div>
+        )}
+
         <div className="mb-3">
           {tab === 'payments'
             ? <ExportButtons title="Paiements reçus" columns={PAYMENT_COLUMNS} rows={payments} />
@@ -97,7 +109,9 @@ export function InvoicesPage() {
         {error && <div className="mb-4"><Alert>{error}</Alert></div>}
 
         {loading ? <Loading /> : tab === 'invoices' ? (
-          invoices.length === 0 ? <Empty title="Aucune facture" hint="Une facture s'émet depuis un devis accepté." /> : (
+          invoices.length === 0 ? (filter === 'credit'
+            ? <Empty title="Aucun avoir émis" hint="Les avoirs apparaîtront ici avec la facture annulée et le motif." />
+            : <Empty title="Aucune facture" hint="Une facture s'émet depuis un devis accepté." />) : (
             <>
               {(filter === 'unpaid' || filter === 'overdue') && (
                 <p className="mb-3 text-sm text-slate-600">Reste à encaisser sur cette sélection : <strong className="tabular-nums">{fcfa(totalDue)}</strong></p>
@@ -123,10 +137,12 @@ export function InvoicesPage() {
                       <tr key={inv.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <Link to={`/factures/${inv.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{inv.reference}</Link>
-                          {inv.kind === 'CREDIT_NOTE' && <div className="text-[11px] text-slate-400">Avoir sur {inv.originalInvoiceReference}</div>}
+                          {inv.kind === 'CREDIT_NOTE' && (
+                            <div className="max-w-[260px] text-[11px] text-slate-400">Avoir sur {inv.originalInvoiceReference}{inv.notes ? <span className="block break-words">{inv.notes}</span> : null}</div>
+                          )}
                         </td>
                         <td className="px-4 py-3 font-semibold text-slate-700">{inv.clientName}</td>
-                        <td className="px-4 py-3 text-slate-500">{fdate(inv.issueDate)}</td>
+                        <td className="px-4 py-3 text-slate-500">{fdateAt(inv.issueDate, inv.createdAt)}</td>
                         <td className="px-4 py-3 text-slate-500">{inv.kind === 'INVOICE' ? fdate(inv.dueDate) : '—'}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(inv.totalHt, inv.currency)}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(inv.totalTva, inv.currency)}<div className="text-[11px] text-slate-400">{inv.tvaRate} %</div></td>
@@ -161,7 +177,11 @@ export function InvoicesPage() {
                 {payments.map((p) => (
                   <tr key={p.id} className={p.cancelledAt ? 'text-slate-400 line-through decoration-slate-300' : ''}>
                     <td className="px-4 py-3 font-mono text-xs font-bold">{p.reference}</td>
-                    <td className="px-4 py-3">{fdate(p.paidOn)}</td>
+                    <td className="px-4 py-3">
+                      {fdate(p.paidOn)}
+                      <div className="text-[11px] text-slate-400">Enregistré le {fdatetime(p.createdAt)}</div>
+                      {p.cancelledAt && <div className="text-[11px] text-slate-400">Annulé le {fdatetime(p.cancelledAt)}</div>}
+                    </td>
                     <td className="px-4 py-3 font-semibold">{p.clientName}</td>
                     <td className="px-4 py-3"><Link to={`/factures/${p.invoiceId}`} className="text-[#0055B8] hover:underline">{p.invoiceReference}</Link></td>
                     <td className="px-4 py-3">{p.methodLabel}{p.transactionRef ? ` · ${p.transactionRef}` : ''}</td>
@@ -175,6 +195,7 @@ export function InvoicesPage() {
             </table>
           </div>
         )}
+        {creditOpen && <NewCreditNoteDialog onClose={() => setCreditOpen(false)} onCreated={(id) => navigate(`/factures/${id}`)} />}
       </main>
     </AppShell>
   );

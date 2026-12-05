@@ -1,13 +1,12 @@
-"""Numéro de connexion à l'espace client (en plus du lien e-mail à usage unique).
+"""Accès à l'espace client : lien e-mail à usage unique et mot de passe.
 
 * À la soumission d'une demande de devis, l'entreprise du demandeur est créée (ou retrouvée par
-  l'e-mail) et reçoit par e-mail un numéro de connexion ``GTV-XXXX-XXXX`` + un lien direct.
-* Seul le hachage du numéro est stocké ; il n'est jamais écrit dans ``Notification.payload``.
-* 5 échecs consécutifs verrouillent la connexion par numéro ou mot de passe 15 minutes (le lien
-  e-mail reste possible).
+  l'e-mail) et reçoit par e-mail un lien de connexion direct.
+* 5 échecs consécutifs verrouillent la connexion par mot de passe 15 minutes (le lien e-mail
+  reste possible).
 * Mot de passe : généré à la demande et envoyé par e-mail, puis modifiable dans l'espace client.
   Un mot de passe généré n'annule pas l'actuel tant qu'il n'a pas servi : saisir l'adresse d'un
-  tiers ne lui coupe donc pas l'accès.
+  tiers ne lui coupe donc pas l'accès. Seul le hachage est stocké.
 """
 
 import secrets
@@ -22,33 +21,12 @@ from quotes.models import TrackingToken
 
 from .auth import LOGIN_TOKEN_MINUTES, SUBJECT
 
-ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O/1/I
 MAX_FAILURES = 5
 LOCK_MINUTES = 15
 PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 PASSWORD_LENGTH = 12
 PENDING_HOURS = 24  # durée de vie d'un mot de passe généré et pas encore utilisé
 RESEND_SECONDS = 60  # délai minimal entre deux envois pour une même entreprise
-
-
-def normalize_code(code: str) -> str:
-    value = "".join(ch for ch in (code or "").upper() if ch.isalnum())
-    return value[3:] if value.startswith("GTV") and len(value) == 11 else value
-
-
-def _new_code() -> str:
-    raw = "".join(secrets.choice(ALPHABET) for _ in range(8))
-    return f"GTV-{raw[:4]}-{raw[4:]}"
-
-
-def issue_access_code(client: Client) -> str:
-    """Génère un nouveau numéro (remplace l'ancien) et retourne sa valeur en clair."""
-    code = _new_code()
-    client.access_code_hash = make_password(normalize_code(code))
-    client.access_failed_attempts = 0
-    client.access_locked_until = None
-    client.save(update_fields=["access_code_hash", "access_failed_attempts", "access_locked_until"])
-    return code
 
 
 def new_login_token(client: Client, minutes: int = LOGIN_TOKEN_MINUTES) -> str:
@@ -62,16 +40,14 @@ def new_login_token(client: Client, minutes: int = LOGIN_TOKEN_MINUTES) -> str:
     return token
 
 
-def provision_for_request(advertiser: Advertiser, email: str) -> tuple[Client, str | None, str]:
+def provision_for_request(advertiser: Advertiser, email: str) -> tuple[Client, str]:
     """Rattache l'annonceur à une fiche entreprise et prépare l'accès à l'espace client.
 
     La fiche n'est réutilisée que si l'e-mail ET le nom d'entreprise correspondent : une même
     adresse saisie pour une autre entreprise ouvre une fiche distincte, sinon devis et e-mails
     partiraient au nom de la première.
 
-    Retourne ``(client, numéro_en_clair_ou_None, url_de_connexion)``. Le numéro n'est généré que
-    si l'entreprise n'en a pas encore (un tiers ne peut pas réinitialiser le numéro d'un client
-    existant en saisissant son adresse)."""
+    Retourne ``(client, url_de_connexion)``."""
     email = email.strip()
     name = advertiser.company_name.strip()
     client = (Client.objects.filter(is_active=True, email__iexact=email, name__iexact=name[:150])
@@ -84,26 +60,8 @@ def provision_for_request(advertiser: Advertiser, email: str) -> tuple[Client, s
     if advertiser.client_id != client.id:
         advertiser.client = client
         advertiser.save(update_fields=["client"])
-    code = None if client.access_code_hash else issue_access_code(client)
     url = f"{settings.PUBLIC_SITE_URL}/espace-client/connexion/{new_login_token(client)}"
-    return client, code, url
-
-
-def login_with_code(email: str, code: str) -> Client | None:
-    """E-mail + numéro corrects -> entreprise. Sinon ``None`` (même résultat dans tous les échecs)."""
-    from .services import clients_for_email
-
-    normalized = normalize_code(code)
-    if not email or len(normalized) != 8:
-        return None
-    for client in clients_for_email(email):
-        if not client.access_code_hash or is_locked(client):
-            continue
-        if check_password(normalized, client.access_code_hash):
-            reset_failures(client)
-            return client
-        register_failure(client)
-    return None
+    return client, url
 
 
 def is_locked(client: Client) -> bool:

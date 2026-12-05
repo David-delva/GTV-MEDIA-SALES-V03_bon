@@ -9,7 +9,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useAuthStore } from '../store/authStore';
 import { invoicesApi, PAYMENT_METHODS, paymentsApi } from '../services/salesApi';
 import type { InvoiceDetailDto, PartySnapshot, PaymentMethod } from '../services/salesApi';
-import { errorMessage, fcfa, fdate, fdatetime, todayIso } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdate, fdatetime, todayIso, fdateAt } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
 const NEEDS_REF: PaymentMethod[] = ['TRANSFER', 'CHEQUE', 'AIRTEL_MONEY', 'MOOV_MONEY'];
@@ -93,6 +93,10 @@ export function InvoiceDetailPage() {
   const sendToClient = () => run(async () => {
     const { data } = await invoicesApi.send(invoice!.id);
     setInvoice(data);
+    if (data.kind === 'CREDIT_NOTE') {
+      setNotice(data.emailSent ? `Avoir envoyé à ${data.billingSnapshot.email} avec son PDF.` : 'Avoir marqué comme remis : la fiche client n’a pas d’adresse e-mail.');
+      return;
+    }
     setNotice(data.emailSent
       ? `Facture envoyée à ${data.billingSnapshot.email} avec son PDF : le client peut la consulter et la régler (reçu envoyé à chaque paiement).`
       : "Facture marquée comme remise. Aucun e-mail n'a été expédié : la fiche client n'a pas d'adresse e-mail (remettez le PDF au client).");
@@ -135,16 +139,16 @@ export function InvoiceDetailPage() {
         {error && !payOpen && !creditOpen && !cancelId && <Alert>{error}</Alert>}
         {notice && <Alert kind="success">{notice}</Alert>}
 
-        {canWrite && !isCredit && invoice.status !== 'CANCELLED' && (
+        {canWrite && invoice.status !== 'CANCELLED' && (
           <section className="surface-card flex flex-wrap items-center gap-3 p-5">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-800">{invoice.sentAt ? 'Facture envoyée au client' : 'Facture prête à être envoyée'}</p>
+              <p className="text-sm font-bold text-slate-800">{isCredit ? (invoice.sentAt ? 'Avoir envoyé au client' : 'Avoir prêt à être envoyé') : (invoice.sentAt ? 'Facture envoyée au client' : 'Facture prête à être envoyée')}</p>
               <p className="text-xs text-slate-500">
                 {invoice.sentAt
                   ? `Dernier envoi le ${fdatetime(invoice.sentAt)}${invoice.billingSnapshot.email ? ` à ${invoice.billingSnapshot.email}` : ''}.`
                   : invoice.billingSnapshot.email
-                    ? `Elle sera envoyée à ${invoice.billingSnapshot.email} avec le PDF en pièce jointe.`
-                    : "Aucune adresse e-mail sur la fiche client : l'envoi marquera la facture comme remise en main propre."}
+                    ? `Envoi à ${invoice.billingSnapshot.email} avec le PDF en pièce jointe.`
+                    : "Aucune adresse e-mail sur la fiche client : l'envoi marquera la pièce comme remise en main propre."}
               </p>
             </div>
             <button type="button" className={invoice.sentAt ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void sendToClient()}>
@@ -158,7 +162,7 @@ export function InvoiceDetailPage() {
           <Party title="Client facturé" info={invoice.billingSnapshot} />
           <div className="text-xs text-slate-600">
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Références</p>
-            <p>Émise le {fdate(invoice.issueDate)} par {invoice.createdByName}</p>
+            <p>Émise le {fdateAt(invoice.issueDate, invoice.createdAt)} par {invoice.createdByName}</p>
             {!isCredit && <p>Échéance : <strong>{fdate(invoice.dueDate)}</strong></p>}
             {invoice.quoteId && <p>Devis : <Link to={`/devis/${invoice.quoteId}`} className="text-[#0055B8] hover:underline">{invoice.quoteReference}</Link></p>}
             {invoice.originalInvoiceId && <p>Annule la facture <Link to={`/factures/${invoice.originalInvoiceId}`} className="text-[#0055B8] hover:underline">{invoice.originalInvoiceReference}</Link></p>}
@@ -208,8 +212,8 @@ export function InvoiceDetailPage() {
                   <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                     <div className={`min-w-0 flex-1 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                       <p className="text-sm font-semibold"><span className="font-mono text-xs">{p.reference}</span> · {fcfa(p.amount, invoice.currency)}</p>
-                      <p className="text-xs text-slate-500">{fdate(p.paidOn)} · {p.methodLabel}{p.transactionRef ? ` · réf. ${p.transactionRef}` : ''} · encaissé par {p.receivedByName}</p>
-                      {p.cancelledAt && <p className="text-xs text-red-600">Annulé par {p.cancelledByName} : {p.cancelReason}</p>}
+                      <p className="text-xs text-slate-500">{fdate(p.paidOn)} · {p.methodLabel}{p.transactionRef ? ` · réf. ${p.transactionRef}` : ''} · encaissé par {p.receivedByName} · enregistré le {fdatetime(p.createdAt)}</p>
+                      {p.cancelledAt && <p className="text-xs text-red-600">Annulé le {fdatetime(p.cancelledAt)} par {p.cancelledByName} : {p.cancelReason}</p>}
                     </div>
                     <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />
                     {isAdmin && !p.cancelledAt && (
@@ -218,6 +222,9 @@ export function InvoiceDetailPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {isAdmin && (invoice.status === 'PAID' || invoice.status === 'PARTIALLY_PAID') && (
+              <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-500">Pour annuler cette facture par un avoir, annulez d’abord ses paiements ci-dessus.</p>
             )}
             {isAdmin && invoice.status === 'ISSUED' && (
               <div className="mt-4 border-t border-slate-100 pt-4">

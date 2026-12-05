@@ -170,7 +170,7 @@ export function QuoteDetailPage() {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Suivi</p>
-            <p className="text-xs text-slate-600">Créé le {fdate(quote.createdAt)} · {quote.ownerName}</p>
+            <p className="text-xs text-slate-600">Créé le {fdatetime(quote.createdAt)} · {quote.ownerName}</p>
             {quote.sentAt && <p className="text-xs text-slate-600">Envoyé le {fdatetime(quote.sentAt)}</p>}
             {quote.validUntil && <p className="text-xs text-slate-600">Valable jusqu’au {fdate(quote.validUntil)}</p>}
             {quote.clientDecisionAt && (

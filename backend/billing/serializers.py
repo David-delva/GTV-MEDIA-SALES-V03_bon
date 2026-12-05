@@ -50,7 +50,7 @@ class PortalPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ("id", "reference", "invoice_id", "invoice_reference", "amount", "paid_on", "method",
-                  "method_label", "transaction_ref", "cancelled_at")
+                  "method_label", "transaction_ref", "cancelled_at", "created_at")
         read_only_fields = fields
 
 
@@ -111,12 +111,14 @@ class PortalInvoiceSerializer(serializers.ModelSerializer):
     balance_due = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     days_overdue = serializers.SerializerMethodField()
     lines = InvoiceLineSerializer(many=True, read_only=True)
+    credit_reason = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = ("id", "reference", "kind", "status", "quote_reference", "original_invoice_reference",
                   "issue_date", "due_date", "currency", "total_ht", "tva_rate", "total_tva", "total_ttc",
-                  "amount_paid", "balance_due", "days_overdue", "lines")
+                  "amount_paid", "balance_due", "days_overdue", "lines",
+                  "credit_reason", "created_at")
         read_only_fields = fields
 
     def get_quote_reference(self, invoice):
@@ -127,6 +129,12 @@ class PortalInvoiceSerializer(serializers.ModelSerializer):
 
     def get_days_overdue(self, invoice):
         return overdue_days(invoice)
+
+    def get_credit_reason(self, invoice):
+        """Motif d'un avoir (déjà imprimé sur son PDF) ; les notes des factures restent hors liste."""
+        if invoice.kind != Invoice.Kind.CREDIT_NOTE:
+            return None
+        return (invoice.notes or "").removeprefix("Motif : ") or None
 
 
 class InvoiceCreateSerializer(serializers.Serializer):

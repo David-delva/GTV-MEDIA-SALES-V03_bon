@@ -118,8 +118,8 @@ export function VisitorRequestTrackingPage() {
             <section className="mt-5 rounded-xl border border-[#009A44]/30 bg-[#009A44]/5 p-5">
               <h2 className="text-sm font-bold text-slate-800">Votre espace client est ouvert</h2>
               <p className="mt-1 text-sm leading-6 text-slate-600">
-                Un e-mail contenant votre numéro de connexion vient d’être envoyé à l’adresse saisie dans votre demande.
-                Utilisez-le pour suivre vos devis et factures et échanger avec notre équipe.
+                Un e-mail contenant un lien de connexion vient d’être envoyé à l’adresse saisie dans votre demande.
+                Ensuite, connectez-vous avec un mot de passe (bouton « Générer un mot de passe ») pour suivre vos devis et factures.
               </p>
               <Link to="/espace-client/connexion" className="btn-primary mt-3 inline-block">Accéder à mon espace client</Link>
             </section>

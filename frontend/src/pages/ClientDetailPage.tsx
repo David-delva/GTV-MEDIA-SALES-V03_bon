@@ -11,7 +11,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useAuthStore } from '../store/authStore';
 import { appendMessage, clientDetailApi, invoicesApi, messagesApi, paymentsApi, quotesApi } from '../services/salesApi';
 import type { ClientDetailDto, InvoiceDto, MessageDto, PaymentDto, QuoteDto } from '../services/salesApi';
-import { errorMessage, fcfa, fdate } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
 
 const TABS = [['fiche', 'Fiche entreprise'], ['devis', 'Devis'], ['factures', 'Factures'], ['paiements', 'Paiements'], ['messages', 'Messages']] as const;
 
@@ -158,7 +158,7 @@ export function ClientDetailPage() {
               {invoices.map((i) => (
                 <div key={i.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
-                  <span className="text-xs text-slate-500">{fdate(i.issueDate)}</span>
+                  <span className="text-xs text-slate-500">{fdateAt(i.issueDate, i.createdAt)}</span>
                   <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(i.totalHt, i.currency)} · TVA {fcfa(i.totalTva, i.currency)}</span>
                   <span className="text-sm font-semibold tabular-nums">{fcfa(i.totalTtc, i.currency)} TTC</span>
                   {i.kind === 'CREDIT_NOTE' ? <Badge label="Avoir" tone="violet" /> : <InvoiceStatusBadge status={i.status} overdueDays={i.daysOverdue} />}
@@ -177,7 +177,7 @@ export function ClientDetailPage() {
               {payments.map((p) => (
                 <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                   <span className="font-mono text-xs font-bold">{p.reference}</span>
-                  <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference}</span>
+                  <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference} · enregistré le {fdatetime(p.createdAt)}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
                   <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(p.amount)}</span>
                   {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
                 </div>

@@ -129,7 +129,6 @@ POLICY: dict[str, str | dict[str, str]] = {
     # espace client (partie R5) : connexion publique, le reste exige la session client
     "portal-login-request": PUBLIC,
     "portal-login": PUBLIC,
-    "portal-login-code": PUBLIC,
     "portal-password-request": PUBLIC,
     "portal-login-password": PUBLIC,
     "portal-password": PORTAL,

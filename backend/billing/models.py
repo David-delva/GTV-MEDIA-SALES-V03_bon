@@ -86,7 +86,10 @@ class Invoice(UUIDModel):
 
     @property
     def balance_due(self):
-        return self.total_ttc - self.amount_paid if self.kind == self.Kind.INVOICE else 0
+        """Reste à payer : nul pour un avoir et pour une facture annulée par avoir."""
+        if self.kind != self.Kind.INVOICE or self.status == self.Status.CANCELLED:
+            return 0
+        return self.total_ttc - self.amount_paid
 
     def save(self, *args, **kwargs):
         if not self._state.adding:

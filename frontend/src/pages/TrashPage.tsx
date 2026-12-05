@@ -3,7 +3,7 @@ import { AppShell } from '../components/ui/AppShell';
 import { confirmAction } from '../components/ui/ConfirmDialog';
 import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
 import { trashApi, type TrashItemDto } from '../services/api';
-import { errorMessage, fdate } from '../utils/salesFormat';
+import { errorMessage, fdatetime } from '../utils/salesFormat';
 
 /** Corbeille : tout ce qui a été supprimé, avec restauration. */
 export function TrashPage() {
@@ -53,7 +53,7 @@ export function TrashPage() {
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-bold text-slate-800">{item.label}</p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Supprimé le {fdate(item.deletedAt)}{item.deletedByName ? ` par ${item.deletedByName}` : ''}
+                    Supprimé le {fdatetime(item.deletedAt)}{item.deletedByName ? ` par ${item.deletedByName}` : ''}
                   </p>
                 </div>
                 <Badge label={item.kindLabel} tone="slate" />
