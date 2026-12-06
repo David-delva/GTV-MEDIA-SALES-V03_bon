@@ -119,7 +119,8 @@ class CreditNoteView(APIView):
         serializer = CreditNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         credit = services.create_credit_note(
-            invoice_id, serializer.validated_data["reason"], user=request.user, request=request
+            invoice_id, serializer.validated_data["reason"], user=request.user, request=request,
+            cancel_order=serializer.validated_data["cancel_order"],
         )
         return Response(InvoiceDetailSerializer(_invoice_detail(request.user, credit.id)).data, status=201)
 

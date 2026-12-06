@@ -357,6 +357,68 @@ def break_options(channel: str, daypart: str, fmt, quantity: int, start: date | 
     return options
 
 
+# ── conducteur de diffusion ──────────────────────────────────────────────────
+
+def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
+    """Ce qui doit passer un jour donné, chaîne par chaîne : les écrans à leur heure, puis les
+    spots sans horaire précis (à placer par la régie). Un commercial ne voit pas le nom des clients
+    des autres."""
+    from .sales import visible_quotes  # import tardif : sales utilise booking
+
+    visible = set(visible_quotes(user).values_list("pk", flat=True))
+    lines = _lines_between(day, day).filter(channel__isnull=False).exclude(channel="")
+    if not include_options:
+        lines = lines.filter(quote__status=S.ACCEPTED)
+    in_breaks: dict = defaultdict(list)
+    loose: dict = defaultdict(list)
+    for line in lines.select_related("quote__client").order_by("quote__reference", "sort_order"):
+        count = line_spread(line).get(day, 0)
+        if not count:
+            continue
+        quote = line.quote
+        mine = quote.pk in visible
+        spot = {
+            "quote_id": quote.pk if mine else None,
+            "reference": quote.reference if mine else None,
+            "client_name": (quote.client.name if quote.client_id else None) if mine else None,
+            "format_label": line.label,
+            "duration_s": line.format.duration_sec if line.format_id else None,
+            "spots": count,
+            "firm": quote.status == S.ACCEPTED,
+        }
+        if line.ad_break_id:
+            in_breaks[line.ad_break_id].append(spot)
+        else:
+            loose[(line.channel, line.daypart)].append(spot)
+
+    breaks = [b for b in AdBreak.objects.order_by("air_time", "label")
+              if b.pk in in_breaks or (b.is_active and broadcast_days(b.daypart, day, day, b.days))]
+    channels = []
+    for channel in sorted({b.channel for b in breaks} | {c for c, _ in loose}):
+        channels.append({
+            "channel": channel,
+            "breaks": [{
+                "id": b.pk, "air_time": f"{b.air_time:%H:%M}", "label": b.label, "duration_s": b.duration_s,
+                "used_s": sum(x["spots"] * (x["duration_s"] or 0) for x in in_breaks.get(b.pk, [])),
+                "spots": in_breaks.get(b.pk, []),
+            } for b in breaks if b.channel == channel],
+            "unslotted": [{
+                "daypart": daypart, "daypart_label": DAYPART_LABELS.get(daypart, daypart or "Sans tranche"),
+                "spots": spots,
+            } for (c, daypart), spots in sorted(loose.items(), key=lambda kv: (kv[0][0], str(kv[0][1])))
+                if c == channel],
+        })
+
+    # commandes sans dates : elles n'apparaissent dans aucun jour tant qu'elles ne sont pas programmées
+    undated = (QuoteLine.objects.filter(quote__status=S.ACCEPTED, quote_id__in=visible, start_date__isnull=True,
+                                        channel__isnull=False)
+               .exclude(channel="").select_related("quote__client").order_by("quote__reference"))
+    unscheduled = {ln.quote_id: {"quote_id": ln.quote_id, "reference": ln.quote.reference,
+                                 "client_name": ln.quote.client.name if ln.quote.client_id else None}
+                   for ln in undated}
+    return {"date": day, "channels": channels, "unscheduled": list(unscheduled.values())}
+
+
 # ── capacités ────────────────────────────────────────────────────────────────
 
 def list_capacities() -> list[dict]:

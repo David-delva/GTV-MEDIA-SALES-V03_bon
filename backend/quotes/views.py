@@ -11,6 +11,8 @@
     POST  /api/quotes/:id/send                envoie au client (WRITERS)
     POST  /api/quotes/:id/decision            saisit l'accord / le refus du client (WRITERS)
     GET   /api/quotes/:id/pdf                 PDF
+    PUT   /api/quotes/:id/schedule            programme la diffusion d'une commande (WRITERS)
+    POST  /api/quotes/:id/cancel              annule une commande et rend ses places (ADMIN)
 """
 
 from django.db.models import Prefetch, Q
@@ -27,12 +29,14 @@ from projects.services import get_visible_project
 from . import sales
 from .models import Quote
 from .serializers import (
+    CancelOrderSerializer,
     DirectQuoteSerializer,
     QuoteDecisionSerializer,
     QuoteDetailSerializer,
     QuoteSendSerializer,
     QuoteSerializer,
     QuoteUpdateSerializer,
+    ScheduleSerializer,
 )
 
 WRITERS = HasRole("ADMIN", "COMMERCIAL")
@@ -147,3 +151,23 @@ class QuotePdfView(APIView):
         quote = _detail(request.user, quote_id)
         return pdf_response(pdf.quote_pdf(quote), f"{quote.reference}.pdf",
                             download=request.query_params.get("download") == "1")
+
+
+class QuoteScheduleView(APIView):
+    permission_classes = [WRITERS]
+
+    def put(self, request, quote_id):
+        serializer = ScheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sales.schedule_order(quote_id, serializer.validated_data["lines"], user=request.user, request=request)
+        return Response(QuoteDetailSerializer(_detail(request.user, quote_id)).data)
+
+
+class QuoteCancelView(APIView):
+    permission_classes = [HasRole("ADMIN")]
+
+    def post(self, request, quote_id):
+        serializer = CancelOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sales.cancel_order(quote_id, serializer.validated_data["reason"], user=request.user, request=request)
+        return Response(QuoteDetailSerializer(_detail(request.user, quote_id)).data)

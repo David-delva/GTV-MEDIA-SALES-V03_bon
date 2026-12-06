@@ -50,6 +50,7 @@ export function AppShell({
     ['/devis', 'Devis', true],
     ['/projects', 'Commandes', true],
     ['/disponibilites', 'Disponibilités', true],
+    ['/conducteur', 'Conducteur', true],
     ['/factures', 'Factures', true],
     ['/clients', 'Clients', true],
     ['/messages', 'Messages', writer],
@@ -61,27 +62,27 @@ export function AppShell({
   return (
     <div className="gtv-shell">
       <header className="gtv-topbar sticky top-0 z-40 flex h-auto min-h-[68px] flex-wrap items-center gap-y-1 px-4 py-2 sm:h-[68px] sm:flex-nowrap sm:px-5 sm:py-0 lg:px-8">
-        <Link to="/tableau-de-bord" aria-label="Tableau de bord">
+        <Link to="/tableau-de-bord" aria-label="Tableau de bord" className="shrink-0">
           <GtvLogo />
         </Link>
 
-        <nav className="order-3 flex h-9 w-full items-center gap-0.5 overflow-x-auto sm:order-none sm:ml-6 sm:h-full sm:w-auto" aria-label="Navigation principale">
+        <nav className="order-3 flex h-9 w-full items-center gap-0.5 overflow-x-auto sm:order-none sm:ml-3 sm:h-full sm:w-auto sm:min-w-0 2xl:ml-6" aria-label="Navigation principale">
           {links.filter(([, , visible]) => visible).map(([path, label]) => (
             <Link
               key={path}
               to={path}
-              className={`relative flex h-full shrink-0 items-center px-2.5 text-sm font-semibold transition-colors ${
+              className={`relative flex h-full shrink-0 items-center px-2 text-[13px] font-semibold 2xl:px-2.5 2xl:text-sm transition-colors ${
                 isActive(path) ? 'text-[#0055B8]' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               {label}
-              {isActive(path) && <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
+              {isActive(path) && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[#0055B8]" />}
             </Link>
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <div className="hidden text-right sm:block">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:pl-2 sm:gap-3">
+          <div className="hidden whitespace-nowrap text-right 2xl:block">
             <div className="text-sm font-semibold text-slate-800">{user?.name ?? 'Utilisateur'}</div>
             <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{user?.role}</div>
           </div>

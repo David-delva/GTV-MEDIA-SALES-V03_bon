@@ -15,7 +15,13 @@ from core.errors import AppError
 from core.references import next_reference
 from quotes import notifications
 from quotes.models import Quote
-from quotes.sales import _queue_document_email, ensure_can_write_quote, get_visible_quote, owned_by
+from quotes.sales import (
+    _queue_document_email,
+    cancel_locked_order,
+    ensure_can_write_quote,
+    get_visible_quote,
+    owned_by,
+)
 
 from . import pdf
 from .models import Invoice, InvoiceLine, Payment
@@ -156,7 +162,7 @@ def send_invoice(invoice_id, *, user, request) -> tuple[Invoice, bool]:
 
 
 @transaction.atomic
-def create_credit_note(invoice_id, reason: str, *, user, request) -> Invoice:
+def create_credit_note(invoice_id, reason: str, *, user, request, cancel_order: bool = False) -> Invoice:
     """Avoir TOTAL d'une facture sans paiement actif : la facture passe à CANCELLED et le devis
     peut être refacturé. Un avoir partiel ou sur facture encaissée n'est pas géré (remboursement)."""
     invoice = get_visible_invoice(user, invoice_id, for_update=True)
@@ -196,6 +202,11 @@ def create_credit_note(invoice_id, reason: str, *, user, request) -> Invoice:
     ])
     invoice.status = IS.CANCELLED
     invoice.save(update_fields=["status"])
+    if cancel_order:
+        if invoice.quote_id is None:
+            raise AppError(409, "NOT_AN_ORDER", "Cette facture n'est rattachée à aucune commande.")
+        quote = Quote.objects.select_for_update().get(pk=invoice.quote_id)
+        cancel_locked_order(quote, reason, user=user, request=request)
     write_audit(
         "CREDIT_NOTE_ISSUED", entity="invoice", entity_id=credit.id, user=user, request=request,
         after={"reference": credit.reference, "original": invoice.reference, "reason": reason.strip()},

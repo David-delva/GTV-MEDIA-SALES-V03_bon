@@ -13,7 +13,7 @@ from core.models import TrashItem
 from core.tests.factories import client_for, create_user
 from portal.access import new_login_token
 from quotes import booking, sales
-from quotes.models import AdBreak, Quote, QuoteRequest, SlotCapacity
+from quotes.models import AdBreak, Quote, QuoteLine, QuoteRequest, SlotCapacity
 
 pytestmark = pytest.mark.django_db
 
@@ -257,3 +257,89 @@ def test_gestion_des_ecrans_et_corbeille(ctx, screen):
     r = admin.delete(f"/api/ad-breaks/{screen.id}")
     assert r.status_code == 409 and r.json()["error"]["code"] == "AD_BREAK_USED"
     assert admin.patch(f"/api/ad-breaks/{screen.id}", {"isActive": False}).status_code == 200
+
+
+# ── commande : annulation, programmation, conducteur ─────────────────────────
+
+def _accepted(ctx, screen, quantity=2):
+    quote = _with_screen(ctx, screen, quantity)
+    assert _send(ctx["api"], quote).status_code == 200
+    r = ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
+    assert r.status_code == 200, r.content
+    return r.json()["data"]
+
+
+def _used(ctx, screen):
+    cell = booking.break_occupancy({screen.id}, ctx["start"], ctx["start"])[(screen.id, ctx["start"])]
+    return sum(cell)
+
+
+def test_un_avoir_peut_annuler_la_commande_et_rendre_les_places(ctx, screen):
+    admin = client_for(ctx["admin"])
+    quote = _accepted(ctx, screen)
+    invoice = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {}).json()["data"]
+    r = admin.post(f"/api/quotes/{quote['id']}/cancel", {"reason": "Campagne abandonnée"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "INVOICE_EXISTS"
+    r = admin.post(f"/api/invoices/{invoice['id']}/credit-note", {"reason": "Campagne abandonnée",
+                                                                  "cancelOrder": True})
+    assert r.status_code == 201, r.content
+    assert Quote.objects.get(pk=quote["id"]).status == Quote.Status.CANCELLED
+    assert _used(ctx, screen) == 0
+    assert ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {}).status_code == 409
+    assert ctx["api"].delete(f"/api/quotes/{quote['id']}").status_code == 409
+
+
+def test_un_avoir_simple_garde_la_commande(ctx, screen):
+    quote = _accepted(ctx, screen)
+    invoice = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {}).json()["data"]
+    r = client_for(ctx["admin"]).post(f"/api/invoices/{invoice['id']}/credit-note", {"reason": "Erreur"})
+    assert r.status_code == 201, r.content
+    assert Quote.objects.get(pk=quote["id"]).status == Quote.Status.ACCEPTED
+    assert _used(ctx, screen) == 30
+
+
+def test_programmer_une_commande_sans_dates(ctx, screen):
+    quote = _accepted(ctx, screen)
+    QuoteLine.objects.filter(quote_id=quote["id"]).update(start_date=None, end_date=None, ad_break=None)
+    rundown = ctx["api"].get(f"/api/rundown?date={ctx['start'].isoformat()}").json()["data"]
+    assert [u["reference"] for u in rundown["unscheduled"]] == [quote["reference"]]
+    line = {"id": quote["lines"][0]["id"], "startDate": ctx["start"].isoformat(),
+            "endDate": ctx["end"].isoformat(), "adBreakId": str(screen.id)}
+    r = ctx["api"].put(f"/api/quotes/{quote['id']}/schedule", {"lines": [line]})
+    assert r.status_code == 200, r.content
+    assert r.json()["data"]["status"] == "ACCEPTED"
+    rundown = ctx["api"].get(f"/api/rundown?date={ctx['start'].isoformat()}").json()["data"]
+    row = rundown["channels"][0]["breaks"][0]
+    assert row["usedS"] == 30 and row["spots"][0]["reference"] == quote["reference"]
+    assert rundown["unscheduled"] == []
+
+
+def test_programmation_refusee_si_ecran_complet(ctx, screen):
+    _accepted(ctx, screen)
+    other = _accepted_without_dates(ctx)
+    line = {"id": other["lines"][0]["id"], "startDate": ctx["start"].isoformat(),
+            "endDate": ctx["end"].isoformat(), "adBreakId": str(screen.id)}
+    r = ctx["api"].put(f"/api/quotes/{other['id']}/schedule", {"lines": [line]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "SLOT_FULL"
+    assert QuoteLine.objects.get(pk=line["id"]).start_date is None
+
+
+def _accepted_without_dates(ctx):
+    line = {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 2}
+    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Sans dates", "lines": [line]})
+    quote = r.json()["data"]
+    # commande ancienne, acceptée avant que les dates ne soient exigées
+    Quote.objects.filter(pk=quote["id"]).update(status=Quote.Status.ACCEPTED)
+    return quote
+
+
+def test_conducteur_options_et_confidentialite(ctx, screen):
+    quote = _with_screen(ctx, screen)
+    assert _send(ctx["api"], quote).status_code == 200
+    url = f"/api/rundown?date={ctx['start'].isoformat()}"
+    assert ctx["api"].get(url).json()["data"]["channels"][0]["breaks"][0]["spots"] == []
+    spot = ctx["api"].get(url + "&options=1").json()["data"]["channels"][0]["breaks"][0]["spots"][0]
+    assert spot["firm"] is False and spot["clientName"]
+    other = client_for(create_user(Role.COMMERCIAL))
+    spot = other.get(url + "&options=1").json()["data"]["channels"][0]["breaks"][0]["spots"][0]
+    assert spot["clientName"] is None and spot["reference"] is None

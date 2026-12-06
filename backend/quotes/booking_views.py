@@ -8,6 +8,7 @@
     PATCH/DELETE /api/ad-breaks/:id (ADMIN)                   modifie, désactive, met à la corbeille
     GET  /api/ad-breaks/options                               écrans proposables pour une ligne de devis
     GET  /api/public/ad-breaks                                idem, site public et espace client
+    GET  /api/rundown?date=&options=1                         conducteur de diffusion du jour
 """
 
 import uuid
@@ -190,3 +191,12 @@ class PublicAdBreakView(APIView):
 
     def get(self, request):
         return Response(_options(request.query_params))
+
+
+class RundownView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        day = _date(request.query_params.get("date"), timezone.localdate())
+        return Response(booking.day_rundown(request.user, day,
+                                            include_options=request.query_params.get("options") == "1"))

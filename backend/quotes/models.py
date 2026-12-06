@@ -91,6 +91,7 @@ class Quote(UUIDModel):
         REFUSED = "REFUSED", "Refusé"
         EXPIRED = "EXPIRED", "Expiré"
         REPLACED = "REPLACED", "Remplacé"
+        CANCELLED = "CANCELLED", "Annulé"  # commande annulée après accord : places rendues
 
     class DecidedVia(models.TextChoices):
         STAFF = "STAFF", "Saisi par GTV"
@@ -138,6 +139,8 @@ class Quote(UUIDModel):
     decision_reason = models.TextField(blank=True, null=True)
     # motif saisi par un administrateur qui envoie un devis malgré un créneau complet
     capacity_override_reason = models.CharField(max_length=500, blank=True, default="")
+    cancelled_at = models.DateTimeField(null=True, blank=True)  # annulation d'une commande
+    cancel_reason = models.CharField(max_length=500, blank=True, default="")
 
     class Meta:
         constraints = [

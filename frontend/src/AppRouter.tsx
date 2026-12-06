@@ -27,6 +27,7 @@ const PortalTokenPage = lazy(() => import('./pages/PortalLoginPage').then((m) =>
 const PortalPage = lazy(() => import('./pages/PortalPage').then((m) => ({ default: m.PortalPage })));
 const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })));
 const AvailabilityPage = lazy(() => import('./pages/AvailabilityPage').then((m) => ({ default: m.AvailabilityPage })));
+const RundownPage = lazy(() => import('./pages/RundownPage').then((m) => ({ default: m.RundownPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 const PageFallback = () => (
@@ -83,6 +84,7 @@ export function AppRouter() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/corbeille" element={<RequireAuth><TrashPage /></RequireAuth>} />
           <Route path="/disponibilites" element={<RequireAuth><AvailabilityPage /></RequireAuth>} />
+          <Route path="/conducteur" element={<RequireAuth><RundownPage /></RequireAuth>} />
           <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
           <Route path="/projects" element={<RequireAuth><ProjectListPage /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><WorkspaceRoute /></RequireAuth>} />

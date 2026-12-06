@@ -143,6 +143,7 @@ class InvoiceCreateSerializer(serializers.Serializer):
 
 class CreditNoteSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, min_length=3)
+    cancel_order = serializers.BooleanField(required=False, default=False)
 
 
 class PaymentCreateSerializer(serializers.Serializer):

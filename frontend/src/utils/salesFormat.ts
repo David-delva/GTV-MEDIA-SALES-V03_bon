@@ -79,6 +79,7 @@ export const QUOTE_STATUS: Record<string, [string, Tone]> = {
   REFUSED: ['Refusé', 'red'],
   EXPIRED: ['Expiré', 'amber'],
   REPLACED: ['Remplacé', 'slate'],
+  CANCELLED: ['Annulé', 'red'],
 };
 
 export const INVOICE_STATUS: Record<string, [string, Tone]> = {

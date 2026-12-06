@@ -36,6 +36,8 @@ export function QuoteDetailPage() {
   const [full, setFull] = useState<{ message: string; refused: boolean } | null>(null);
   const isAdmin = role === 'ADMIN';
   const [reason, setReason] = useState('');
+  const [scheduling, setScheduling] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const apply = (data: QuoteDetailDto) => {
     setQuote(data);
@@ -71,6 +73,7 @@ export function QuoteDetailPage() {
   const isDraft = quote?.status === 'DRAFT';
   const reopenable = quote !== null && ['SENT', 'REFUSED', 'EXPIRED'].includes(quote.status);
   const editable = (isDraft || reopenable) && canWrite;
+  const planning = editable || scheduling; // dates et horaire modifiables
 
   const preview = useMemo(() => {
     if (!quote) return null;
@@ -126,6 +129,30 @@ export function QuoteDetailPage() {
     setRefuseOpen(false);
     setNotice(decision === 'ACCEPT' ? 'Accord du client enregistré : le devis est devenu une commande, vous pouvez émettre la facture.' : 'Refus enregistré.');
   });
+
+  const saveSchedule = () => run('schedule', async () => {
+    const lines = quote!.lines.filter((l) => l.channel).map((l) => {
+      const e = edit[l.id];
+      return { id: l.id, startDate: e.startDate || null, endDate: e.endDate || null, adBreakId: e.adBreakId || null };
+    });
+    apply((await quotesApi.schedule(quote!.id, lines)).data);
+    setScheduling(false);
+    setNotice('Diffusion programmée : elle figure dans le conducteur et dans les disponibilités.');
+  });
+
+  const cancelOrder = async () => {
+    if (!(await confirmAction({
+      title: 'Annuler la commande',
+      message: `La commande ${quote!.reference} sera annulée et ses places libérées. Cette action est définitive.`,
+      confirmLabel: 'Annuler la commande',
+    }))) return;
+    void run('cancel', async () => {
+      apply((await quotesApi.cancel(quote!.id, reason.trim())).data);
+      setCancelOpen(false);
+      setReason('');
+      setNotice('Commande annulée : ses places sont libérées.');
+    });
+  };
 
   const invoice = () => run('invoice', async () => {
     const { data } = await invoicesApi.createFromQuote(quote!.id);
@@ -196,6 +223,7 @@ export function QuoteDetailPage() {
                 Décision le {fdatetime(quote.clientDecisionAt)} ({quote.decidedVia === 'PORTAL' ? 'espace client' : 'saisie GTV'})
               </p>
             )}
+            {quote.cancelledAt && <p className="text-xs font-semibold text-red-700">Commande annulée le {fdatetime(quote.cancelledAt)} : {quote.cancelReason}</p>}
             {quote.decisionReason && <p className="text-xs text-slate-600">Motif : {quote.decisionReason}</p>}
             {quote.capacityOverrideReason && <p className="text-xs text-amber-700">Envoyé malgré un créneau complet : {quote.capacityOverrideReason}</p>}
           </div>
@@ -223,7 +251,7 @@ export function QuoteDetailPage() {
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-800">{l.label}</div>
                         <div className="text-[11px] text-slate-400">{[DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · ')}</div>
-                        {editable && e?.keep && l.channel ? (
+                        {planning && e?.keep && l.channel ? (
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                             Diffusion du
                             <input type="date" value={e.startDate} aria-label={`Début de diffusion ${l.label}`}
@@ -241,7 +269,7 @@ export function QuoteDetailPage() {
                             )}
                           </div>
                         ) : l.startDate && <div className="text-[11px] text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
-                        {editable && e?.keep && l.channel && l.formatId ? (
+                        {planning && e?.keep && l.channel && l.formatId ? (
                           <AdBreakSelect staff excludeQuote={quote.id} className="mt-2 max-w-sm" channel={l.channel} daypart={l.daypart ?? ''}
                             formatId={l.formatId} quantity={e.quantity} start={e.startDate} end={e.endDate} value={e.adBreakId}
                             onChange={(adBreakId) => setEdit((current) => ({ ...current, [l.id]: { ...current[l.id], adBreakId } }))} />
@@ -335,23 +363,40 @@ export function QuoteDetailPage() {
                 <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => setRefuseOpen(true)}>Enregistrer un refus</button>
               </>
             )}
-            {quote.status === 'ACCEPTED' && (quote.invoice ? (
+            {quote.status === 'ACCEPTED' && (scheduling ? (
+              <>
+                <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void saveSchedule()}>
+                  {busy === 'schedule' ? 'Enregistrement…' : 'Enregistrer la programmation'}
+                </button>
+                <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => { apply(quote); setScheduling(false); }}>Abandonner</button>
+              </>
+            ) : quote.lines.some((l) => l.channel) && (
+              <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => setScheduling(true)}>Programmer la diffusion</button>
+            ))}
+            {quote.status === 'ACCEPTED' && !scheduling && (quote.invoice ? (
               <Link to={`/factures/${quote.invoice.id}`} className="btn-primary">Voir la facture {quote.invoice.reference}</Link>
             ) : (
               <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void invoice()}>
                 {busy === 'invoice' ? 'Émission…' : 'Émettre la facture'}
               </button>
             ))}
-            {quote.projectId && (quote.status === 'REFUSED' || quote.status === 'EXPIRED') && (
+            {quote.projectId && ['REFUSED', 'EXPIRED', 'CANCELLED'].includes(quote.status) && (
               <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void newVersion()}>
                 {busy === 'version' ? 'Génération…' : 'Préparer une nouvelle version'}
               </button>
             )}
-            {quote.status !== 'ACCEPTED' && quote.status !== 'REPLACED' && (
+            {isAdmin && quote.status === 'ACCEPTED' && !quote.invoice && !scheduling && (
+              <button type="button" className="ml-auto text-sm font-bold text-red-600 hover:underline" disabled={busy !== null}
+                onClick={() => { setReason(''); setCancelOpen(true); }}>
+                Annuler la commande
+              </button>
+            )}
+            {!['ACCEPTED', 'REPLACED', 'CANCELLED'].includes(quote.status) && (
               <button type="button" className="ml-auto text-sm font-bold text-red-600 hover:underline" disabled={busy !== null} onClick={() => void remove()}>
                 Supprimer le devis
               </button>
             )}
+            {quote.status === 'CANCELLED' && <span className="text-sm text-slate-500">Commande annulée : ses places sont libérées.</span>}
             {quote.status === 'REPLACED' && <span className="text-sm text-slate-500">Ce devis a été remplacé par une version plus récente.</span>}
           </section>
         )}
@@ -359,6 +404,19 @@ export function QuoteDetailPage() {
 
       {full && (
         <ForceSendDialog message={full.message} refused={full.refused} busy={busy !== null} onClose={() => setFull(null)} onConfirm={(text) => void send(text)} />
+      )}
+
+      {cancelOpen && (
+        <Modal title="Annuler la commande" description="Les places réservées seront libérées. Si une facture existe, elle s’annule d’abord par un avoir." onClose={() => setCancelOpen(false)}>
+          {error && <div className="mb-3"><Alert>{error}</Alert></div>}
+          <Field label="Motif (obligatoire)">
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} className="form-control" />
+          </Field>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setCancelOpen(false)}>Retour</button>
+            <button type="button" className="btn-primary" disabled={busy !== null || reason.trim().length < 3} onClick={() => void cancelOrder()}>Annuler la commande</button>
+          </div>
+        </Modal>
       )}
 
       {refuseOpen && (

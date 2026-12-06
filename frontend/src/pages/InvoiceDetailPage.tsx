@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { Modal } from '../components/ui/Modal';
 import { Alert, Badge, Field, InvoiceStatusBadge, Loading, PdfLink, SectionTitle, Totals } from '../components/sales/SalesUi';
+import { OrderFateChoice } from '../components/sales/OrderFateChoice';
 import { ExportButtons } from '../components/ui/TableTools';
 import { invoiceLineColumns, PAYMENT_COLUMNS } from '../utils/exportColumns';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -39,6 +40,7 @@ export function InvoiceDetailPage() {
   const [busy, setBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false);
+  const [cancelOrder, setCancelOrder] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [form, setForm] = useState({ amount: '', paidOn: todayIso(), method: 'TRANSFER' as PaymentMethod, transactionRef: '', notes: '' });
@@ -103,7 +105,7 @@ export function InvoiceDetailPage() {
   });
 
   const submitCredit = () => run(async () => {
-    const { data } = await invoicesApi.creditNote(invoice!.id, reason);
+    const { data } = await invoicesApi.creditNote(invoice!.id, reason, cancelOrder);
     setCreditOpen(false);
     navigate(`/factures/${data.id}`);
   });
@@ -228,7 +230,7 @@ export function InvoiceDetailPage() {
             )}
             {isAdmin && invoice.status === 'ISSUED' && (
               <div className="mt-4 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => { setReason(''); setError(null); setCreditOpen(true); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
+                <button type="button" onClick={() => { setReason(''); setError(null); setCancelOrder(false); setCreditOpen(true); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
                   Annuler cette facture par un avoir…
                 </button>
               </div>
@@ -273,7 +275,7 @@ export function InvoiceDetailPage() {
         <Modal
           title={creditOpen ? 'Émettre un avoir' : 'Annuler le paiement'}
           description={creditOpen
-            ? 'La facture sera annulée par un avoir du même montant (pièce comptable définitive). Le devis pourra être refacturé.'
+            ? 'La facture sera annulée par un avoir du même montant (pièce comptable définitive).'
             : 'Le paiement reste visible, marqué annulé, et son reçu porte la mention ANNULÉ.'}
           onClose={() => { setCreditOpen(false); setCancelId(null); }}
           closeDisabled={busy}
@@ -282,6 +284,7 @@ export function InvoiceDetailPage() {
           <Field label="Motif (obligatoire)">
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} className="form-control" />
           </Field>
+          {creditOpen && invoice.quoteId && <div className="mt-3"><OrderFateChoice cancel={cancelOrder} onChange={setCancelOrder} /></div>}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setCreditOpen(false); setCancelId(null); }}>Retour</button>
             <button type="button" className="btn-primary" disabled={busy || reason.trim().length < 3}

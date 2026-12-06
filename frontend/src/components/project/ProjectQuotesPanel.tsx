@@ -16,7 +16,7 @@ function currentStep(projectStatus: string, latest: QuoteDto | undefined): numbe
   if (latest.status === 'DRAFT') return 2;
   if (latest.status === 'SENT') return 3;
   if (latest.status === 'ACCEPTED') return latest.invoice ? STEPS.length : 3;
-  return 1; // refusé ou expiré : une nouvelle version est à préparer
+  return 1; // refusé, expiré ou annulé : une nouvelle version est à préparer
 }
 
 function nextAction(projectStatus: string, latest: QuoteDto | undefined): string {
@@ -25,7 +25,7 @@ function nextAction(projectStatus: string, latest: QuoteDto | undefined): string
   if (latest.status === 'DRAFT') return 'Ouvrez le devis, vérifiez-le, puis envoyez-le au client.';
   if (latest.status === 'SENT') return 'Devis envoyé : en attente de la réponse du client. La facture sera possible après son accord.';
   if (latest.status === 'ACCEPTED') return latest.invoice ? 'Facture émise.' : 'Devis accepté : ouvrez-le pour émettre la facture.';
-  return 'Dernier devis refusé ou expiré : préparez une nouvelle version.';
+  return 'Dernier devis refusé, expiré ou annulé : préparez une nouvelle version.';
 }
 
 /** Parcours de vente d'un projet : étapes, prochaine action et versions du devis officiel. */

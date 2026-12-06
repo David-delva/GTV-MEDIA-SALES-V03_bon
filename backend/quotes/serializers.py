@@ -62,7 +62,8 @@ class QuoteDetailSerializer(QuoteSerializer):
     lines = QuoteLineSerializer(many=True, read_only=True)
 
     class Meta(QuoteSerializer.Meta):
-        fields = (*QuoteSerializer.Meta.fields, "conditions", "capacity_override_reason", "lines")
+        fields = (*QuoteSerializer.Meta.fields, "conditions", "capacity_override_reason", "cancelled_at",
+                  "cancel_reason", "lines")
         read_only_fields = fields
 
 
@@ -145,3 +146,18 @@ class QuoteSendSerializer(serializers.Serializer):
 class QuoteDecisionSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=("ACCEPT", "REFUSE"))
     reason = serializers.CharField(max_length=1000, required=False, allow_blank=True, allow_null=True)
+
+
+class ScheduleLineSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    start_date = serializers.DateField(allow_null=True)
+    end_date = serializers.DateField(allow_null=True)
+    ad_break_id = serializers.UUIDField(allow_null=True)
+
+
+class ScheduleSerializer(serializers.Serializer):
+    lines = ScheduleLineSerializer(many=True, allow_empty=False)
+
+
+class CancelOrderSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500, min_length=3)

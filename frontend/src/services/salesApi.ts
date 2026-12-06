@@ -51,7 +51,7 @@ export const tvaApi = {
 
 // ── Devis ────────────────────────────────────────────────────────────────────
 
-export type QuoteStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REFUSED' | 'EXPIRED' | 'REPLACED';
+export type QuoteStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REFUSED' | 'EXPIRED' | 'REPLACED' | 'CANCELLED';
 
 export interface QuoteLineDto {
   id: string;
@@ -105,6 +105,8 @@ export interface QuoteDto {
 export interface QuoteDetailDto extends QuoteDto {
   capacityOverrideReason: string;
   conditions: string | null;
+  cancelledAt: string | null;
+  cancelReason: string;
   lines: QuoteLineDto[];
 }
 
@@ -134,6 +136,11 @@ export const quotesApi = {
   decide: (id: string, decision: 'ACCEPT' | 'REFUSE', reason?: string) =>
     request<QuoteDetailDto>(`/quotes/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, reason }) }),
   remove: (id: string) => request<null>(`/quotes/${id}`, { method: 'DELETE' }),
+  /** Programme la diffusion d'une commande : dates et horaire, sans toucher aux prix. */
+  schedule: (id: string, lines: Array<{ id: string; startDate: string | null; endDate: string | null; adBreakId: string | null }>) =>
+    request<QuoteDetailDto>(`/quotes/${id}/schedule`, { method: 'PUT', body: JSON.stringify({ lines }) }),
+  cancel: (id: string, reason: string) =>
+    request<QuoteDetailDto>(`/quotes/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   pdfUrl: (id: string) => apiUrl(`/quotes/${id}/pdf`),
 };
 
@@ -180,6 +187,26 @@ export const adBreakApi = {
     const search = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1])));
     return request<AdBreakOptionDto[]>(`${staff ? '/ad-breaks/options' : '/public/ad-breaks'}?${search}`);
   },
+};
+
+// ── Conducteur de diffusion ──────────────────────────────────────────────────
+
+export interface RundownSpotDto {
+  quoteId: string | null; reference: string | null; clientName: string | null;
+  formatLabel: string; durationS: number | null; spots: number; firm: boolean;
+}
+export interface RundownDto {
+  date: string;
+  channels: Array<{
+    channel: string;
+    breaks: Array<{ id: string; airTime: string; label: string; durationS: number; usedS: number; spots: RundownSpotDto[] }>;
+    unslotted: Array<{ daypart: string | null; daypartLabel: string; spots: RundownSpotDto[] }>;
+  }>;
+  unscheduled: Array<{ quoteId: string; reference: string; clientName: string | null }>;
+}
+
+export const rundownApi = {
+  day: (date: string, options: boolean) => request<RundownDto>(`/rundown?date=${date}${options ? '&options=1' : ''}`),
 };
 
 // ── Factures, avoirs, paiements ──────────────────────────────────────────────
@@ -298,8 +325,8 @@ export const invoicesApi = {
   get: (id: string) => request<InvoiceDetailDto>(`/invoices/${id}`),
   send: (id: string) =>
     request<InvoiceDetailDto & { emailSent: boolean }>(`/invoices/${id}/send`, { method: 'POST', body: '{}' }),
-  creditNote: (id: string, reason: string) =>
-    request<InvoiceDetailDto>(`/invoices/${id}/credit-note`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  creditNote: (id: string, reason: string, cancelOrder = false) =>
+    request<InvoiceDetailDto>(`/invoices/${id}/credit-note`, { method: 'POST', body: JSON.stringify({ reason, cancelOrder }) }),
   addPayment: (id: string, payload: PaymentPayload) =>
     request<PaymentDto>(`/invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(payload) }),
   pdfUrl: (id: string) => apiUrl(`/invoices/${id}/pdf`),

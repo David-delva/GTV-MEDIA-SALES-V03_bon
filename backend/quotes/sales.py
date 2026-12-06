@@ -1,7 +1,8 @@
 """Devis officiels (R2) : génération depuis un projet soumis, modification du brouillon, envoi,
 décision du client (saisie par GTV ou depuis l'espace client), expiration.
 
-Cycle : DRAFT → SENT → ACCEPTED | REFUSED | EXPIRED. Générer une nouvelle version passe les
+Cycle : DRAFT → SENT → ACCEPTED | REFUSED | EXPIRED ; ACCEPTED → CANCELLED (commande annulée).
+ Générer une nouvelle version passe les
 versions DRAFT/SENT précédentes à REPLACED (jamais modifiées ni supprimées).
 
 Effets sur le projet : envoi → NEGOTIATION ; acceptation → CLOSED_WON ; refus → CLOSED_LOST.
@@ -474,13 +475,77 @@ def staff_decide(quote_id, decision: str, reason: str | None, *, user, request) 
 
 
 @transaction.atomic
+def schedule_order(quote_id, lines: list[dict], *, user, request) -> Quote:
+    """Programme (ou reprogramme) la diffusion d'une commande : dates et écran seulement, les
+    quantités et les prix acceptés ne changent pas. Refusé si le créneau choisi est complet."""
+    quote = get_visible_quote(user, quote_id, for_update=True)
+    ensure_can_write_quote(user, quote)
+    if quote.status != S.ACCEPTED:
+        raise AppError(409, "NOT_AN_ORDER", "Seule une commande (devis accepté) se programme.")
+    existing = {ln.id: ln for ln in quote.lines.select_related("ad_break", "format")}
+    before, after = [], []
+    for item in lines:
+        line = existing.get(item["id"])
+        if line is None or not line.channel:
+            raise AppError(400, "INVALID_LINE", "Cette ligne ne se programme pas sur ce devis.")
+        old = (line.start_date, line.end_date, line.ad_break_id)
+        start, end = item.get("start_date"), item.get("end_date")
+        break_id = item.get("ad_break_id")
+        if (start, end, break_id) == old:
+            continue
+        if break_id != line.ad_break_id:
+            line.ad_break = (booking.resolve_break(break_id, line.channel, line.daypart, line.format)
+                             if break_id else None)
+        if line.ad_break_id and not start:
+            raise AppError(400, "INVALID_PERIOD", "Un horaire exige les dates de diffusion.")
+        line.start_date, line.end_date = start, end
+        booking.check_period(line.daypart, start, end, line.ad_break)
+        line.save(update_fields=["start_date", "end_date", "ad_break"])
+        before.append({"line": line.label, "start": str(old[0]), "end": str(old[1]), "ad_break": str(old[2])})
+        after.append({"line": line.label, "start": str(start), "end": str(end), "ad_break": str(break_id)})
+    if not after:
+        return quote
+    booking.ensure_available(quote, user=user)  # une erreur annule toute la programmation
+    write_audit("ORDER_SCHEDULED", entity="quote", entity_id=quote.id, user=user, request=request,
+                before={"lines": before}, after={"reference": quote.reference, "lines": after})
+    return quote
+
+
+def cancel_locked_order(quote: Quote, reason: str, *, user, request) -> Quote:
+    """Commande annulée (devis verrouillé par l'appelant) : ses places sont rendues."""
+    if quote.status != S.ACCEPTED:
+        raise AppError(409, "NOT_AN_ORDER", "Seule une commande (devis accepté) peut être annulée.")
+    if quote.invoices.filter(kind="INVOICE").exclude(status="CANCELLED").exists():
+        raise AppError(409, "INVOICE_EXISTS", "Cette commande a une facture en cours : annulez-la d'abord par "
+                       "un avoir.")
+    quote.status = S.CANCELLED
+    quote.cancelled_at = timezone.now()
+    quote.cancel_reason = reason.strip()
+    quote.save(update_fields=["status", "cancelled_at", "cancel_reason"])
+    if quote.project_id:
+        Project.objects.filter(pk=quote.project_id, status=PS.CLOSED_WON).update(
+            status=PS.CLOSED_LOST, updated_at=timezone.now())
+    if quote.quote_request_id:
+        QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.REFUSE)
+    write_audit("ORDER_CANCELLED", entity="quote", entity_id=quote.id, user=user, request=request,
+                after={"reference": quote.reference, "reason": quote.cancel_reason})
+    return quote
+
+
+@transaction.atomic
+def cancel_order(quote_id, reason: str, *, user, request) -> Quote:
+    return cancel_locked_order(get_visible_quote(user, quote_id, for_update=True), reason, user=user,
+                               request=request)
+
+
+@transaction.atomic
 def delete_quote(quote_id, *, user, request) -> None:
     """Supprime un devis. Un devis accepté est une commande (et peut être facturé) ; une version
     remplacée fait partie de l'historique des propositions : ni l'un ni l'autre ne se supprime."""
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
-    if quote.status == S.ACCEPTED or quote.invoices.exists():
-        raise AppError(409, "QUOTE_LOCKED", "Un devis accepté ou facturé ne peut pas être supprimé.")
+    if quote.status in (S.ACCEPTED, S.CANCELLED) or quote.invoices.exists():
+        raise AppError(409, "QUOTE_LOCKED", "Un devis accepté, annulé ou facturé ne peut pas être supprimé.")
     if quote.status == S.REPLACED:
         raise AppError(409, "QUOTE_LOCKED", "Une version remplacée est conservée dans l'historique du projet.")
     snapshot = {"reference": quote.reference, "status": quote.status, "total_ttc": str(quote.total_ttc),

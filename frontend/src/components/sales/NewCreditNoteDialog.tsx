@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { confirmAction } from '../ui/ConfirmDialog';
 import { Alert, Field, Loading } from './SalesUi';
+import { OrderFateChoice } from './OrderFateChoice';
 import { invoicesApi, type InvoiceDto } from '../../services/salesApi';
 import { errorMessage, fcfa, fdateAt } from '../../utils/salesFormat';
 
@@ -10,6 +11,7 @@ export function NewCreditNoteDialog({ onClose, onCreated }: { onClose: () => voi
   const [invoices, setInvoices] = useState<InvoiceDto[] | null>(null);
   const [invoiceId, setInvoiceId] = useState('');
   const [reason, setReason] = useState('');
+  const [cancelOrder, setCancelOrder] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,13 +27,13 @@ export function NewCreditNoteDialog({ onClose, onCreated }: { onClose: () => voi
     if (!invoice) return;
     if (!(await confirmAction({
       title: 'Confirmer l’avoir',
-      message: `La facture ${invoice.reference} (${fcfa(invoice.totalTtc, invoice.currency)}) sera annulée. Un avoir est définitif.`,
+      message: `La facture ${invoice.reference} (${fcfa(invoice.totalTtc, invoice.currency)}) sera annulée${cancelOrder ? ', ainsi que la commande (places libérées)' : ''}. Cette action est définitive.`,
       confirmLabel: 'Émettre l’avoir',
     }))) return;
     setSaving(true);
     setError(null);
     try {
-      const { data } = await invoicesApi.creditNote(invoice.id, reason.trim());
+      const { data } = await invoicesApi.creditNote(invoice.id, reason.trim(), cancelOrder);
       onCreated(data.id);
     } catch (err) {
       setError(errorMessage(err, 'L’avoir n’a pas pu être émis.'));
@@ -41,7 +43,7 @@ export function NewCreditNoteDialog({ onClose, onCreated }: { onClose: () => voi
 
   return (
     <Modal title="Nouvel avoir" eyebrow="Avoirs" onClose={onClose} closeDisabled={saving}
-      description="L’avoir annule entièrement une facture. Le devis pourra ensuite être refacturé.">
+      description="L’avoir annule entièrement une facture.">
       {!invoices ? <Loading /> : (
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
           {error && <Alert>{error}</Alert>}
@@ -50,7 +52,7 @@ export function NewCreditNoteDialog({ onClose, onCreated }: { onClose: () => voi
           ) : (
             <>
               <Field label="Facture à annuler">
-                <select required value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} className="form-control">
+                <select required value={invoiceId} onChange={(e) => { setInvoiceId(e.target.value); setCancelOrder(false); }} className="form-control">
                   <option value="">— Choisir une facture —</option>
                   {invoices.map((i) => (
                     <option key={i.id} value={i.id}>{i.reference} · {i.clientName} · {fcfa(i.totalTtc, i.currency)} · {fdateAt(i.issueDate, i.createdAt)}</option>
@@ -62,6 +64,7 @@ export function NewCreditNoteDialog({ onClose, onCreated }: { onClose: () => voi
               </Field>
             </>
           )}
+          {invoices.find((i) => i.id === invoiceId)?.quoteId && <OrderFateChoice cancel={cancelOrder} onChange={setCancelOrder} />}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Fermer</button>
             {invoices.length > 0 && (

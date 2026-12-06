@@ -252,9 +252,11 @@ def quote_pdf(quote) -> bytes:
         quote.Status.REFUSED: "Devis REFUSÉ",
         quote.Status.EXPIRED: "Devis EXPIRÉ",
         quote.Status.REPLACED: "Devis REMPLACÉ par une version plus récente",
+        quote.Status.CANCELLED: "Commande ANNULÉE",
     }.get(quote.status)
     if status_note:
-        when = f" le {fdate(timezone.localtime(quote.client_decision_at).date())}" if quote.client_decision_at else ""
+        decided = quote.cancelled_at or quote.client_decision_at
+        when = f" le {fdate(timezone.localtime(decided).date())}" if decided else ""
         story += [Spacer(1, 6 * mm), p(status_note + when, BOLD)]
     elif quote.status == quote.Status.SENT:
         story += [Spacer(1, 10 * mm), Table(
