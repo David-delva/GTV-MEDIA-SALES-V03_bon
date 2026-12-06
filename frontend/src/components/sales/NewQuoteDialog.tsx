@@ -10,6 +10,7 @@ import { useTva, vatTotals } from '../../hooks/useTva';
 import { DAYPARTS, errorMessage, fcfa } from '../../utils/salesFormat';
 import { Modal } from '../ui/Modal';
 import { Alert, Field, Totals } from './SalesUi';
+import { AdBreakSelect } from './AdBreakSelect';
 import { confirmAction } from '../ui/ConfirmDialog';
 import { Fcfa } from '../ui/FormInputs';
 
@@ -23,10 +24,11 @@ interface Line {
   discount: string;
   startDate: string;
   endDate: string;
+  adBreakId: string;
 }
 
 let nextKey = 1;
-const emptyLine = (): Line => ({ key: nextKey++, rateId: '', label: '', unitPrice: '', quantity: '1', discount: '0', startDate: '', endDate: '' });
+const emptyLine = (): Line => ({ key: nextKey++, rateId: '', label: '', unitPrice: '', quantity: '1', discount: '0', startDate: '', endDate: '', adBreakId: '' });
 
 export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
   initialClientId?: string;
@@ -100,6 +102,7 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
           const common = {
             quantity: Number(line.quantity), discountPct: Number(line.discount) || 0,
             ...(rate && line.startDate ? { startDate: line.startDate, endDate: line.endDate || line.startDate } : {}),
+            ...(rate && line.adBreakId ? { adBreakId: line.adBreakId } : {}),
           };
           return rate
             ? { ...common, formatId: rate.formatId, daypart: rate.daypart, channel: rate.channel }
@@ -134,7 +137,7 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
               <fieldset key={line.key} className="space-y-3 rounded-xl border border-slate-200 p-3">
                 <legend className="px-1 text-xs font-bold text-slate-500">Ligne {index + 1}</legend>
                 <Field label="Prestation">
-                  <select value={line.rateId} onChange={(e) => update(line.key, { rateId: e.target.value, discount: '0' })} className="form-control">
+                  <select value={line.rateId} onChange={(e) => update(line.key, { rateId: e.target.value, discount: '0', adBreakId: '' })} className="form-control">
                     <option value="">Ligne libre (désignation et prix saisis)</option>
                     {options.map((r) => <option key={r.id} value={r.id}>{label(r)}</option>)}
                   </select>
@@ -161,6 +164,10 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
                       <input type="date" value={line.endDate} min={line.startDate || undefined} required={false} onChange={(e) => update(line.key, { endDate: e.target.value })} className="form-control" />
                     </Field>
                   </div>
+                )}
+                {rate && (
+                  <AdBreakSelect staff channel={rate.channel} daypart={rate.daypart} formatId={rate.formatId} quantity={Number(line.quantity)}
+                    start={line.startDate} end={line.endDate} value={line.adBreakId} onChange={(adBreakId) => update(line.key, { adBreakId })} />
                 )}
                 {lines.length > 1 && (
                   <button type="button" className="text-xs font-bold text-slate-500 hover:text-red-600" onClick={() => void removeLine(line.key)}>Retirer la ligne</button>

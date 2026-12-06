@@ -67,6 +67,10 @@ export interface QuoteLineDto {
   /** Période de diffusion (``null`` : non précisée). */
   startDate: string | null;
   endDate: string | null;
+  /** Écran publicitaire choisi : heure de passage prévue. */
+  adBreakId: string | null;
+  airTime: string | null;
+  adBreakLabel: string | null;
 }
 
 export interface QuoteDto {
@@ -117,13 +121,13 @@ export const quotesApi = {
     tvaRate?: number;
     validityDays?: number;
     conditions?: string;
-    lines: Array<{ quantity: number; discountPct: number; formatId?: string; daypart?: string; channel?: string; label?: string; unitPriceHt?: number; startDate?: string; endDate?: string }>;
+    lines: Array<{ quantity: number; discountPct: number; formatId?: string; daypart?: string; channel?: string; label?: string; unitPriceHt?: number; startDate?: string; endDate?: string; adBreakId?: string }>;
   }) => request<QuoteDetailDto>('/quotes', { method: 'POST', body: JSON.stringify(payload) }),
   update: (id: string, payload: {
     tvaRate?: number;
     conditions?: string | null;
     validityDays?: number;
-    lines?: Array<{ id: string; quantity: number; discountPct: number; startDate: string | null; endDate: string | null }>;
+    lines?: Array<{ id: string; quantity: number; discountPct: number; startDate: string | null; endDate: string | null; adBreakId: string | null }>;
   }) => request<QuoteDetailDto>(`/quotes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   send: (id: string, forceReason?: string) =>
     request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: JSON.stringify({ forceReason }) }),
@@ -136,18 +140,46 @@ export const quotesApi = {
 // ── Disponibilités des créneaux ──────────────────────────────────────────────
 
 export interface SlotCellDto { date: string; optioned: number; booked: number; closed: boolean }
-export interface SlotRowDto { channel: string; daypart: string; daypartLabel: string; capacity: number; cells: SlotCellDto[] }
+export interface BreakRowDto { id: string; label: string; airTime: string; durationS: number; cells: SlotCellDto[] }
+export interface SlotRowDto {
+  channel: string; daypart: string; daypartLabel: string;
+  /** ``null`` : tranche sans limite de passages. */
+  capacity: number | null;
+  cells: SlotCellDto[];
+  breaks: BreakRowDto[];
+}
 export interface AvailabilityDto { start: string; dates: string[]; slots: SlotRowDto[] }
 export interface SlotDetailDto { quoteId: string | null; reference: string | null; clientName: string | null; firm: boolean; spots: number }
 export interface CapacityDto { channel: string; daypart: string; daypartLabel: string; spotsPerDay: number | null }
 
 export const availabilityApi = {
   calendar: (start: string, days: number) => request<AvailabilityDto>(`/availability?start=${start}&days=${days}`),
-  detail: (channel: string, daypart: string, date: string) =>
-    request<SlotDetailDto[]>(`/availability/detail?channel=${encodeURIComponent(channel)}&daypart=${daypart}&date=${date}`),
+  detail: (channel: string, daypart: string, date: string, adBreak?: string) =>
+    request<SlotDetailDto[]>(`/availability/detail?channel=${encodeURIComponent(channel)}&daypart=${daypart}&date=${date}${adBreak ? `&adBreak=${adBreak}` : ''}`),
   capacities: () => request<CapacityDto[]>('/availability/capacities'),
   setCapacity: (channel: string, daypart: string, spotsPerDay: number | null) =>
     request<CapacityDto[]>('/availability/capacities', { method: 'PUT', body: JSON.stringify({ channel, daypart, spotsPerDay }) }),
+};
+
+// ── Écrans publicitaires ─────────────────────────────────────────────────────
+
+export interface AdBreakDto {
+  id: string; channel: string; daypart: string; label: string;
+  airTime: string; days: number[]; durationS: number; isActive: boolean;
+}
+export interface AdBreakOptionDto { id: string; label: string; airTime: string; days: number[]; fits: boolean | null }
+export type AdBreakPayload = Omit<AdBreakDto, 'id' | 'isActive'> & { isActive?: boolean };
+
+export const adBreakApi = {
+  list: () => request<AdBreakDto[]>('/ad-breaks'),
+  create: (payload: AdBreakPayload) => request<AdBreakDto>('/ad-breaks', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: Partial<AdBreakPayload>) =>
+    request<AdBreakDto>(`/ad-breaks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (id: string) => request<null>(`/ad-breaks/${id}`, { method: 'DELETE' }),
+  options: (params: Record<string, string | undefined>, staff: boolean) => {
+    const search = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1])));
+    return request<AdBreakOptionDto[]>(`${staff ? '/ad-breaks/options' : '/public/ad-breaks'}?${search}`);
+  },
 };
 
 // ── Factures, avoirs, paiements ──────────────────────────────────────────────

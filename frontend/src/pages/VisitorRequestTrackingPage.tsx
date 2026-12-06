@@ -148,6 +148,7 @@ export function VisitorRequestTrackingPage() {
                     <div key={`${line.formatId}-${line.daypart}-${index}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                       <div className="min-w-0 flex-1">
                         <p className="break-words font-semibold text-slate-700">{line.formatLabel}</p>
+                        {line.airTime && <p className="text-xs text-slate-500">Passage souhaité vers {line.airTime} · {line.adBreakLabel}</p>}
                         <p className="mt-0.5 break-words text-xs text-slate-400">{line.channel} · {line.daypart} · {line.quantity} passage(s)</p>
                       </div>
                       <p className="shrink-0 font-mono text-xs font-semibold text-slate-600">{money(line.grossTotal, line.currency)}</p>

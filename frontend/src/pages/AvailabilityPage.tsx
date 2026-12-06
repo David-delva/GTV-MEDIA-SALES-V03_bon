@@ -5,7 +5,7 @@ import { Modal } from '../components/ui/Modal';
 import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { availabilityApi } from '../services/salesApi';
-import type { AvailabilityDto, SlotCellDto, SlotDetailDto, SlotRowDto } from '../services/salesApi';
+import type { AvailabilityDto, BreakRowDto, SlotCellDto, SlotDetailDto, SlotRowDto } from '../services/salesApi';
 import { useAuthStore } from '../store/authStore';
 import { errorMessage, fdate, todayIso } from '../utils/salesFormat';
 
@@ -31,12 +31,36 @@ const STATUSES: Array<{ id: Status; label: string; chip: string; cell: string }>
   { id: 'closed', label: 'Pas de diffusion', chip: 'bg-slate-100 text-slate-500', cell: 'bg-slate-100 text-slate-400' },
 ];
 
-function statusOf(slot: SlotRowDto, cell: SlotCellDto): Status {
+function statusOf(capacity: number | null, cell: SlotCellDto): Status {
   if (cell.closed) return 'closed';
   const used = cell.optioned + cell.booked;
-  if (used >= slot.capacity) return 'full';
-  return used >= slot.capacity * 0.8 ? 'almost' : 'free';
+  if (capacity === null) return 'free';
+  if (used >= capacity) return 'full';
+  return used >= capacity * 0.8 ? 'almost' : 'free';
 }
+
+/** Ligne du tableau : une tranche (en passages) ou un de ses écrans horaires (en secondes). */
+interface Row {
+  key: string;
+  slot: SlotRowDto;
+  screen: BreakRowDto | null;
+  capacity: number | null;
+  cells: SlotCellDto[];
+}
+
+function tableRows(slot: SlotRowDto, expanded: boolean): Row[] {
+  const key = `${slot.channel}|${slot.daypart}`;
+  const own: Row = { key, slot, screen: null, capacity: slot.capacity, cells: slot.cells };
+  return [own, ...(expanded ? slot.breaks.map((screen): Row => ({ key: screen.id, slot, screen, capacity: screen.durationS, cells: screen.cells })) : [])];
+}
+
+function freeText(row: Row, cell: SlotCellDto): string {
+  if (row.capacity === null) return '∞';
+  const free = Math.max(0, row.capacity - cell.optioned - cell.booked);
+  return row.screen ? `${free} s` : String(free);
+}
+
+const rowName = (row: Row) => `${row.slot.channel} ${row.slot.daypartLabel}${row.screen ? ` ${row.screen.airTime}` : ''}`;
 
 const look = (status: Status) => STATUSES.find((s) => s.id === status)!;
 
@@ -46,7 +70,9 @@ export function AvailabilityPage() {
   const [start, setStart] = useState(todayIso());
   const [data, setData] = useState<AvailabilityDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ slot: SlotRowDto; cell: SlotCellDto } | null>(null);
+  const [open, setOpen] = useState<{ row: Row; cell: SlotCellDto } | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [allTimes, setAllTimes] = useState(false);
   const [detail, setDetail] = useState<SlotDetailDto[] | null>(null);
   const [daypart, setDaypart] = useState('');
   const [channel, setChannel] = useState('');
@@ -63,11 +89,11 @@ export function AvailabilityPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const show = async (slot: SlotRowDto, cell: SlotCellDto) => {
-    setOpen({ slot, cell });
+  const show = async (row: Row, cell: SlotCellDto) => {
+    setOpen({ row, cell });
     setDetail(null);
     try {
-      setDetail((await availabilityApi.detail(slot.channel, slot.daypart, cell.date)).data);
+      setDetail((await availabilityApi.detail(row.slot.channel, row.slot.daypart, cell.date, row.screen?.id)).data);
     } catch (err) {
       setOpen(null);
       setError(errorMessage(err, 'Détail indisponible.'));
@@ -80,18 +106,20 @@ export function AvailabilityPage() {
   const chosen = all
     .filter((s) => (!daypart || s.daypart === daypart) && (!channel || s.channel === channel))
     .sort((a, b) => a.channel.localeCompare(b.channel, 'fr') || rank(a.daypart) - rank(b.daypart));
-  const cells = chosen.flatMap((slot) => slot.cells.map((cell) => ({ slot, cell, status: statusOf(slot, cell) })));
+  const isOpen = (slot: SlotRowDto) => allTimes || Boolean(expanded[`${slot.channel}|${slot.daypart}`]);
+  const visible = chosen.flatMap((slot) => tableRows(slot, isOpen(slot)));
+  const cells = visible.flatMap((row) => row.cells.map((cell) => ({ row, cell, status: statusOf(row.capacity, cell) })));
   const matches = cells.filter((c) => (status ? c.status === status : c.status !== 'closed'));
   // Recherche par état : seules restent les lignes et les journées qui contiennent cet état.
-  const slots = status ? chosen.filter((slot) => matches.some((m) => m.slot === slot)) : chosen;
+  const shown = status ? visible.filter((row) => matches.some((m) => m.row.key === row.key)) : visible;
   const dates = (data?.dates ?? []).filter((d) => !status || matches.some((m) => m.cell.date === d));
-  const rows = matches.map(({ slot, cell }) => ({ slot, cell }));
+  const rows = matches;
 
   return (
     <AppShell eyebrow="Réservation des créneaux" title="Disponibilités">
       <main className="mx-auto max-w-[1440px] space-y-4 px-5 py-7 lg:px-8">
         <p className="text-sm text-slate-500">
-          Chaque case indique les <strong>passages encore libres</strong>. Un devis envoyé retient ses places (option) jusqu’à sa date de validité ;
+          Chaque case indique ce qui reste <strong>libre</strong> : des passages par tranche, des secondes pour chaque horaire (écran publicitaire). Un devis envoyé retient ses places (option) jusqu’à sa date de validité ;
           accepté, il les réserve fermement. Refusé, expiré ou supprimé, il les rend.
           {isAdmin && <> Les capacités se règlent dans <Link to="/admin" className="font-bold text-[#0055B8] hover:underline">Administration › Capacités</Link>.</>}
         </p>
@@ -102,9 +130,11 @@ export function AvailabilityPage() {
           <button type="button" className="text-sm font-bold text-[#0055B8] hover:underline" onClick={() => setStart(todayIso())}>Aujourd’hui</button>
           <span className="ml-auto" />
           <ExportButtons title="Disponibilités" rows={rows} columns={[
-            ['Date', (r) => fdate(r.cell.date)], ['Chaîne', (r) => r.slot.channel], ['Tranche', (r) => r.slot.daypartLabel],
-            ['Capacité', (r) => r.slot.capacity], ['En option', (r) => r.cell.optioned], ['Réservés', (r) => r.cell.booked],
-            ['Libres', (r) => Math.max(0, r.slot.capacity - r.cell.optioned - r.cell.booked)],
+            ['Date', (r) => fdate(r.cell.date)], ['Chaîne', (r) => r.row.slot.channel], ['Tranche', (r) => r.row.slot.daypartLabel],
+            ['Heure', (r) => r.row.screen?.airTime ?? ''], ['Écran', (r) => r.row.screen?.label ?? ''],
+            ['Unité', (r) => (r.row.screen ? 'secondes' : 'passages')], ['Capacité', (r) => r.row.capacity ?? 'illimité'],
+            ['En option', (r) => r.cell.optioned], ['Réservés', (r) => r.cell.booked],
+            ['Libres', (r) => (r.row.capacity === null ? 'illimité' : Math.max(0, r.row.capacity - r.cell.optioned - r.cell.booked))],
           ]} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -121,6 +151,10 @@ export function AvailabilityPage() {
             <option value="">Toutes les chaînes</option>
             {channels.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+          <label className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+            <input type="checkbox" checked={allTimes} onChange={(e) => setAllTimes(e.target.checked)} />
+            Afficher les horaires
+          </label>
         </div>
         <div role="group" aria-label="Rechercher par état" className="flex flex-wrap items-center gap-2 text-xs">
           {STATUSES.map((item) => (
@@ -135,7 +169,7 @@ export function AvailabilityPage() {
         {error && <Alert>{error}</Alert>}
         {!data ? (!error && <Loading />) : data.slots.length === 0 ? (
           <Empty title="Aucune capacité définie" hint="Sans capacité, tous les créneaux sont illimités. Un administrateur les fixe dans Administration › Capacités." />
-        ) : slots.length === 0 ? (
+        ) : chosen.length === 0 ? (
           <Empty title="Aucun créneau pour ce choix" hint="Cette chaîne n’a pas de capacité sur cette tranche : elle y est illimitée ou n’y diffuse pas." />
         ) : status && matches.length === 0 ? (
           <Empty title={`Aucun résultat : « ${look(status).label} »`} hint="Aucune case de cette période n’est dans cet état. Changez de dates ou cliquez sur « Tout afficher »." />
@@ -149,23 +183,37 @@ export function AvailabilityPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {slots.map((slot) => (
-                  <tr key={`${slot.channel}|${slot.daypart}`}>
-                    <th className="sticky left-0 whitespace-nowrap bg-white px-4 py-2 text-left">
-                      <span className="block font-bold text-slate-800">{slot.channel}</span>
-                      <span className="text-xs font-normal text-slate-500">{slot.daypartLabel} · {slot.capacity} / jour</span>
+                {shown.map((row) => (
+                  <tr key={row.key} className={row.screen ? 'bg-slate-50/60' : ''}>
+                    <th className={`sticky left-0 whitespace-nowrap py-2 pr-4 text-left ${row.screen ? 'bg-slate-50 pl-9' : 'bg-white pl-4'}`}>
+                      {row.screen ? (
+                        <>
+                          <span className="block font-mono font-bold text-[#0055B8]">{row.screen.airTime}</span>
+                          <span className="text-xs font-normal text-slate-500">{row.screen.label} · {row.screen.durationS} s{status ? ` · ${row.slot.channel}` : ''}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block font-bold text-slate-800">{row.slot.channel}</span>
+                          <span className="text-xs font-normal text-slate-500">{row.slot.daypartLabel} · {row.capacity === null ? 'illimité' : `${row.capacity} / jour`}</span>
+                          {row.slot.breaks.length > 0 && !allTimes && (
+                            <button type="button" aria-expanded={isOpen(row.slot)} onClick={() => setExpanded((c) => ({ ...c, [row.key]: !c[row.key] }))}
+                              className="mt-0.5 block text-xs font-bold text-[#0055B8] hover:underline">
+                              {isOpen(row.slot) ? '▾ Masquer les horaires' : `▸ ${row.slot.breaks.length} horaire(s)`}
+                            </button>
+                          )}
+                        </>
+                      )}
                     </th>
-                    {slot.cells.filter((cell) => dates.includes(cell.date)).map((cell) => {
-                      const state = statusOf(slot, cell);
-                      const free = Math.max(0, slot.capacity - cell.optioned - cell.booked);
+                    {row.cells.filter((cell) => dates.includes(cell.date)).map((cell) => {
+                      const state = statusOf(row.capacity, cell);
                       return (
                         <td key={cell.date} className="p-1 text-center">
                           {status && state !== status ? <span className="block py-2 text-slate-300">·</span>
                             : cell.closed ? <span className={`block rounded py-2 ${look(state).cell}`}>—</span> : (
-                              <button type="button" onClick={() => void show(slot, cell)}
-                                aria-label={`${slot.channel} ${slot.daypartLabel} le ${fdate(cell.date)} : ${free} libre(s)`}
+                              <button type="button" onClick={() => void show(row, cell)}
+                                aria-label={`${rowName(row)} le ${fdate(cell.date)} : ${freeText(row, cell)} libre(s)`}
                                 className={`block w-full rounded py-2 font-bold tabular-nums ${look(state).cell}`}>
-                                {free}
+                                {freeText(row, cell)}
                               </button>
                             )}
                         </td>
@@ -178,8 +226,8 @@ export function AvailabilityPage() {
           </div>
         )}
         {open && (
-          <Modal title={`${open.slot.channel} · ${open.slot.daypartLabel}`} eyebrow={fdate(open.cell.date)}
-            description={`${open.cell.booked} réservé(s), ${open.cell.optioned} en option, sur ${open.slot.capacity} passage(s).`}
+          <Modal title={`${open.row.slot.channel} · ${open.row.screen ? `${open.row.screen.airTime} ${open.row.screen.label}` : open.row.slot.daypartLabel}`} eyebrow={fdate(open.cell.date)}
+            description={`${open.cell.booked} réservé(s), ${open.cell.optioned} en option${open.row.capacity === null ? '' : `, sur ${open.row.capacity}`} ${open.row.screen ? 'seconde(s)' : 'passage(s)'}.`}
             onClose={() => setOpen(null)}>
             {!detail ? <Loading /> : detail.length === 0 ? <p className="text-sm text-slate-500">Aucune réservation ce jour-là.</p> : (
               <ul className="divide-y divide-slate-100 text-sm">

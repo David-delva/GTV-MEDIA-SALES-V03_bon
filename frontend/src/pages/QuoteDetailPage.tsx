@@ -9,14 +9,15 @@ import { useAuthStore } from '../store/authStore';
 import { invoicesApi, quotesApi } from '../services/salesApi';
 import { ApiError } from '../services/api';
 import { ForceSendDialog } from '../components/sales/ForceSendDialog';
+import { AdBreakSelect } from '../components/sales/AdBreakSelect';
 import type { QuoteDetailDto } from '../services/salesApi';
-import { DAYPARTS, errorMessage, fcfa, fdate, fdatetime, periodLabel, PROJECT_STATUS } from '../utils/salesFormat';
+import { airTimeLabel, DAYPARTS, errorMessage, fcfa, fdate, fdatetime, periodLabel, PROJECT_STATUS } from '../utils/salesFormat';
 import { confirmAction } from '../components/ui/ConfirmDialog';
 
-type EditLine = { id: string; quantity: number; discountPct: number; startDate: string; endDate: string; keep: boolean };
+type EditLine = { id: string; quantity: number; discountPct: number; startDate: string; endDate: string; adBreakId: string; keep: boolean };
 
 const linePayload = (edit: Record<string, EditLine>) => Object.values(edit).filter((l) => l.keep)
-  .map(({ id, quantity, discountPct, startDate, endDate }) => ({ id, quantity, discountPct, startDate: startDate || null, endDate: endDate || null }));
+  .map(({ id, quantity, discountPct, startDate, endDate, adBreakId }) => ({ id, quantity, discountPct, startDate: startDate || null, endDate: endDate || null, adBreakId: adBreakId || null }));
 
 export function QuoteDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -38,7 +39,7 @@ export function QuoteDetailPage() {
 
   const apply = (data: QuoteDetailDto) => {
     setQuote(data);
-    setEdit(Object.fromEntries(data.lines.map((l) => [l.id, { id: l.id, quantity: l.quantity, discountPct: l.discountPct, startDate: l.startDate ?? '', endDate: l.endDate ?? '', keep: true }])));
+    setEdit(Object.fromEntries(data.lines.map((l) => [l.id, { id: l.id, quantity: l.quantity, discountPct: l.discountPct, startDate: l.startDate ?? '', endDate: l.endDate ?? '', adBreakId: l.adBreakId ?? '', keep: true }])));
     setConditions(data.conditions ?? '');
     setValidity(data.validityDays);
     setTvaRate(String(data.tvaRate));
@@ -86,7 +87,7 @@ export function QuoteDetailPage() {
 
   const dirty = !!quote && (isDraft || reopenable) && (
     conditions !== (quote.conditions ?? '') || validity !== quote.validityDays || Number(tvaRate) !== quote.tvaRate ||
-    quote.lines.some((l) => { const e = edit[l.id]; return !e.keep || e.quantity !== l.quantity || e.discountPct !== l.discountPct || e.startDate !== (l.startDate ?? '') || e.endDate !== (l.endDate ?? ''); })
+    quote.lines.some((l) => { const e = edit[l.id]; return !e.keep || e.quantity !== l.quantity || e.discountPct !== l.discountPct || e.startDate !== (l.startDate ?? '') || e.endDate !== (l.endDate ?? '') || e.adBreakId !== (l.adBreakId ?? ''); })
   );
 
   const save = () => run('save', async () => {
@@ -240,6 +241,11 @@ export function QuoteDetailPage() {
                             )}
                           </div>
                         ) : l.startDate && <div className="text-[11px] text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
+                        {editable && e?.keep && l.channel && l.formatId ? (
+                          <AdBreakSelect staff excludeQuote={quote.id} className="mt-2 max-w-sm" channel={l.channel} daypart={l.daypart ?? ''}
+                            formatId={l.formatId} quantity={e.quantity} start={e.startDate} end={e.endDate} value={e.adBreakId}
+                            onChange={(adBreakId) => setEdit((current) => ({ ...current, [l.id]: { ...current[l.id], adBreakId } }))} />
+                        ) : l.airTime && <div className="text-[11px] font-semibold text-slate-600">{airTimeLabel(l.airTime, l.adBreakLabel)}</div>}
                       </td>
                       <td className="py-2.5 pr-3 text-right">
                         {editable && e?.keep ? (

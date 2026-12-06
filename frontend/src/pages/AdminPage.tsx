@@ -6,6 +6,7 @@ import { FormatsPanel } from '../components/admin/FormatsPanel';
 import { BillingSettingsPanel } from '../components/admin/BillingSettingsPanel';
 import { UserEditDialog } from '../components/admin/UserEditDialog';
 import { CapacitiesPanel } from '../components/admin/CapacitiesPanel';
+import { AdBreaksPanel } from '../components/admin/AdBreaksPanel';
 import {
   adminUsersApi,
   formatsApi,
@@ -18,12 +19,13 @@ import { confirmAction } from '../components/ui/ConfirmDialog';
 import { Fcfa } from '../components/ui/FormInputs';
 import { fcfa, fdatetime } from '../utils/salesFormat';
 
-type AdminTab = 'rates' | 'formats' | 'capacities' | 'billing' | 'users';
+type AdminTab = 'rates' | 'formats' | 'capacities' | 'screens' | 'billing' | 'users';
 
 const TABS: Array<{ id: AdminTab; label: string }> = [
   { id: 'rates', label: 'Grilles tarifaires' },
   { id: 'formats', label: 'Formats' },
   { id: 'capacities', label: 'Capacités' },
+  { id: 'screens', label: 'Écrans' },
   { id: 'billing', label: 'Facturation' },
   { id: 'users', label: 'Comptes' },
 ];
@@ -109,6 +111,7 @@ export function AdminPage() {
               />
             )}
             {tab === 'capacities' && <CapacitiesPanel onNotice={setNotice} onError={setError} />}
+            {tab === 'screens' && <AdBreaksPanel onNotice={setNotice} onError={setError} />}
             {tab === 'billing' && <BillingSettingsPanel onNotice={setNotice} onError={setError} />}
             {tab === 'users' && (
               <UsersPanel

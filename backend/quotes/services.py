@@ -123,10 +123,15 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
         if rate_card is None:
             raise AppError(400, "INVALID_RATE_CARD", "La grille tarifaire choisie n'est plus disponible.")
         plan = build_plan(rate_card, data["selections"])
-        booking.check_request(
-            [{**sel, "format_label": item["format_label"]} for sel, item in zip(data["selections"], plan, strict=True)],
+        formats = {str(line.format_id): line.format
+                   for line in rate_card.lines.select_related("format")}
+        chosen = booking.check_request(
+            [{**sel, "format_label": item["format_label"], "format": formats[item["format_id"]]}
+             for sel, item in zip(data["selections"], plan, strict=True)],
             brief.get("period_start"), brief.get("period_end"),
         )
+        for index, row in chosen.items():
+            plan[index].update(ad_break_id=str(row.id), air_time=f"{row.air_time:%H:%M}", ad_break_label=row.label)
 
     now = timezone.now()
     advertiser = Advertiser.objects.create(

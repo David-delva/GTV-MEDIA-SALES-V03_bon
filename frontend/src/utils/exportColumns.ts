@@ -84,7 +84,7 @@ export const quoteLineColumns = (quote: QuoteDetailDto | PortalQuoteDto): Array<
     (l) => [l.label, DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · '),
     quote.tvaRate
   );
-  return [label, ['Diffusion du', (l) => day(l.startDate)], ['Diffusion au', (l) => day(l.endDate)], ...rest];
+  return [label, ['Diffusion du', (l) => day(l.startDate)], ['Diffusion au', (l) => day(l.endDate)], ['Heure prévue', (l) => l.airTime ?? ''], ...rest];
 };
 
 export const invoiceLineColumns = (invoice: InvoiceDetailDto) => lineColumns<InvoiceLineDto>((l) => l.label, invoice.tvaRate);

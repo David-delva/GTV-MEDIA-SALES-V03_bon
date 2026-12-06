@@ -618,6 +618,7 @@ export interface VisitorRequestPayload {
       daypart: string;
       channel: string;
       quantity: number;
+      adBreakId?: string;
     }>;
     message: string | null;
 }
@@ -629,6 +630,8 @@ export interface VisitorTrackedRequest {
     brief: VisitorRequestPayload['brief'];
     plan: Array<VisitorRequestPayload['selections'][number] & {
       formatLabel: string;
+      airTime?: string;
+      adBreakLabel?: string;
       grossPriceUnit: number;
       grossTotal: number;
       currency: string;

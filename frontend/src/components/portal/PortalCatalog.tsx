@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { Alert, Empty, Field, Loading } from '../sales/SalesUi';
+import { AdBreakSelect } from '../sales/AdBreakSelect';
 import type { VisitorCatalogDto, VisitorCatalogLine } from '../../services/api';
 import { portalApi } from '../../services/salesApi';
 import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../../utils/campaignOptions';
@@ -23,8 +24,10 @@ const EMPTY_FORM = { objective: '', targetSegment: '', budgetHT: '', periodStart
 export interface PortalCart {
   quantities: Record<string, number>;
   form: typeof EMPTY_FORM;
+  /** Écran (heure de passage) choisi par offre. */
+  breaks: Record<string, string>;
 }
-export const EMPTY_CART: PortalCart = { quantities: {}, form: EMPTY_FORM };
+export const EMPTY_CART: PortalCart = { quantities: {}, form: EMPTY_FORM, breaks: {} };
 
 const keyOf = (l: VisitorCatalogLine) => `${l.formatId}|${l.daypart}|${l.channel}`;
 const details = (l: VisitorCatalogLine) =>
@@ -50,7 +53,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
     return <Empty title="Aucune offre disponible" hint="La grille tarifaire n’est pas encore publiée." />;
   }
 
-  const { quantities, form } = cart;
+  const { quantities, form, breaks } = cart;
   const lines = [...catalog.lines].sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category));
   // Une offre retirée de la grille depuis son ajout ne figure plus au panier.
   const selected = lines.filter((l) => keyOf(l) in quantities);
@@ -70,8 +73,10 @@ export function PortalCatalog({ cart, onChange, onSent }: {
     }))) return;
     onChange((current) => {
       const next = { ...current.quantities };
+      const screens = { ...current.breaks };
       delete next[keyOf(line)];
-      return { ...current, quantities: next };
+      delete screens[keyOf(line)];
+      return { ...current, quantities: next, breaks: screens };
     });
     if (selected.length === 1) setOpen(false);
   };
@@ -103,7 +108,10 @@ export function PortalCatalog({ cart, onChange, onSent }: {
           periodEnd: form.periodEnd || null,
           sectorCode: null,
         },
-        selections: selected.map((l) => ({ formatId: l.formatId, daypart: l.daypart, channel: l.channel, quantity: quantities[keyOf(l)] })),
+        selections: selected.map((l) => ({
+          formatId: l.formatId, daypart: l.daypart, channel: l.channel, quantity: quantities[keyOf(l)],
+          ...(breaks[keyOf(l)] ? { adBreakId: breaks[keyOf(l)] } : {}),
+        })),
         message: form.message.trim() || null,
       });
       onChange(EMPTY_CART);
@@ -217,6 +225,14 @@ export function PortalCatalog({ cart, onChange, onSent }: {
                 <input type="date" required={dated} min={form.periodStart || undefined} value={form.periodEnd} onChange={set('periodEnd')} className="form-control" />
               </Field>
             </div>
+            {selected.map((l) => (
+              <div key={keyOf(l)} className="empty:hidden">
+                <AdBreakSelect channel={l.channel} daypart={l.daypart} formatId={l.formatId} quantity={quantities[keyOf(l)]}
+                  start={form.periodStart} end={form.periodEnd} value={breaks[keyOf(l)] ?? ''}
+                  title={`${catalogProductName(l.formatLabel)} · ${details(l)}`} className="rounded-lg border border-slate-200 p-3"
+                  onChange={(id) => onChange((current) => ({ ...current, breaks: { ...current.breaks, [keyOf(l)]: id } }))} />
+              </div>
+            ))}
             <Field label="Message (facultatif)"><textarea rows={3} maxLength={5000} value={form.message} onChange={set('message')} className="form-control" /></Field>
             {error && <Alert>{error}</Alert>}
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">

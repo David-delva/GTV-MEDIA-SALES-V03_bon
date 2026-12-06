@@ -33,7 +33,7 @@ from projects.models import Project
 from projects.services import _rate_lines_by_key, ensure_can_write, get_visible_project
 
 from . import booking, notifications
-from .models import Quote, QuoteLine, QuoteRequest
+from .models import AdBreak, Quote, QuoteLine, QuoteRequest
 
 S = Quote.Status
 PS = Project.Status
@@ -181,10 +181,13 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
         usable = start and booking.broadcast_days(daypart, start, end)
         return {"start_date": start, "end_date": end} if usable else {}
 
+    asked = _requested_breaks(quote.quote_request)
+
     QuoteLine.objects.bulk_create([
         QuoteLine(
             quote=quote,
             **period(rate_line.daypart),
+            ad_break=asked.get((str(rate_line.format_id), rate_line.daypart, rate_line.channel)),
             label=rate_line.format.label,
             format=rate_line.format,
             daypart=rate_line.daypart,
@@ -207,6 +210,16 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
                "total_ttc": str(total_ttc), "replaced": replaced},
     )
     return quote
+
+
+def _requested_breaks(quote_request) -> dict:
+    """Écrans demandés par le visiteur, repris sur le devis s'ils existent toujours."""
+    if quote_request is None:
+        return {}
+    wanted = {(item["format_id"], item["daypart"], item["channel"]): item["ad_break_id"]
+              for item in (quote_request.plan_snapshot or {}).get("plan", []) if item.get("ad_break_id")}
+    rows = {str(r.pk): r for r in AdBreak.objects.filter(pk__in=wanted.values(), is_active=True)}
+    return {key: rows[pk] for key, pk in wanted.items() if pk in rows}
 
 
 @transaction.atomic
@@ -236,7 +249,10 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
         else:
             line = {"label": item["label"].strip(), "unit_price_ht": item["unit_price_ht"],
                     "discount_max_pct": _HUNDRED}
-        booking.check_period(line.get("daypart"), item.get("start_date"), item.get("end_date"))
+        if item.get("ad_break_id"):
+            line["ad_break"] = booking.resolve_break(
+                item["ad_break_id"], line.get("channel"), line.get("daypart"), line.get("format"))
+        booking.check_period(line.get("daypart"), item.get("start_date"), item.get("end_date"), line.get("ad_break"))
         line.update(quantity=quantity, discount_pct=discount, sort_order=index,
                     start_date=item.get("start_date"), end_date=item.get("end_date"),
                     total_ht=line_total(line["unit_price_ht"], quantity, discount))
@@ -310,8 +326,11 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
             line.total_ht = line_total(line.unit_price_ht, line.quantity, line.discount_pct)
             line.start_date = item.get("start_date", line.start_date)
             line.end_date = item.get("end_date", line.end_date)
-            booking.check_period(line.daypart, line.start_date, line.end_date)
-            line.save(update_fields=["quantity", "discount_pct", "total_ht", "start_date", "end_date"])
+            if "ad_break_id" in item and item["ad_break_id"] != line.ad_break_id:
+                line.ad_break = (booking.resolve_break(item["ad_break_id"], line.channel, line.daypart, line.format)
+                                 if item["ad_break_id"] else None)
+            booking.check_period(line.daypart, line.start_date, line.end_date, line.ad_break)
+            line.save(update_fields=["quantity", "discount_pct", "total_ht", "start_date", "end_date", "ad_break"])
     refresh_totals(quote)
     _ensure_amount_fits(quote.total_ttc)
     fields = ["conditions", "validity_days", "tva_rate", "total_ht", "total_tva", "total_ttc"]

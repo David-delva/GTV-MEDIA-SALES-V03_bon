@@ -46,6 +46,10 @@ export function fdateAt(date: string, timestamp: string | null | undefined): str
   return day === date ? fdatetime(timestamp) : fdate(date);
 }
 
+export function airTimeLabel(airTime: string | null | undefined, label?: string | null): string {
+  return airTime ? `Passage prévu vers ${airTime}${label ? ` · ${label}` : ''}` : '';
+}
+
 export function periodLabel(start: string | null, end: string | null): string {
   if (!start || !end) return '';
   return start === end ? `Diffusion le ${fdate(start)}` : `Diffusion du ${fdate(start)} au ${fdate(end)}`;

@@ -71,6 +71,7 @@ class VisitorSelectionSerializer(serializers.Serializer):
     daypart = serializers.ChoiceField(choices=RateCardLine.Daypart.choices)
     channel = serializers.CharField(max_length=50)
     quantity = serializers.IntegerField(min_value=1, max_value=MAX_QUANTITY)
+    ad_break_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class VisitorRequestSerializer(serializers.Serializer):

@@ -175,6 +175,8 @@ class QuoteLine(UUIDModel):
     )
     daypart = models.CharField(max_length=20, blank=True, null=True)
     channel = models.CharField(max_length=50, blank=True, null=True)
+    # écran publicitaire choisi (facultatif) : heure de passage prévue
+    ad_break = models.ForeignKey("AdBreak", on_delete=models.PROTECT, null=True, blank=True, related_name="lines")
     start_date = models.DateField(null=True, blank=True)  # période de diffusion
     end_date = models.DateField(null=True, blank=True)
     quantity = models.PositiveIntegerField()
@@ -196,6 +198,26 @@ class QuoteLine(UUIDModel):
             ),
         ]
         indexes = [models.Index(fields=["channel", "start_date", "end_date"], name="quote_line_period_idx")]
+
+
+class AdBreak(UUIDModel):
+    """Écran publicitaire : coupure à une heure prévue, avec une durée vendable en secondes."""
+
+    channel = models.CharField(max_length=50)
+    daypart = models.CharField(max_length=20)
+    label = models.CharField(max_length=100)
+    air_time = models.TimeField()  # heure indicative (heures et minutes)
+    days = models.JSONField(default=list, blank=True)  # 0 = lundi … 6 = dimanche ; vide : tous les jours
+    duration_s = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["channel", "air_time", "label"]
+        constraints = [models.CheckConstraint(condition=Q(duration_s__gt=0), name="chk_ad_break_duration")]
+
+    def __str__(self) -> str:
+        return f"{self.channel} {self.air_time:%H:%M} {self.label}"
 
 
 class SlotCapacity(UUIDModel):

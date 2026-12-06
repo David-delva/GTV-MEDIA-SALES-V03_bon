@@ -13,7 +13,7 @@ from core.models import TrashItem
 from core.tests.factories import client_for, create_user
 from portal.access import new_login_token
 from quotes import booking, sales
-from quotes.models import Quote, QuoteRequest, SlotCapacity
+from quotes.models import AdBreak, Quote, QuoteRequest, SlotCapacity
 
 pytestmark = pytest.mark.django_db
 
@@ -171,7 +171,7 @@ def test_demande_refusee_sur_creneau_complet_site_public_et_espace_client(ctx):
 def test_demande_week_end_et_periode_passee(ctx):
     SlotCapacity.objects.filter(channel="GTV1").update(daypart="WEEKEND")
     monday = ctx["start"] - timedelta(days=ctx["start"].weekday()) + timedelta(days=7)
-    item = {"channel": "GTV1", "daypart": "WEEKEND", "quantity": 1, "format_label": "Spot"}
+    item = {"channel": "GTV1", "daypart": "WEEKEND", "quantity": 1, "format_label": "Spot", "format": None}
     with pytest.raises(AppError, match="Week-end"):
         booking.check_request([item], monday, monday + timedelta(days=1))
     booking.check_request([item], monday, monday + timedelta(days=6))
@@ -188,3 +188,72 @@ def test_les_dates_demandees_sont_reprises_sur_le_devis(ctx):
         r.json()["data"]["reference"], {}, user=ctx["admin"], request=None)
     line = quote.lines.get()
     assert (line.start_date, line.end_date) == (ctx["start"], ctx["end"])
+
+
+# ── écrans publicitaires ─────────────────────────────────────────────────────
+
+@pytest.fixture
+def screen(ctx):
+    ctx["fmt_a"].duration_sec = 30
+    ctx["fmt_a"].save()
+    return AdBreak.objects.create(channel="GTV1", daypart="PRIME", label="Avant le journal", air_time="19:55",
+                                  duration_s=45)
+
+
+def _with_screen(ctx, screen, quantity=2):
+    line = {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": quantity,
+            "adBreakId": str(screen.id), "startDate": ctx["start"].isoformat(), "endDate": ctx["end"].isoformat()}
+    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]})
+    assert r.status_code == 201, r.content
+    return r.json()["data"]
+
+
+def test_un_ecran_se_remplit_en_secondes(ctx, screen):
+    first = _with_screen(ctx, screen)  # 30 s par jour sur 45
+    assert first["lines"][0]["airTime"] == "19:55"
+    assert _send(ctx["api"], first).status_code == 200
+    second = _with_screen(ctx, screen)
+    r = _send(ctx["api"], second)
+    assert r.status_code == 409 and "15 libre(s)" in r.json()["error"]["message"]
+    data = ctx["api"].get(f"/api/availability?start={ctx['start'].isoformat()}&days=1").json()["data"]
+    assert data["slots"][0]["breaks"][0]["cells"][0]["optioned"] == 30
+    query = (f"channel=GTV1&daypart=PRIME&formatId={ctx['fmt_a'].id}&quantity=2"
+             f"&start={ctx['start'].isoformat()}&end={ctx['end'].isoformat()}")
+    option = APIClient().get(f"/api/public/ad-breaks?{query}").json()["data"][0]
+    assert option["fits"] is False and "freeS" not in option
+    mine = ctx["api"].get(f"/api/ad-breaks/options?{query}&excludeQuote={first['id']}").json()["data"][0]
+    assert mine["fits"] is True
+
+
+def test_ecran_sur_une_demande_repris_sur_le_devis(ctx, screen):
+    body = _request_body(ctx, 2, ctx["start"], ctx["end"])
+    body["selections"][0]["adBreakId"] = str(screen.id)
+    r = APIClient().post("/api/public/quote-requests", body, format="json")
+    assert r.status_code == 201, r.content
+    quote, _ = sales.create_quote_from_visitor_request(
+        r.json()["data"]["reference"], {}, user=ctx["admin"], request=None)
+    assert quote.lines.get().ad_break_id == screen.id
+    sales.send_quote(quote.id, user=ctx["admin"], request=None)
+    r = APIClient().post("/api/public/quote-requests", body, format="json")
+    assert r.status_code == 409 and "écran de 19:55" in r.json()["error"]["message"]
+    body["selections"][0]["daypart"] = "DAY"
+    assert APIClient().post("/api/public/quote-requests", body, format="json").status_code == 400
+
+
+def test_gestion_des_ecrans_et_corbeille(ctx, screen):
+    admin = client_for(ctx["admin"])
+    body = {"channel": "GTV1", "daypart": "DAY", "label": "Midi", "airTime": "12:55", "durationS": 120,
+            "days": [4, 0, 0]}
+    assert ctx["api"].post("/api/ad-breaks", body).status_code == 403
+    r = admin.post("/api/ad-breaks", body)
+    assert r.status_code == 201, r.content
+    assert r.json()["data"]["days"] == [0, 4] and r.json()["data"]["airTime"] == "12:55"
+    new_id = r.json()["data"]["id"]
+    assert admin.delete(f"/api/ad-breaks/{new_id}").status_code == 204
+    item = TrashItem.objects.get(object_id=new_id)
+    assert admin.post(f"/api/trash/{item.id}/restore", {}).status_code in (200, 204)
+    assert AdBreak.objects.filter(pk=new_id).exists()
+    _with_screen(ctx, screen)
+    r = admin.delete(f"/api/ad-breaks/{screen.id}")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "AD_BREAK_USED"
+    assert admin.patch(f"/api/ad-breaks/{screen.id}", {"isActive": False}).status_code == 200

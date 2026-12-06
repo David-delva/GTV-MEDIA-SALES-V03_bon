@@ -90,7 +90,7 @@ export function VisitorRequestInboxContent() {
           ['E-mail', (r) => r.email], ['Téléphone', (r) => r.phone], ['Objectif', (r) => r.objective ?? r.brief.objective],
           ['Statut', (r) => statusLabel(r.status)],
           ['Envoyée le', (r) => (r.submittedAt ? fdatetime(r.submittedAt) : '')],
-          ['Formats demandés', (r) => r.plan.map((l) => `${l.formatLabel} x${l.quantity}`).join(', ')],
+          ['Formats demandés', (r) => r.plan.map((l) => `${l.formatLabel} x${l.quantity}${l.airTime ? ` (vers ${l.airTime})` : ''}`).join(', ')],
           ['Montant brut', (r) => r.plan.reduce((sum, l) => sum + l.grossTotal, 0)],
         ]} />
 
@@ -146,7 +146,7 @@ export function VisitorRequestInboxContent() {
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {item.plan.map((line, index) => (
                           <li key={`${line.formatId}-${index}`} className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                            {line.formatLabel} · {line.quantity} passage(s)
+                            {line.formatLabel} · {line.quantity} passage(s){line.airTime ? ` · vers ${line.airTime}` : ''}
                           </li>
                         ))}
                       </ul>

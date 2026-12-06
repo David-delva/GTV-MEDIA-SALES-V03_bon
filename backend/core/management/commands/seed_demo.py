@@ -34,7 +34,7 @@ from catalog.models import Format
 from core.references import next_reference
 from crm.models import Client
 from pricing.models import RateCard, RateCardLine
-from quotes.models import SlotCapacity
+from quotes.models import AdBreak, SlotCapacity
 from scoring.engine.scoring_engine import DEFAULT_WEIGHTS
 from scoring.models import ScoringWeightSet
 
@@ -71,6 +71,14 @@ FORMAT_FACTOR = {
 CHANNEL_FACTOR = {"GABON 1ère": Decimal("1.00"), "GABON 24": Decimal("0.70")}
 DISCOUNT_MAX = {"PRIME": 10, "DAY": 15, "NUIT": 25, "WEEKEND": 12}
 SPOTS_PER_DAY = {"PRIME": 20, "DAY": 40, "NUIT": 30, "WEEKEND": 25}  # capacités d'exemple
+# écrans d'exemple : (tranche, heure, libellé, secondes vendables)
+AD_BREAKS = [
+    ("DAY", "12:55", "Avant le journal de la mi-journée", 180),
+    ("PRIME", "19:55", "Avant le journal du soir", 240),
+    ("PRIME", "20:40", "Après la météo", 180),
+    ("NUIT", "22:30", "Film du soir", 120),
+    ("WEEKEND", "15:00", "Après-midi du week-end", 180),
+]
 
 # segment -> (GRP de base, couverture % de base, affinité par tranche)
 SEGMENTS = {
@@ -153,6 +161,9 @@ class Command(BaseCommand):
         for channel in CHANNELS:
             for daypart, spots in SPOTS_PER_DAY.items():
                 SlotCapacity.objects.get_or_create(channel=channel, daypart=daypart, defaults={"spots_per_day": spots})
+            for daypart, air_time, label, seconds in AD_BREAKS:
+                AdBreak.objects.get_or_create(channel=channel, daypart=daypart, label=label,
+                                              defaults={"air_time": air_time, "duration_s": seconds})
 
         self.stdout.write(self.style.SUCCESS("Données de démonstration prêtes."))
         if options["with_sales"]:

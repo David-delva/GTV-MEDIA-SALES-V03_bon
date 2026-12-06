@@ -39,7 +39,7 @@ WRITERS = HasRole("ADMIN", "COMMERCIAL")
 
 
 def _with_relations(qs):
-    return qs.prefetch_related("lines", Prefetch("invoices", queryset=Invoice.objects.order_by("-created_at")))
+    return qs.prefetch_related("lines", "lines__ad_break", Prefetch("invoices", queryset=Invoice.objects.order_by("-created_at")))
 
 
 def pdf_response(content: bytes, filename: str, *, download: bool = False) -> HttpResponse:

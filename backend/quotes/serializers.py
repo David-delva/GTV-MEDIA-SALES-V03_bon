@@ -7,11 +7,21 @@ from .models import Quote, QuoteLine
 
 class QuoteLineSerializer(serializers.ModelSerializer):
     format_id = serializers.UUIDField(read_only=True, allow_null=True)
+    ad_break_id = serializers.UUIDField(read_only=True, allow_null=True)
+    air_time = serializers.SerializerMethodField()
+    ad_break_label = serializers.SerializerMethodField()
+
+    def get_air_time(self, line):
+        return f"{line.ad_break.air_time:%H:%M}" if line.ad_break_id else None
+
+    def get_ad_break_label(self, line):
+        return line.ad_break.label if line.ad_break_id else None
 
     class Meta:
         model = QuoteLine
         fields = ("id", "label", "format_id", "daypart", "channel", "quantity", "unit_price_ht",
-                  "discount_pct", "discount_max_pct", "total_ht", "start_date", "end_date")
+                  "discount_pct", "discount_max_pct", "total_ht", "start_date", "end_date",
+                  "ad_break_id", "air_time", "ad_break_label")
         read_only_fields = fields
 
 
@@ -82,6 +92,7 @@ class QuoteLineUpdateSerializer(serializers.Serializer):
     discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
+    ad_break_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class DirectQuoteLineSerializer(serializers.Serializer):
@@ -97,6 +108,7 @@ class DirectQuoteLineSerializer(serializers.Serializer):
     discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0)
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
+    ad_break_id = serializers.UUIDField(required=False, allow_null=True)
 
     def validate(self, attrs):
         if not attrs.get("format_id") and (not (attrs.get("label") or "").strip() or attrs.get("unit_price_ht") is None):

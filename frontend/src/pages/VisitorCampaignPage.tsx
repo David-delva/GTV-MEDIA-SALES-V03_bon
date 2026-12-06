@@ -10,6 +10,7 @@ import { ApiError, visitorApi } from '../services/api';
 import { catalogChannelName, catalogDaypartName, catalogProductName } from '../utils/catalogDisplay';
 import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../utils/campaignOptions';
 import { needsPeriod } from '../utils/slots';
+import { AdBreakSelect } from '../components/sales/AdBreakSelect';
 import { mediaImageForFormat } from '../utils/mediaAssets';
 import type {
   ScoredOptionDto,
@@ -65,6 +66,7 @@ export function VisitorCampaignPage() {
   const [contact, setContact] = useState<ContactState>(EMPTY_CONTACT);
   const [message, setMessage] = useState('');
   const [selected, setSelected] = useState<Record<string, number>>({});
+  const [screens, setScreens] = useState<Record<string, string>>({});
   const [activeCategory, setActiveCategory] = useState('TOUT');
   const [productSearch, setProductSearch] = useState('');
   const [scores, setScores] = useState<ScoredOptionDto[]>([]);
@@ -230,6 +232,7 @@ export function VisitorCampaignPage() {
         daypart: line.daypart,
         channel: line.channel,
         quantity,
+        ...(screens[optionKey(line)] ? { adBreakId: screens[optionKey(line)] } : {}),
       })),
       message: message.trim() || null,
     };
@@ -360,6 +363,20 @@ export function VisitorCampaignPage() {
                 <Field label="Fin souhaitée" required={dated} optional={!dated}>
                   <input className="form-control" type="date" required={dated} min={brief.periodStart || undefined} value={brief.periodEnd} onChange={(event) => setBrief({ ...brief, periodEnd: event.target.value })} />
                 </Field>
+              </div>
+            )}
+
+            {!loadingCatalog && selectedLines.length > 0 && (
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {selectedLines.map(({ line, quantity }) => (
+                  <div key={optionKey(line)} className="empty:hidden">
+                    <AdBreakSelect channel={line.channel} daypart={line.daypart} formatId={line.formatId} quantity={quantity}
+                      start={brief.periodStart} end={brief.periodEnd} value={screens[optionKey(line)] ?? ''}
+                      title={`${catalogProductName(line.formatLabel)} · ${catalogChannelName(line.channel)} · ${catalogDaypartName(line.daypart)}`}
+                      className="rounded-xl border border-slate-200 p-3"
+                      onChange={(id) => setScreens((current) => ({ ...current, [optionKey(line)]: id }))} />
+                  </div>
+                ))}
               </div>
             )}
 
@@ -661,6 +678,12 @@ export function VisitorCampaignPage() {
               ['Début souhaité', brief.periodStart ? formatDate(brief.periodStart) : ''],
               ['Fin souhaitée', brief.periodEnd ? formatDate(brief.periodEnd) : ''],
             ]} />
+
+            {Object.values(screens).some(Boolean) && (
+              <p className="mt-3 text-xs text-slate-600">
+                Heure de passage choisie pour {selectedLines.filter(({ line }) => screens[optionKey(line)]).length} offre(s) — horaire indicatif, modifiable dans « Votre campagne ».
+              </p>
+            )}
 
             <RecapBlock title="Vos coordonnées" onEdit={() => setStep(3)} rows={[
               ['Organisation', contact.companyName],
