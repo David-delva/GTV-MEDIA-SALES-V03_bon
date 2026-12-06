@@ -22,11 +22,23 @@ function shift(iso: string, days: number): string {
 const dayHeader = (iso: string) =>
   new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
 
-function tone(used: number, capacity: number): string {
-  if (used >= capacity) return 'bg-red-100 text-red-800 hover:bg-red-200';
-  if (used >= capacity * 0.8) return 'bg-amber-100 text-amber-800 hover:bg-amber-200';
-  return 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100';
+type Status = 'free' | 'almost' | 'full' | 'closed';
+
+const STATUSES: Array<{ id: Status; label: string; chip: string; cell: string }> = [
+  { id: 'free', label: 'Des places libres', chip: 'bg-emerald-50 text-emerald-800', cell: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100' },
+  { id: 'almost', label: 'Presque complet (80 % ou plus)', chip: 'bg-amber-100 text-amber-800', cell: 'bg-amber-100 text-amber-800 hover:bg-amber-200' },
+  { id: 'full', label: 'Complet', chip: 'bg-red-100 text-red-800', cell: 'bg-red-100 text-red-800 hover:bg-red-200' },
+  { id: 'closed', label: 'Pas de diffusion', chip: 'bg-slate-100 text-slate-500', cell: 'bg-slate-100 text-slate-400' },
+];
+
+function statusOf(slot: SlotRowDto, cell: SlotCellDto): Status {
+  if (cell.closed) return 'closed';
+  const used = cell.optioned + cell.booked;
+  if (used >= slot.capacity) return 'full';
+  return used >= slot.capacity * 0.8 ? 'almost' : 'free';
 }
+
+const look = (status: Status) => STATUSES.find((s) => s.id === status)!;
 
 /** Occupation des créneaux, jour par jour. */
 export function AvailabilityPage() {
@@ -38,6 +50,7 @@ export function AvailabilityPage() {
   const [detail, setDetail] = useState<SlotDetailDto[] | null>(null);
   const [daypart, setDaypart] = useState('');
   const [channel, setChannel] = useState('');
+  const [status, setStatus] = useState<Status | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -64,11 +77,15 @@ export function AvailabilityPage() {
   const all = data?.slots ?? [];
   const channels = [...new Set(all.map((s) => s.channel))];
   const dayparts = [...new Map(all.map((s) => [s.daypart, s.daypartLabel]))].sort(([a], [b]) => rank(a) - rank(b));
-  const slots = all
+  const chosen = all
     .filter((s) => (!daypart || s.daypart === daypart) && (!channel || s.channel === channel))
     .sort((a, b) => a.channel.localeCompare(b.channel, 'fr') || rank(a.daypart) - rank(b.daypart));
-
-  const rows = slots.flatMap((slot) => slot.cells.filter((c) => !c.closed).map((cell) => ({ slot, cell })));
+  const cells = chosen.flatMap((slot) => slot.cells.map((cell) => ({ slot, cell, status: statusOf(slot, cell) })));
+  const matches = cells.filter((c) => (status ? c.status === status : c.status !== 'closed'));
+  // Recherche par état : seules restent les lignes et les journées qui contiennent cet état.
+  const slots = status ? chosen.filter((slot) => matches.some((m) => m.slot === slot)) : chosen;
+  const dates = (data?.dates ?? []).filter((d) => !status || matches.some((m) => m.cell.date === d));
+  const rows = matches.map(({ slot, cell }) => ({ slot, cell }));
 
   return (
     <AppShell eyebrow="Réservation des créneaux" title="Disponibilités">
@@ -105,24 +122,30 @@ export function AvailabilityPage() {
             {channels.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
-        <div className="flex flex-wrap gap-3 text-xs text-slate-600">
-          <span className="rounded bg-emerald-50 px-2 py-1 text-emerald-800">Des places libres</span>
-          <span className="rounded bg-amber-100 px-2 py-1 text-amber-800">Presque complet (80 % ou plus)</span>
-          <span className="rounded bg-red-100 px-2 py-1 text-red-800">Complet</span>
-          <span className="rounded bg-slate-100 px-2 py-1 text-slate-400">Pas de diffusion</span>
+        <div role="group" aria-label="Rechercher par état" className="flex flex-wrap items-center gap-2 text-xs">
+          {STATUSES.map((item) => (
+            <button key={item.id} type="button" aria-pressed={status === item.id}
+              onClick={() => setStatus(status === item.id ? null : item.id)}
+              className={`rounded px-2.5 py-1.5 font-semibold transition ${item.chip} ${status === item.id ? 'ring-2 ring-[#0055B8]' : status ? 'opacity-50 hover:opacity-100' : 'hover:ring-1 hover:ring-slate-300'}`}>
+              {item.label} · {cells.filter((c) => c.status === item.id).length}
+            </button>
+          ))}
+          {status && <button type="button" className="font-bold text-[#0055B8] hover:underline" onClick={() => setStatus(null)}>Tout afficher</button>}
         </div>
         {error && <Alert>{error}</Alert>}
         {!data ? (!error && <Loading />) : data.slots.length === 0 ? (
           <Empty title="Aucune capacité définie" hint="Sans capacité, tous les créneaux sont illimités. Un administrateur les fixe dans Administration › Capacités." />
         ) : slots.length === 0 ? (
           <Empty title="Aucun créneau pour ce choix" hint="Cette chaîne n’a pas de capacité sur cette tranche : elle y est illimitée ou n’y diffuse pas." />
+        ) : status && matches.length === 0 ? (
+          <Empty title={`Aucun résultat : « ${look(status).label} »`} hint="Aucune case de cette période n’est dans cet état. Changez de dates ou cliquez sur « Tout afficher »." />
         ) : (
           <div className="surface-card overflow-x-auto">
-            <table className="w-full min-w-[1000px] border-collapse text-sm">
+            <table className={`border-collapse text-sm ${status ? 'w-auto' : 'w-full min-w-[1000px]'}`}>
               <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
                   <th className="sticky left-0 bg-slate-50 px-4 py-3 text-left">Chaîne · tranche</th>
-                  {data.dates.map((d) => <th key={d} className="px-1 py-3 text-center">{dayHeader(d)}</th>)}
+                  {dates.map((d) => <th key={d} className="min-w-[72px] px-1 py-3 text-center">{dayHeader(d)}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -132,17 +155,19 @@ export function AvailabilityPage() {
                       <span className="block font-bold text-slate-800">{slot.channel}</span>
                       <span className="text-xs font-normal text-slate-500">{slot.daypartLabel} · {slot.capacity} / jour</span>
                     </th>
-                    {slot.cells.map((cell) => {
-                      const used = cell.optioned + cell.booked;
+                    {slot.cells.filter((cell) => dates.includes(cell.date)).map((cell) => {
+                      const state = statusOf(slot, cell);
+                      const free = Math.max(0, slot.capacity - cell.optioned - cell.booked);
                       return (
                         <td key={cell.date} className="p-1 text-center">
-                          {cell.closed ? <span className="block rounded bg-slate-100 py-2 text-slate-400">—</span> : (
-                            <button type="button" onClick={() => void show(slot, cell)}
-                              aria-label={`${slot.channel} ${slot.daypartLabel} le ${fdate(cell.date)} : ${Math.max(0, slot.capacity - used)} libre(s)`}
-                              className={`block w-full rounded py-2 font-bold tabular-nums ${tone(used, slot.capacity)}`}>
-                              {Math.max(0, slot.capacity - used)}
-                            </button>
-                          )}
+                          {status && state !== status ? <span className="block py-2 text-slate-300">·</span>
+                            : cell.closed ? <span className={`block rounded py-2 ${look(state).cell}`}>—</span> : (
+                              <button type="button" onClick={() => void show(slot, cell)}
+                                aria-label={`${slot.channel} ${slot.daypartLabel} le ${fdate(cell.date)} : ${free} libre(s)`}
+                                className={`block w-full rounded py-2 font-bold tabular-nums ${look(state).cell}`}>
+                                {free}
+                              </button>
+                            )}
                         </td>
                       );
                     })}
