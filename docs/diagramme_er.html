@@ -1,0 +1,92 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTV Media Sales – Diagramme entités-relations</title>
+<style>
+:root{--bg:#fff;--fg:#1c2330;--muted:#5b6575;--box:#fff;--line:#6b7686;--border:#c9d0da}
+@media (prefers-color-scheme:dark){:root{--bg:#141922;--fg:#e6eaf0;--muted:#98a2b3;--box:#1d2430;--line:#8793a6;--border:#39445a}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 16px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.wrap{overflow:auto;border:1px solid var(--border);border-radius:8px}
+svg{display:block;min-width:1800px;width:100%;height:auto}
+figcaption{margin-top:10px;color:var(--muted);font-size:13px;max-width:900px}
+figure{margin:0}
+@media print{body{padding:8px}.wrap{overflow:visible}svg{min-width:0}}
+</style>
+</head>
+<body>
+<h1>GTV Media Sales — Modèle entités-relations (version française)</h1>
+<p class="sub">Base PostgreSQL <code>gtv_media_sales</code> · clés primaires UUID</p>
+<div class="legend" id="legend"></div>
+<figure>
+<div class="wrap">
+<svg id="er" role="img" aria-label="Diagramme entités-relations de la base GTV Media Sales : CRM, devis, facturation, catalogue, tarification, scoring"></svg>
+</div>
+<figcaption>Chaîne métier centrale : Client → Projet → Demande de devis → Devis → Lignes (format + écran) → Facture → Paiements. Les liens vers Project et RateCard (champs FK) ne sont pas tous tracés pour éviter de traverser le schéma. PK = clé primaire, FK = clé étrangère. « 1 » côté parent, « N » côté enfant. L'utilisateur (User) est référencé comme créateur, validateur ou responsable par la plupart des tables (created_by, owner, assigned_to…) : ces liens ne sont pas tracés pour la lisibilité. Non représentées : Utilisateur, Setting, AuditLog, TrashItem, Notification, ImportJob, AnalyticsEvent, ProjectFollowUp, Appointment, Message, Document, TrackingToken.</figcaption>
+</figure>
+<script>
+const COL={crm:'#2f6fb5',quotes:'#7a4fb5',billing:'#2e8b57',catalog:'#c2681a',pricing:'#b0366b',scoring:'#4a7f8c'};
+const NAMES={crm:'CRM',quotes:'Devis & diffusion',billing:'Facturation',catalog:'Catalogue',pricing:'Tarification',scoring:'Projets, assistant, audience'};
+const X=c=>20+c*300, Y=r=>20+r*215, W=240, RH=16, HH=26;
+const E={
+Client:['crm',1,0,['PK id','nom','raison sociale','NIF','e-mail','type de client','actif'],'Client'],
+Advertiser:['crm',0,0,['PK id','nom de l\'entreprise','code secteur','taille','FK client_id','supprimé le'],'Annonceur'],
+Contact:['crm',0,1,['PK id','FK annonceur_id','nom complet','e-mail','téléphone','consentement marketing'],'Contact'],
+Project:['scoring',2,0,['PK id','référence (unique)','titre','FK client_id','FK grille_id','statut','budget cible'],'Projet'],
+QuoteRequest:['quotes',1,1,['PK id','référence (unique)','FK projet_id','FK annonceur_id','FK contact_id','FK grille_id','statut','échéance SLA'],'Demande de devis'],
+Quote:['quotes',2,1,['PK id','référence (unique)','FK demande_id','FK projet_id','FK client_id','version','total HT / TVA / TTC','statut'],'Devis'],
+QuoteLine:['quotes',3,1,['PK id','FK devis_id','FK format_id','FK écran_id','début / fin de diffusion','quantité','prix unitaire HT','total HT'],'Ligne de devis'],
+AdBreak:['quotes',3,0,['PK id','chaîne','tranche horaire','heure de passage','jours','durée (s)'],'Écran publicitaire'],
+SlotCapacity:['quotes',4,0,['PK id','chaîne','tranche horaire','spots par jour','unique(chaîne, tranche)'],'Capacité des créneaux'],
+Invoice:['billing',1,2,['PK id','référence (unique)','type (facture/avoir)','FK client_id','FK devis_id','FK facture_origine_id','statut','total HT / TTC','montant payé','coordonnées figées'],'Facture / Avoir'],
+InvoiceLine:['billing',0,2,['PK id','FK facture_id','libellé','quantité','prix unitaire HT','total HT'],'Ligne de facture'],
+Payment:['billing',1,3,['PK id','référence (unique)','FK facture_id','montant','date de paiement','mode','annulé le'],'Paiement'],
+Format:['catalog',3,2,['PK id','code (unique)','libellé','catégorie','durée (s)','actif'],'Format publicitaire'],
+Support:['catalog',4,3,['PK id','code (unique)','libellé','type (TV/digital/radio)','actif'],'Support de diffusion'],
+FormatSupport:['catalog',3,3,['PK id','FK format_id','FK support_id','FK créneau_id','éligible'],'Format ↔ Support'],
+Program:['catalog',5,3,['PK id','FK support_id','libellé','genre','supprimé le'],'Programme'],
+Slot:['catalog',5,4,['PK id','FK programme_id','tranche horaire','heure début / fin','jours'],'Créneau'],
+FormatImage:['catalog',4,1,['PK/FK format_id','contenu (binaire)','empreinte','mis à jour le'],'Image du format'],
+RateCard:['pricing',5,2,['PK id','nom','valide du / au','statut','par défaut','FK créée_par'],'Grille tarifaire'],
+RateCardLine:['pricing',4,2,['PK id','FK grille_id','FK format_id','FK support_id','tranche horaire','prix brut','remise max (%)'],'Ligne tarifaire'],
+DiscountRule:['pricing',5,1,['PK id','FK grille_id','type','seuil de quantité','taux de remise (%)'],'Règle de remise'],
+Coefficient:['pricing',6,2,['PK id','FK grille_id','type','clé','valeur','valide à partir du'],'Coefficient'],
+Simulation:['scoring',4,4,['PK id','FK projet_id','FK grille_id','FK jeu_de_poids_id','total HT / TTC','GRP / CPM'],'Simulation'],
+ScoringWeightSet:['scoring',3,4,['PK id','libellé de version','poids (JSON)','actif'],'Jeu de poids (scoring)'],
+AssistantSession:['scoring',2,4,['PK id','FK projet_id','FK jeu_de_poids_id','clé de session (unique)','statut'],'Session assistant'],
+AssistantAnswer:['scoring',1,4,['PK id','FK session_id','code question','valeur (JSON)'],'Réponse assistant'],
+Recommendation:['scoring',2,3,['PK id','FK session_id','FK format_id','score','rang'],'Recommandation'],
+AudienceDataset:['scoring',2,2,['PK id','FK format_id','tranche horaire','chaîne','cible','GRP / couverture %'],'Données d\'audience'],
+};
+const R=[['Client','Advertiser'],['Advertiser','Contact'],['Advertiser','QuoteRequest'],['Contact','QuoteRequest'],['Client','Project'],['Project','QuoteRequest'],['Project','Quote'],['QuoteRequest','Quote'],['Client','Quote'],['Quote','QuoteLine'],['Format','QuoteLine'],['AdBreak','QuoteLine'],['Quote','Invoice'],['Invoice','InvoiceLine'],['Invoice','Payment'],['RateCard','RateCardLine'],['RateCard','DiscountRule'],['RateCard','Coefficient'],['Format','RateCardLine'],['Support','RateCardLine'],['Format','FormatSupport'],['Support','FormatSupport'],['Support','Program'],['Program','Slot'],['Format','FormatImage'],['Format','AudienceDataset'],['ScoringWeightSet','Simulation'],['ScoringWeightSet','AssistantSession'],['AssistantSession','AssistantAnswer'],['AssistantSession','Recommendation'],['Format','Recommendation']];
+const ns='http://www.w3.org/2000/svg';
+const svg=document.getElementById('er');
+const mk=(t,a,p=svg)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const B={};let maxX=0,maxY=0;
+for(const n in E){const [d,c,r,f]=E[n];const x=X(c),y=Y(r),h=HH+RH*f.length+8;B[n]={x,y,h,d};maxX=Math.max(maxX,x+W+20);maxY=Math.max(maxY,y+h+20)}
+svg.setAttribute('viewBox',`0 0 ${maxX} ${maxY}`);
+function clip(b,tx,ty){const cx=b.x+W/2,cy=b.y+b.h/2,dx=tx-cx,dy=ty-cy;const s=Math.min(dx?(W/2)/Math.abs(dx):1e9,dy?(b.h/2)/Math.abs(dy):1e9);return [cx+dx*s,cy+dy*s]}
+const g=mk('g',{stroke:'var(--line)','stroke-width':1.3,fill:'none'});
+const labels=mk('g',{});
+for(const [p,c] of R){const a=B[p],b=B[c];const ac=[a.x+W/2,a.y+a.h/2],bc=[b.x+W/2,b.y+b.h/2];
+const s=clip(a,bc[0],bc[1]),e=clip(b,ac[0],ac[1]);mk('line',{x1:s[0],y1:s[1],x2:e[0],y2:e[1]},g);
+const L=Math.hypot(e[0]-s[0],e[1]-s[1])||1,ux=(e[0]-s[0])/L,uy=(e[1]-s[1])/L;
+const put=(px,py,t)=>{const o=mk('text',{x:px-uy*9,y:py+ux*9+4,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'var(--fg)'},labels);o.textContent=t};
+put(s[0]+ux*14,s[1]+uy*14,'1');put(e[0]-ux*14,e[1]-uy*14,'N')}
+for(const n in E){const [d,c,r,f,fr]=E[n],b=B[n];const gg=mk('g',{});
+mk('rect',{x:b.x,y:b.y,width:W,height:b.h,rx:6,fill:'var(--box)',stroke:COL[d],'stroke-width':1.5},gg);
+mk('path',{d:`M${b.x} ${b.y+HH}V${b.y+6}a6 6 0 0 1 6-6H${b.x+W-6}a6 6 0 0 1 6 6V${b.y+HH}Z`,fill:COL[d]},gg);
+const t=mk('text',{x:b.x+W/2,y:b.y+18,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#fff'},gg);t.textContent=fr;
+f.forEach((s,i)=>{const isK=/^(PK|FK)/.test(s);const o=mk('text',{x:b.x+10,y:b.y+HH+RH*(i+1)-1,'font-size':11.5,fill:s.startsWith('PK')?'var(--fg)':isK?COL[d]:'var(--muted)','font-weight':isK?700:400},gg);o.textContent=s})}
+const lg=document.getElementById('legend');
+for(const k in NAMES){lg.insertAdjacentHTML('beforeend',`<span><i style="background:${COL[k]}"></i>${NAMES[k]}</span>`)}
+</script>
+</body>
+</html>
+
