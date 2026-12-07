@@ -58,7 +58,7 @@ def test_creation_validation(admin, over):
 
 
 def test_reserve_aux_admins():
-    for role in (Role.COMMERCIAL, Role.VIEWER):
+    for role in (Role.COMMERCIAL, Role.DG):
         c = client_for(create_user(role))
         assert c.get("/api/admin/users").status_code == 403
         assert c.post("/api/admin/users", new_user()).status_code == 403

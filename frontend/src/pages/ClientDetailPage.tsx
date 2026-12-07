@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFieldsForm';
 import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { MessageThread } from '../components/sales/MessageThread';
 import { Alert, Field, InvoiceStatusBadge, Loading, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS, QUOTE_COLUMNS } from '../utils/exportColumns';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useAuthStore } from '../store/authStore';
+import { clientsApi } from '../services/api';
 import { appendMessage, clientDetailApi, invoicesApi, messagesApi, paymentsApi, quotesApi } from '../services/salesApi';
 import type { ClientDetailDto, InvoiceDto, MessageDto, PaymentDto, QuoteDto } from '../services/salesApi';
 import { errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
@@ -21,6 +23,8 @@ export function ClientDetailPage() {
   const tab = params.get('tab') ?? 'fiche';
   const role = useAuthStore((s) => s.user?.role);
   const canWrite = role === 'ADMIN' || role === 'COMMERCIAL';
+  const canReadMessages = canWrite || role === 'DG'; // le DG lit les échanges sans écrire
+  const navigate = useNavigate();
   const [client, setClient] = useState<ClientDetailDto | null>(null);
   const [form, setForm] = useState<BillingForm | null>(null);
   const [name, setName] = useState('');
@@ -28,6 +32,9 @@ export function ClientDetailPage() {
   const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
   const [payments, setPayments] = useState<PaymentDto[]>([]);
   const [messages, setMessages] = useState<MessageDto[]>([]);
+  const moreQuotes = useShowMore(quotes);
+  const moreInvoices = useShowMore(invoices);
+  const morePayments = useShowMore(payments);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,18 +53,18 @@ export function ClientDetailPage() {
       setQuotes(q.data);
       setInvoices(i.data);
       setPayments(p.data);
-      if (canWrite) setMessages((await messagesApi.list(id!)).data);
+      if (canReadMessages) setMessages((await messagesApi.list(id!)).data);
     } catch (err) {
       setError(errorMessage(err, 'Fiche introuvable.'));
     }
-  }, [id, canWrite]);
+  }, [id, canReadMessages]);
 
   useEffect(() => { void load(); }, [load]);
   // Paiements et messages du client, sans toucher à la fiche en cours de saisie.
   useAutoRefresh(() => {
     invoicesApi.list({ clientId: id }).then(({ data }) => setInvoices(data)).catch(() => undefined);
     paymentsApi.list(id).then(({ data }) => setPayments(data)).catch(() => undefined);
-    if (canWrite && tab === 'messages') messagesApi.list(id!).then(({ data }) => setMessages(data)).catch(() => undefined);
+    if (canReadMessages && tab === 'messages') messagesApi.list(id!).then(({ data }) => setMessages(data)).catch(() => undefined);
   }, 3000);
 
   const save = async (event: React.FormEvent) => {
@@ -81,11 +88,21 @@ export function ClientDetailPage() {
 
   const due = invoices.filter((i) => i.kind === 'INVOICE').reduce((s, i) => s + i.balanceDue, 0);
   const paid = payments.filter((p) => !p.cancelledAt).reduce((s, p) => s + p.amount, 0);
-  const tabs = TABS.filter(([key]) => key !== 'messages' || canWrite);
+  const tabs = TABS.filter(([key]) => key !== 'messages' || canReadMessages);
 
   return (
     <AppShell eyebrow="Fiche entreprise" title={client.name}>
       <main className="mx-auto max-w-5xl space-y-5 px-5 py-7 lg:px-8">
+        {role === 'ADMIN' && (
+          <div className="flex justify-end">
+            <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={async () => {
+              try { await clientsApi.openPortal(client.id); navigate('/espace-client'); }
+              catch (err) { setError(errorMessage(err, 'Ouverture de l’espace client impossible.')); }
+            }}>
+              Voir son espace client
+            </button>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-4">
           {[
             ['Devis', String(quotes.length)],
@@ -137,7 +154,7 @@ export function ClientDetailPage() {
             </div>
             <section className="surface-card divide-y divide-slate-100">
               {quotes.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun devis.</p>}
-              {quotes.map((q) => (
+              {moreQuotes.visible.map((q) => (
                 <div key={q.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
                   <span className="text-sm text-slate-600">{q.projectTitle}</span>
@@ -146,6 +163,7 @@ export function ClientDetailPage() {
                   <QuoteStatusBadge status={q.status} />
                 </div>
               ))}
+              <ShowMore more={moreQuotes} />
             </section>
           </div>
         )}
@@ -155,7 +173,7 @@ export function ClientDetailPage() {
             <ExportButtons title={`Factures - ${client.name}`} columns={INVOICE_COLUMNS} rows={invoices} />
             <section className="surface-card divide-y divide-slate-100">
               {invoices.length === 0 && <p className="p-5 text-sm text-slate-500">Aucune facture.</p>}
-              {invoices.map((i) => (
+              {moreInvoices.visible.map((i) => (
                 <div key={i.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
                   <span className="text-xs text-slate-500">{fdateAt(i.issueDate, i.createdAt)}</span>
@@ -165,6 +183,7 @@ export function ClientDetailPage() {
                   <PdfLink href={invoicesApi.pdfUrl(i.id)} />
                 </div>
               ))}
+              <ShowMore more={moreInvoices} />
             </section>
           </div>
         )}
@@ -174,7 +193,7 @@ export function ClientDetailPage() {
             <ExportButtons title={`Paiements - ${client.name}`} columns={PAYMENT_COLUMNS} rows={payments} />
             <section className="surface-card divide-y divide-slate-100">
               {payments.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun paiement.</p>}
-              {payments.map((p) => (
+              {morePayments.visible.map((p) => (
                 <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                   <span className="font-mono text-xs font-bold">{p.reference}</span>
                   <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference} · enregistré le {fdatetime(p.createdAt)}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
@@ -182,15 +201,17 @@ export function ClientDetailPage() {
                   {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
                 </div>
               ))}
+              <ShowMore more={morePayments} />
             </section>
           </div>
         )}
 
-        {tab === 'messages' && canWrite && (
+        {tab === 'messages' && canReadMessages && (
           <section className="surface-card p-5">
             <MessageThread
               messages={messages}
               viewer="STAFF"
+              readOnly={!canWrite}
               allowInternal
               emptyHint="Aucun échange. Le client voit ces messages dans son espace client et reçoit un e-mail."
               onSend={async (body, isInternal) => {

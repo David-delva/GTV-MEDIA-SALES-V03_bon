@@ -187,7 +187,7 @@ def _summary(client: Client) -> dict:
 class PortalMeView(PortalView):
     def get(self, request):
         return Response({"client": ClientDetailSerializer(self.client).data, "summary": _summary(self.client),
-                         "has_password": bool(self.client.password_hash)})
+                         "has_password": bool(self.client.password_hash), "preview": self.request.user.preview})
 
 
 class PortalUpdatesView(PortalView):
@@ -400,7 +400,8 @@ def _present(messages, client: Client, *, staff: bool) -> list[dict]:
 class PortalMessagesView(PortalView):
     def get(self, request):
         messages = list(services.thread(self.client, include_internal=False))
-        services.mark_read(self.client, reader="CLIENT")
+        if not request.user.preview:  # l'aperçu d'un administrateur ne marque rien comme lu
+            services.mark_read(self.client, reader="CLIENT")
         return Response(_present(messages, self.client, staff=False))
 
     def post(self, request):
@@ -412,10 +413,24 @@ class PortalMessagesView(PortalView):
 
 
 STAFF = HasRole("ADMIN", "COMMERCIAL")
+READERS = HasRole("ADMIN", "COMMERCIAL", "DG")  # le DG consulte les fils sans rien modifier
+
+
+class ClientPortalAccessView(APIView):
+    """Un administrateur ouvre l'espace client d'une entreprise (consultation seule)."""
+
+    permission_classes = [HasRole("ADMIN")]
+
+    def post(self, request, client_id):
+        client = get_object_or_404(Client, pk=client_id, is_active=True)
+        open_session(request._request, client, preview=True)
+        write_audit("PORTAL_PREVIEW_OPENED", entity="client", entity_id=client.id, user=request.user,
+                    request=request, after={"name": client.name})
+        return Response({"client_id": client.id, "name": client.name})
 
 
 class MessageThreadsView(APIView):
-    permission_classes = [STAFF]
+    permission_classes = [READERS]
 
     def get(self, request):
         rows = (
@@ -436,12 +451,14 @@ class MessageThreadsView(APIView):
 
 
 class ClientMessagesView(APIView):
-    permission_classes = [STAFF]
+    def get_permissions(self):
+        return [(READERS if self.request.method == "GET" else STAFF)()]
 
     def get(self, request, client_id):
         client = get_object_or_404(Client, pk=client_id)
         messages = list(services.thread(client, include_internal=True))
-        services.mark_read(client, reader="STAFF")
+        if request.user.role != "DG":  # le DG lit sans rien modifier
+            services.mark_read(client, reader="STAFF")
         return Response(_present(messages, client, staff=True))
 
     def post(self, request, client_id):

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { rundownApi } from '../services/salesApi';
 import type { RundownDto, RundownSpotDto } from '../services/salesApi';
 import { errorMessage, fdate, todayIso } from '../utils/salesFormat';
@@ -17,25 +18,51 @@ interface Row { channel: string; time: string; slot: string; spot: RundownSpotDt
 
 const who = (spot: RundownSpotDto) => spot.clientName ?? 'Réservé (autre commercial)';
 
-function Spots({ spots }: { spots: RundownSpotDto[] }) {
+function Spot({ spot }: { spot: RundownSpotDto }) {
+  const [open, setOpen] = useState(false);
+  const period = spot.startDate ? `${fdate(spot.startDate)}${spot.endDate && spot.endDate !== spot.startDate ? ` → ${fdate(spot.endDate)}` : ''}` : null;
   return (
-    <ul className="divide-y divide-slate-100">
-      {spots.map((spot, index) => (
-        <li key={index} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-          <span className="min-w-[180px] flex-1">
-            <span className="block font-semibold text-slate-800">{who(spot)}</span>
-            <span className="text-xs text-slate-500">
-              {spot.formatLabel}
-              {spot.quoteId && <> · <Link to={`/devis/${spot.quoteId}`} className="text-[#0055B8] hover:underline">{spot.reference}</Link></>}
-            </span>
+    <li className="py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-[180px] flex-1">
+          <span className="block font-semibold text-slate-800">{who(spot)}</span>
+          <span className="block text-xs text-slate-600">
+            {spot.subject ? <>Parle de : <strong className="font-semibold text-slate-700">{spot.subject}</strong></> : 'Sujet non communiqué'}
           </span>
-          <span className="text-xs font-bold tabular-nums text-slate-600">
-            {spot.spots} passage(s){spot.durationS ? ` × ${spot.durationS} s` : ''}
-          </span>
-          {!spot.firm && <Badge label="Option" tone="amber" />}
-        </li>
-      ))}
-    </ul>
+        </span>
+        <span className="text-xs font-bold tabular-nums text-slate-600">
+          {spot.spots} passage(s){spot.durationS ? ` × ${spot.durationS} s` : ''}
+        </span>
+        {!spot.firm && <Badge label="Option" tone="amber" />}
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+          className="text-xs font-bold text-[#0055B8] hover:underline">{open ? 'Masquer' : 'Détails'}</button>
+      </div>
+      {open && (
+        <dl className="mt-2 grid gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:grid-cols-2">
+          <div><dt className="inline font-semibold">Client : </dt><dd className="inline">{who(spot)}</dd></div>
+          <div><dt className="inline font-semibold">Sujet : </dt><dd className="inline">{spot.subject ?? '—'}</dd></div>
+          {spot.objective && <div className="sm:col-span-2"><dt className="inline font-semibold">Objectif de la campagne : </dt><dd className="inline">{spot.objective}</dd></div>}
+          <div><dt className="inline font-semibold">Spot : </dt><dd className="inline">{spot.formatLabel}</dd></div>
+          {period && <div><dt className="inline font-semibold">Période de diffusion : </dt><dd className="inline">{period}</dd></div>}
+          <div><dt className="inline font-semibold">Commande : </dt><dd className="inline">
+            {spot.quoteId ? <Link to={`/devis/${spot.quoteId}`} className="text-[#0055B8] hover:underline">{spot.reference}</Link> : '—'}
+          </dd></div>
+          <div><dt className="inline font-semibold">Statut : </dt><dd className="inline">{spot.firm ? 'Ferme (accepté)' : 'Option (non confirmé)'}</dd></div>
+        </dl>
+      )}
+    </li>
+  );
+}
+
+function Spots({ spots }: { spots: RundownSpotDto[] }) {
+  const more = useShowMore(spots);
+  return (
+    <>
+      <ul className="divide-y divide-slate-100">
+        {more.visible.map((spot, index) => <Spot key={index} spot={spot} />)}
+      </ul>
+      <ShowMore more={more} />
+    </>
   );
 }
 
@@ -86,7 +113,7 @@ export function RundownPage() {
           <span className="ml-auto" />
           <ExportButtons title={`Conducteur du ${fdate(day).replace(/\//g, '-')}`} rows={rows} columns={[
             ['Date', () => fdate(day)], ['Chaîne', (r) => r.channel], ['Heure', (r) => r.time], ['Écran / tranche', (r) => r.slot],
-            ['Client', (r) => who(r.spot)], ['Spot', (r) => r.spot.formatLabel], ['Durée (s)', (r) => r.spot.durationS ?? ''],
+            ['Client', (r) => who(r.spot)], ['Sujet', (r) => r.spot.subject ?? ''], ['Spot', (r) => r.spot.formatLabel], ['Durée (s)', (r) => r.spot.durationS ?? ''],
             ['Passages', (r) => r.spot.spots], ['Devis', (r) => r.spot.reference ?? ''], ['Statut', (r) => (r.spot.firm ? 'Ferme' : 'Option')],
           ]} />
         </div>

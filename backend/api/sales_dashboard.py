@@ -1,7 +1,7 @@
 """``GET /api/dashboard`` (R7) — tableau de bord commercial.
 
 Périmètre : un COMMERCIAL ne voit que ses ventes (projets dont il est responsable) ; ADMIN et
-VIEWER voient tout et peuvent filtrer par commercial (``?ownerId=``).
+DG voient tout et peuvent filtrer par commercial (``?ownerId=``).
 
 Paramètre ``period`` : ``30d`` | ``90d`` | ``12m`` (défaut) | ``ytd`` — s'applique aux indicateurs,
 aux répartitions et aux classements. La courbe d'évolution couvre toujours les 12 derniers mois.

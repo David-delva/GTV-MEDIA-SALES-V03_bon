@@ -194,6 +194,8 @@ export const adBreakApi = {
 export interface RundownSpotDto {
   quoteId: string | null; reference: string | null; clientName: string | null;
   formatLabel: string; durationS: number | null; spots: number; firm: boolean;
+  /** De quoi parle la diffusion : objet du devis, objectif du client, période. */
+  subject: string | null; objective: string | null; startDate: string | null; endDate: string | null;
 }
 export interface RundownDto {
   date: string;
@@ -506,6 +508,8 @@ export interface PortalRequestDto {
 export interface PortalMeDto {
   client: ClientDetailDto;
   hasPassword: boolean;
+  /** Ouvert par un administrateur GTV : consultation seule. */
+  preview?: boolean;
   summary: {
     quotesPending: number; invoicesUnpaid: number; balanceDue: number; invoicesOverdue: number;
     unreadMessages: number; totalPaid: number;

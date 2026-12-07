@@ -35,7 +35,7 @@ def ctx():
     data = setup_catalog(admin)
     data["admin"] = admin
     data["commercial"] = create_user(Role.COMMERCIAL)
-    data["viewer"] = create_user(Role.VIEWER)
+    data["viewer"] = create_user(Role.DG)
     data["client"] = create_client("ACME", sector="BANQUE")
     data["project"] = create_project(data["commercial"], data["card"], client=data["client"])
     return data

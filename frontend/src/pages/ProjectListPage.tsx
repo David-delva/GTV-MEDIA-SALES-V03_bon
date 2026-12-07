@@ -12,6 +12,7 @@ import { invoicesApi, quotesApi, type QuoteDto } from '../services/salesApi';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ExportButtons } from '../components/ui/TableTools';
 import { PROJECT_COLUMNS } from '../utils/exportColumns';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { errorMessage, fcfa, fdatetime } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
@@ -82,6 +83,7 @@ export function ProjectListPage() {
       (!q || `${p.reference} ${p.title} ${p.clientName ?? ''}`.toLowerCase().includes(q))
     );
   }, [projects, search, tab]);
+  const more = useShowMore(filtered);
   const orderCount = projects.filter((p) => p.order !== null).length;
 
   const invoiceOrder = async (p: ProjectDto) => {
@@ -270,7 +272,7 @@ export function ProjectListPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => {
+                {more.visible.map((p) => {
                   const statusMeta = STATUS_LABELS[p.status] ?? { label: p.status, color: 'bg-gray-100 text-gray-600' };
                   return (
                     <tr key={p.id} className="border-t border-slate-100 transition hover:bg-[#f8fafc]">
@@ -312,6 +314,7 @@ export function ProjectListPage() {
                     </tr>
                   );
                 })}
+                <ShowMore more={more} colSpan={8} />
               </tbody>
             </table>
           </div>
@@ -319,7 +322,7 @@ export function ProjectListPage() {
 
         {!loading && !error && filtered.length > 0 && (
           <div className="space-y-3 lg:hidden">
-            {filtered.map((project) => {
+            {more.visible.map((project) => {
               const statusMeta = STATUS_LABELS[project.status] ?? { label: project.status, color: 'bg-gray-100 text-gray-600' };
               return (
                 <article key={project.id} className="surface-card min-w-0 p-4">

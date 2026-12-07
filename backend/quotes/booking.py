@@ -371,7 +371,8 @@ def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
         lines = lines.filter(quote__status=S.ACCEPTED)
     in_breaks: dict = defaultdict(list)
     loose: dict = defaultdict(list)
-    for line in lines.select_related("quote__client").order_by("quote__reference", "sort_order"):
+    for line in lines.select_related("quote__client", "quote__project", "quote__quote_request",
+                                     "format").order_by("quote__reference", "sort_order"):
         count = line_spread(line).get(day, 0)
         if not count:
             continue
@@ -382,6 +383,10 @@ def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
             "reference": quote.reference if mine else None,
             "client_name": (quote.client.name if quote.client_id else None) if mine else None,
             "format_label": line.label,
+            # de quoi parle la diffusion : l'objet du devis (titre du projet) et l'objectif du client
+            "subject": quote.title if mine else None,
+            "objective": (quote.quote_request.objective if quote.quote_request_id else None) if mine else None,
+            "start_date": line.start_date, "end_date": line.end_date,
             "duration_s": line.format.duration_sec if line.format_id else None,
             "spots": count,
             "firm": quote.status == S.ACCEPTED,

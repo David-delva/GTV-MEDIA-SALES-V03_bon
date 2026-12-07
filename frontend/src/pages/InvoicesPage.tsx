@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { Alert, Badge, Empty, InvoiceStatusBadge, Loading, PdfLink } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS } from '../utils/exportColumns';
@@ -27,6 +28,8 @@ export function InvoicesPage() {
   const filter = (params.get('filter') as Filter) || 'all';
   const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
   const [payments, setPayments] = useState<PaymentDto[]>([]);
+  const moreInvoices = useShowMore(invoices);
+  const morePayments = useShowMore(payments);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +136,7 @@ export function InvoicesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {invoices.map((inv) => (
+                    {moreInvoices.visible.map((inv) => (
                       <tr key={inv.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <Link to={`/factures/${inv.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{inv.reference}</Link>
@@ -154,6 +157,7 @@ export function InvoicesPage() {
                         <td className="px-4 py-3 text-right"><PdfLink href={invoicesApi.pdfUrl(inv.id)} /></td>
                       </tr>
                     ))}
+                    <ShowMore more={moreInvoices} colSpan={9} />
                   </tbody>
                 </table>
               </div>
@@ -174,7 +178,7 @@ export function InvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {payments.map((p) => (
+                {morePayments.visible.map((p) => (
                   <tr key={p.id} className={p.cancelledAt ? 'text-slate-400 line-through decoration-slate-300' : ''}>
                     <td className="px-4 py-3 font-mono text-xs font-bold">{p.reference}</td>
                     <td className="px-4 py-3">
@@ -191,6 +195,7 @@ export function InvoicesPage() {
                     </td>
                   </tr>
                 ))}
+                <ShowMore more={morePayments} colSpan={7} />
               </tbody>
             </table>
           </div>

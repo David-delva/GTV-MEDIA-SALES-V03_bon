@@ -32,7 +32,7 @@ ALLOWED_TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 
 def visible_projects(user) -> QuerySet[Project]:
-    """K2 — ADMIN et VIEWER (lecture seule) voient tous les projets ; un COMMERCIAL ne voit que
+    """K2 — ADMIN et DG (lecture seule) voient tous les projets ; un COMMERCIAL ne voit que
     les siens. Un projet hors périmètre est INTROUVABLE (404), pas « interdit » : on ne révèle
     pas son existence."""
     qs = Project.objects.select_related("client", "owner")
@@ -49,7 +49,7 @@ def get_visible_project(user, project_id, *, for_update: bool = False) -> Projec
 
 
 def ensure_can_write(user, project: Project) -> None:
-    """ADMIN : tout. COMMERCIAL : ses projets (déjà garanti par la visibilité). VIEWER : rien."""
+    """ADMIN : tout. COMMERCIAL : ses projets (déjà garanti par la visibilité). DG : rien."""
     if user.role == Role.ADMIN or (user.role == Role.COMMERCIAL and project.owner_id == user.id):
         return
     raise AppError(403, "FORBIDDEN", "Accès refusé")

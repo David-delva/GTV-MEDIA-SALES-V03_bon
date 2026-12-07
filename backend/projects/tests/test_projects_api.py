@@ -26,7 +26,7 @@ def ctx():
     c["admin"] = admin
     c["alice"] = create_user(Role.COMMERCIAL)
     c["bob"] = create_user(Role.COMMERCIAL)
-    c["viewer"] = create_user(Role.VIEWER)
+    c["viewer"] = create_user(Role.DG)
     c["client"] = create_client("ACME", sector="BANQUE")
     return c
 

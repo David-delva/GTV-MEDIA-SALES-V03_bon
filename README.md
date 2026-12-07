@@ -40,7 +40,7 @@ make dev            # Django (:8000) + Vite (:5173)
 ```
 
 Démarrage express en développement : `make seed ARGS="--with-users"` crée aussi trois comptes de démo
-(`admin@gtv.ga`, `commercial@gtv.ga`, `lecteur@gtv.ga`) avec le mot de passe `SEED_PASSWORD`
+(`admin@gtv.ga`, `commercial@gtv.ga`, `dg@gtv.ga`) avec le mot de passe `SEED_PASSWORD`
 (défaut de développement affiché par la commande). Refusé hors `DEBUG` sauf `--force`.
 
 Pour remplir le tableau de bord : `make seed ARGS="--with-users --with-sales"` (ou `npm run seed:sales`) crée en plus
@@ -135,7 +135,7 @@ l'entreprise du client, actions auditées, limite de 10 demandes de lien par heu
 
 ## Rôles
 
-`ADMIN`, `COMMERCIAL`, `VIEWER`. L'espace `/admin` est réservé à `ADMIN` ; le dernier administrateur actif ne peut être ni désactivé ni supprimé.
+`ADMIN`, `COMMERCIAL`, `DG` (directeur général : lecture seule sur tout). L'espace `/admin` est réservé à `ADMIN` ; le dernier administrateur actif ne peut être ni désactivé ni supprimé.
 Les grilles tarifaires ne sont modifiables qu'en brouillon ; l'activation archive la grille précédente.
 L'espace visiteur (`/api/public/*`) fonctionne sans connexion, avec limitation de débit par IP.
 

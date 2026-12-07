@@ -8,6 +8,7 @@ import { EMPTY_CART, PortalCatalog } from '../components/portal/PortalCatalog';
 import { MessageThread } from '../components/sales/MessageThread';
 import { Alert, Badge, Empty, Field, InvoiceStatusBadge, Loading, PdfLink, QuoteStatusBadge, Totals } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { PORTAL_INVOICE_COLUMNS, PORTAL_PAYMENT_COLUMNS, PORTAL_QUOTE_COLUMNS, PORTAL_REQUEST_COLUMNS, quoteLineColumns } from '../utils/exportColumns';
 import { CLIENT_COLUMNS } from '../utils/clientFields';
 import { ApiError } from '../services/api';
@@ -34,6 +35,10 @@ export function PortalPage() {
   const [invoices, setInvoices] = useState<PortalInvoiceDto[]>([]);
   const [payments, setPayments] = useState<PortalPaymentDto[]>([]);
   const [requests, setRequests] = useState<PortalRequestDto[]>([]);
+  const moreQuotes = useShowMore(quotes);
+  const moreInvoices = useShowMore(invoices);
+  const morePayments = useShowMore(payments);
+  const moreRequests = useShowMore(requests);
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -140,8 +145,9 @@ export function PortalPage() {
   }, [tab, me?.client.id, messagesVersion, handle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const logout = async () => {
+    const back = me?.preview ? `/clients/${me.client.id}` : '/espace-client/connexion';
     await portalApi.logout().catch(() => undefined);
-    navigate('/espace-client/connexion', { replace: true });
+    navigate(back, { replace: true });
   };
 
   const decide = async (decision: 'ACCEPT' | 'REFUSE') => {
@@ -222,6 +228,12 @@ export function PortalPage() {
         </div>
       </header>
 
+      {me?.preview && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-900">
+          Aperçu administrateur : vous voyez l’espace de {me.client.name} en consultation seule.{' '}
+          <Link to={`/clients/${me.client.id}`} className="underline">Retour à la fiche client</Link>
+        </div>
+      )}
       <main className={`mx-auto space-y-5 px-4 py-7 sm:px-8 ${tab === 'catalogue' ? 'max-w-6xl' : 'max-w-5xl'}`}>
         <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
           {TABS.map(([key, label]) => {
@@ -292,7 +304,7 @@ export function PortalPage() {
             {tab === 'devis' && (quotes.length === 0 ? <Empty title="Aucun devis" hint="Les devis envoyés par GTV apparaîtront ici." /> : (
               <ul className="space-y-3">
                 <li><ExportButtons title="Mes devis" columns={PORTAL_QUOTE_COLUMNS} rows={quotes} /></li>
-                {quotes.map((q) => (
+                {moreQuotes.visible.map((q) => (
                   <li key={q.id} className="surface-card flex flex-wrap items-center gap-3 p-4">
                     <div className="min-w-0 flex-1">
                       <p className="font-mono text-xs font-bold text-[#0055B8]">{q.reference} · v{q.version}</p>
@@ -308,6 +320,7 @@ export function PortalPage() {
                     <PdfLink href={portalApi.quotePdfUrl(q.id)} />
                   </li>
                 ))}
+                <li><ShowMore more={moreQuotes} /></li>
               </ul>
             ))}
 
@@ -320,7 +333,7 @@ export function PortalPage() {
                     <tr><th className="px-4 py-3">Pièce</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Échéance</th><th className="px-4 py-3 text-right">Total HT</th><th className="px-4 py-3 text-right">TVA</th><th className="px-4 py-3 text-right">Total TTC</th><th className="px-4 py-3 text-right">Reste dû</th><th className="px-4 py-3">Statut</th><th className="px-4 py-3" /></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {invoices.map((i) => (
+                    {moreInvoices.visible.map((i) => (
                       <tr key={i.id}>
                         <td className="px-4 py-3 font-mono text-xs font-bold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}{i.status === 'CANCELLED' && <span className="block font-sans font-normal text-slate-400">Annulée par {invoices.find((c) => c.kind === 'CREDIT_NOTE' && c.originalInvoiceReference === i.reference)?.reference ?? 'un avoir'}</span>}</td>
                         <td className="px-4 py-3">{fdateAt(i.issueDate, i.createdAt)}</td>
@@ -340,6 +353,7 @@ export function PortalPage() {
                         </td>
                       </tr>
                     ))}
+                    <ShowMore more={moreInvoices} colSpan={9} />
                   </tbody>
                 </table>
                 <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Pour régler une facture : effectuez votre virement ou paiement Mobile Money en rappelant sa référence, puis cliquez sur « Payer » et indiquez le numéro de l’opération.</p>
@@ -352,7 +366,7 @@ export function PortalPage() {
             {tab === 'paiements' && (payments.length === 0 ? <Empty title="Aucun paiement enregistré" /> : (
               <ul className="surface-card divide-y divide-slate-100">
                 <li className="px-5 py-3"><ExportButtons title="Mes paiements" columns={PORTAL_PAYMENT_COLUMNS} rows={payments} /></li>
-                {payments.map((p) => (
+                {morePayments.visible.map((p) => (
                   <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                     <span className="font-mono text-xs font-bold">{p.reference}</span>
                     <span className="text-sm">
@@ -363,13 +377,14 @@ export function PortalPage() {
                     {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={portalApi.receiptUrl(p.id)} label="Reçu" />}
                   </li>
                 ))}
+                <li><ShowMore more={morePayments} /></li>
               </ul>
             ))}
 
             {tab === 'demandes' && (requests.length === 0 ? <Empty title="Aucune demande" hint="Vos demandes de devis faites sur le site apparaîtront ici." /> : (
               <ul className="surface-card divide-y divide-slate-100">
                 <li className="px-5 py-3"><ExportButtons title="Mes demandes" columns={PORTAL_REQUEST_COLUMNS} rows={requests} /></li>
-                {requests.map((r) => (
+                {moreRequests.visible.map((r) => (
                   <li key={r.reference} className="flex flex-wrap items-center gap-3 px-5 py-3">
                     <span className="font-mono text-xs font-bold">{r.reference}</span>
                     <span className="text-sm text-slate-700">{r.projectTitle ?? r.objective ?? 'Demande de devis'}</span>
@@ -377,6 +392,7 @@ export function PortalPage() {
                     <span className="ml-auto"><Badge label={r.statusLabel} tone="blue" /></span>
                   </li>
                 ))}
+                <li><ShowMore more={moreRequests} /></li>
               </ul>
             ))}
 

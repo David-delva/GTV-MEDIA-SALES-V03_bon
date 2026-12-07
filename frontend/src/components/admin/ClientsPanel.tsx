@@ -16,8 +16,8 @@ import { BillingFieldsForm, EMPTY_BILLING, toBillingForm, type BillingForm } fro
 import { Alert, Field } from '../sales/SalesUi';
 import { Modal } from '../ui/Modal';
 import { ExportButtons, type ExportColumn } from '../ui/TableTools';
+import { ShowMore, useShowMore } from '../ui/ShowMore';
 
-const PAGE = 20;
 const REFRESH_MS = 5000;
 
 const EXPORT_COLUMNS: Array<ExportColumn<AdminClientDto>> = [
@@ -40,7 +40,6 @@ export function ClientsPanel({
   const [clients, setClients] = useState<AdminClientDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(PAGE);
   const [busyId, setBusyId] = useState<string | null>(null);
   /** null : fenêtre fermée ; 'new' : création ; sinon le client modifié. */
   const [editing, setEditing] = useState<AdminClientDto | 'new' | null>(null);
@@ -69,7 +68,8 @@ export function ClientsPanel({
     if (!q) return clients;
     return clients.filter((c) => [c.name, ...CLIENT_COLUMNS.map(([key]) => c[key])].join(' ').toLowerCase().includes(q));
   }, [clients, search]);
-  const shown = filtered.slice(0, limit);
+  const more = useShowMore(filtered);
+  const shown = more.visible;
 
   const toggle = async (client: AdminClientDto) => {
     onError(null);
@@ -91,7 +91,7 @@ export function ClientsPanel({
         <div className="flex flex-wrap items-center gap-3">
           {canWrite && <button type="button" className="btn-primary" onClick={() => { onError(null); setEditing('new'); }}>+ Nouveau client</button>}
           <input type="search" aria-label="Rechercher un client" value={search} placeholder="Rechercher…"
-            onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} className="form-control !min-h-[38px] !w-64 !py-1.5" />
+            onChange={(e) => setSearch(e.target.value)} className="form-control !min-h-[38px] !w-64 !py-1.5" />
         </div>
         <div className="flex flex-col items-end gap-2">
           <ExportButtons title="Clients" columns={EXPORT_COLUMNS} rows={filtered}
@@ -152,9 +152,7 @@ export function ClientsPanel({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           <span>{shown.length} client(s) affiché(s) sur {filtered.length}</span>
-          {filtered.length > shown.length && (
-            <button type="button" className="font-bold text-[#0055B8] hover:underline" onClick={() => setLimit((n) => n + PAGE)}>Afficher plus</button>
-          )}
+          <ShowMore more={more} className="!py-0" />
         </div>
       </div>
 

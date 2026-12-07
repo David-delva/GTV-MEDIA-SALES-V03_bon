@@ -5,7 +5,7 @@ Base de test : PostgreSQL (``--reuse-db`` dans ``pytest.ini`` ; ``--create-db`` 
 Les contraintes ``CHECK`` / ``UniqueConstraint(condition=…)`` et ``DISTINCT ON`` n'existent que
 sur PostgreSQL : aucun test ne doit tourner sur SQLite.
 
-Utilisateurs par rôle (ADMIN / COMMERCIAL / VIEWER)
+Utilisateurs par rôle (ADMIN / COMMERCIAL / DG)
     ``user_admin``, ``user_commercial``, ``user_viewer``
 
 Clients API
@@ -57,7 +57,7 @@ def user_commercial(db) -> User:
 
 @pytest.fixture
 def user_viewer(db) -> User:
-    return create_user(Role.VIEWER)
+    return create_user(Role.DG)
 
 
 # ── clients API ──────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 // Types d'authentification partagés avec l'API (miroir de backend/accounts/serializers.py)
 // Aucun jeton : l'identité vit dans le cookie de session HttpOnly.
 
-export type UserRole = 'ADMIN' | 'COMMERCIAL' | 'VIEWER';
+export type UserRole = 'ADMIN' | 'COMMERCIAL' | 'DG';
 
 export interface AuthUser {
   id: string;

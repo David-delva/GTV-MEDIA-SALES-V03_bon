@@ -214,7 +214,7 @@ def test_non_connecte_401(test_urls):
 
 
 def test_roles(test_urls):
-    viewer = make_user(Role.VIEWER, "v@example.com")
+    viewer = make_user(Role.DG, "v@example.com")
     admin = make_user(Role.ADMIN, "a@example.com")
     c = APIClient()
     assert c.get("/api/t/admin").status_code == 401

@@ -35,7 +35,7 @@ export function LoginPage() {
     try {
       const { data } = await authApi.login(email, password);
       login(data.user);
-      navigate(data.user.role === 'ADMIN' ? '/tableau-de-bord' : '/projects', { replace: true });
+      navigate(data.user.role === 'COMMERCIAL' ? '/projects' : '/tableau-de-bord', { replace: true });
     } catch (err: unknown) {
       setError(
         err instanceof ApiError
@@ -47,7 +47,7 @@ export function LoginPage() {
     }
   };
 
-  if (isAuthenticated) return <Navigate to={user?.role === 'ADMIN' ? '/tableau-de-bord' : '/projects'} replace />;
+  if (isAuthenticated) return <Navigate to={user?.role === 'COMMERCIAL' ? '/projects' : '/tableau-de-bord'} replace />;
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#00338D]">

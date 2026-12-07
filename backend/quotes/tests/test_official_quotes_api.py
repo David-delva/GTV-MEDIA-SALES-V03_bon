@@ -127,7 +127,7 @@ def test_pdf_du_devis(ctx):
 
 
 def test_lecteur_ne_peut_pas_generer(ctx):
-    viewer = client_for(create_user(Role.VIEWER))
+    viewer = client_for(create_user(Role.DG))
     assert viewer.post(f"/api/projects/{ctx['project'].id}/quotes", {}).status_code == 403
 
 

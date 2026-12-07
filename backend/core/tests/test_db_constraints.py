@@ -167,20 +167,20 @@ class TestUserEmailConstraint:
     def test_email_unique_sans_tenir_compte_de_la_casse(self):
         """``bulk_create`` contourne ``User.save()`` (qui normalise en minuscules) : seule la
         contrainte ``Lower(email)`` de la base peut alors refuser le doublon."""
-        User.objects.bulk_create([User(email="Jean@gtv.ga", name="Jean", role=Role.VIEWER)])
+        User.objects.bulk_create([User(email="Jean@gtv.ga", name="Jean", role=Role.DG)])
         with violates("uq_user_email_ci"), transaction.atomic():
-            User.objects.bulk_create([User(email="jean@GTV.ga", name="Jean 2", role=Role.VIEWER)])
+            User.objects.bulk_create([User(email="jean@GTV.ga", name="Jean 2", role=Role.DG)])
 
     def test_le_doublon_exact_est_aussi_refuse(self):
-        User.objects.bulk_create([User(email="a@gtv.ga", name="A", role=Role.VIEWER)])
+        User.objects.bulk_create([User(email="a@gtv.ga", name="A", role=Role.DG)])
         with pytest.raises(IntegrityError), transaction.atomic():
-            User.objects.bulk_create([User(email="a@gtv.ga", name="A bis", role=Role.VIEWER)])
+            User.objects.bulk_create([User(email="a@gtv.ga", name="A bis", role=Role.DG)])
 
     def test_emails_differents_permis(self):
         User.objects.bulk_create(
             [
-                User(email="a@gtv.ga", name="A", role=Role.VIEWER),
-                User(email="b@gtv.ga", name="B", role=Role.VIEWER),
+                User(email="a@gtv.ga", name="A", role=Role.DG),
+                User(email="b@gtv.ga", name="B", role=Role.DG),
             ]
         )
         assert User.objects.count() == 2

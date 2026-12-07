@@ -33,7 +33,7 @@ def line_payload(fmt, **over):
 # ── lecture ──────────────────────────────────────────────────────────────────
 def test_grille_active_format_dto_camelcase(admin):
     ctx = setup_catalog(admin)
-    r = client_for(create_user(Role.VIEWER)).get("/api/rate-cards/active")
+    r = client_for(create_user(Role.DG)).get("/api/rate-cards/active")
     assert r.status_code == 200
     data = r.json()["data"]
     assert set(data) == {"id", "name", "validFrom", "lines"}

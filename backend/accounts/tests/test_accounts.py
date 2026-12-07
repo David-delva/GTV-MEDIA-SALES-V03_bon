@@ -30,7 +30,7 @@ def test_dernier_admin_ne_peut_etre_ni_desactive_ni_retrograde_ni_supprime():
         admin.save()
     assert (exc.value.status, exc.value.code) == (409, "LAST_ADMIN")
 
-    admin.is_active, admin.role = True, Role.VIEWER
+    admin.is_active, admin.role = True, Role.DG
     with pytest.raises(LastAdminError):
         admin.save()
 
@@ -57,7 +57,7 @@ def test_un_admin_deja_inactif_ou_un_non_admin_peut_etre_modifie_et_supprime():
     make_user(Role.ADMIN, "a1@gtv.ga")
     inactive_admin = make_user(Role.ADMIN, "a2@gtv.ga", is_active=False)
     commercial = make_user(Role.COMMERCIAL, "co@gtv.ga")
-    inactive_admin.role = Role.VIEWER
+    inactive_admin.role = Role.DG
     inactive_admin.save()
     commercial.is_active = False
     commercial.save()

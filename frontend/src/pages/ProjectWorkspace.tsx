@@ -200,7 +200,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          {user && user.role !== 'VIEWER' && (
+          {user && user.role !== 'DG' && (
             <button type="button" onClick={() => setSegmentOpen(true)} className="btn-secondary !py-1.5 text-xs">
               + Nouveau segment
             </button>

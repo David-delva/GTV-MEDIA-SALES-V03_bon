@@ -7,6 +7,7 @@ l'identique (mêmes identifiants et dates).
 
 from django.core import serializers
 from django.db import IntegrityError, connection, transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from .errors import AppError
@@ -29,6 +30,49 @@ def move_to_trash(objects: list, *, kind: str, label: str, user, extra: dict | N
     return item
 
 
+# Zone de l'application d'où vient l'élément : la corbeille les range par zone.
+ZONES = {
+    TrashItem.Kind.QUOTE_REQUEST: ("requests", "Demandes de devis"),
+    TrashItem.Kind.QUOTE: ("quotes", "Devis"),
+    TrashItem.Kind.QUOTE_LINE: ("quotes", "Devis"),
+    TrashItem.Kind.FOLLOW_UP: ("projects", "Commandes et relances"),
+    TrashItem.Kind.AD_BREAK: ("admin_breaks", "Administration · écrans publicitaires"),
+    TrashItem.Kind.RATE_CARD_LINE: ("admin_rates", "Administration · assistant de campagne"),
+}
+
+
+def zone_of(kind: str) -> tuple[str, str]:
+    return ZONES.get(kind, ("other", "Autres"))
+
+
+def soft_delete_to_trash(obj, *, kind: str, label: str, user, extra: dict | None = None) -> TrashItem:
+    """Pour une donnée liée à d'autres (clés protégées) : elle reste en base, masquée par
+    ``deleted_at``, et la corbeille garde seulement la trace permettant de la restaurer."""
+    with transaction.atomic():
+        obj.soft_delete()
+        return TrashItem.objects.create(
+            kind=kind, label=label[:255], object_id=obj.pk, data="", extra={**(extra or {}), "soft": True},
+            deleted_by=user if getattr(user, "pk", None) else None,
+        )
+
+
+def purge(item: TrashItem) -> None:
+    """Suppression définitive : l'élément ne peut plus être restauré. Une donnée seulement masquée
+    est effacée de la base si plus rien n'en dépend, sinon elle reste masquée (archive)."""
+    with transaction.atomic():
+        if item.extra.get("soft") and item.kind == TrashItem.Kind.QUOTE_REQUEST:
+            from quotes.models import QuoteRequest
+
+            row = QuoteRequest.objects.filter(pk=item.object_id, deleted_at__isnull=False).first()
+            if row is not None:
+                try:
+                    with transaction.atomic():
+                        row.delete()
+                except (ProtectedError, IntegrityError):
+                    pass  # devis, messages ou rendez-vous rattachés : la demande reste archivée
+        item.delete()
+
+
 def _conflict() -> AppError:
     return AppError(
         409,
@@ -39,6 +83,14 @@ def _conflict() -> AppError:
 
 def restore(item: TrashItem) -> None:
     """Réinsère le contenu de l'élément puis le retire de la corbeille (appeler en transaction)."""
+    if item.extra.get("soft"):
+        from quotes.models import QuoteRequest
+
+        updated = QuoteRequest.objects.filter(pk=item.object_id, deleted_at__isnull=False).update(deleted_at=None)
+        if not updated:
+            raise _conflict()
+        item.delete()
+        return
     restored = [entry.object for entry in serializers.deserialize("xml", item.data)]
     before_save = RESTORE_HOOKS.get(item.kind)
     try:

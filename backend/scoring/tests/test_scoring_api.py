@@ -33,7 +33,7 @@ def body(ctx, **over):
 
 def test_batch_scores_et_modes(admin):
     ctx = setup_catalog(admin)
-    r = client_for(create_user(Role.VIEWER)).post("/api/scoring/batch", body(ctx))
+    r = client_for(create_user(Role.DG)).post("/api/scoring/batch", body(ctx))
     assert r.status_code == 206  # mode dégradé : l'efficacité manque tant que le CPM de référence est NaN
     a, b, c = r.json()["data"]
     assert a["option"] == {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1"}

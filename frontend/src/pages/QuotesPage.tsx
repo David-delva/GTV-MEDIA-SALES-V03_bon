@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { NewQuoteDialog } from '../components/sales/NewQuoteDialog';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { ExportButtons } from '../components/ui/TableTools';
 import { QUOTE_COLUMNS } from '../utils/exportColumns';
 import { AppShell } from '../components/ui/AppShell';
@@ -25,6 +26,7 @@ export function QuotesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [quotes, setQuotes] = useState<QuoteDto[]>([]);
+  const more = useShowMore(quotes);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -137,7 +139,7 @@ export function QuotesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {quotes.map((q) => (
+                {more.visible.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-50/70">
                     <td className="whitespace-nowrap px-4 py-3">
                       <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
@@ -180,6 +182,7 @@ export function QuotesPage() {
                     )}
                   </tr>
                 ))}
+                <ShowMore more={more} colSpan={canWrite ? 10 : 9} />
               </tbody>
             </table>
           </div>

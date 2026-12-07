@@ -68,7 +68,7 @@ def test_conversion_rattache_un_client_existant_de_meme_nom():
 def test_conversion_reservee_aux_vendeurs():
     admin = create_user(Role.ADMIN)
     qr = _visitor_request(setup_catalog(admin))
-    viewer = client_for(create_user(Role.VIEWER))
+    viewer = client_for(create_user(Role.DG))
     assert viewer.post(f"/api/visitor/quote-requests/{qr.reference}/convert", {}).status_code == 403
 
 
@@ -119,7 +119,7 @@ def test_tableau_de_bord_devis_en_attente_et_expirant():
 
 
 def test_vide_sans_erreur():
-    data = client_for(create_user(Role.VIEWER)).get("/api/dashboard?period=n_importe_quoi").json()["data"]
+    data = client_for(create_user(Role.DG)).get("/api/dashboard?period=n_importe_quoi").json()["data"]
     assert data["period"]["key"] == "12m" and data["kpis"]["invoiced"] == 0
     assert data["kpis"]["conversionRate"] is None
 

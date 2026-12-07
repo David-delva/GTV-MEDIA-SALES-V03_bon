@@ -5,6 +5,9 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { Modal } from '../components/ui/Modal';
 import { Alert, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
+import { confirmAction } from '../components/ui/ConfirmDialog';
+import { useAuthStore } from '../store/authStore';
 import { visitorApi } from '../services/api';
 import type { VisitorInboxItem } from '../services/api';
 import { fcfa, fdatetime } from '../utils/salesFormat';
@@ -32,6 +35,9 @@ export function VisitorRequestInboxPage() {
 
 export function VisitorRequestInboxContent() {
   const [requests, setRequests] = useState<VisitorInboxItem[]>([]);
+  const more = useShowMore(requests);
+  const canWrite = useAuthStore((s) => s.user?.role) !== 'DG'; // le DG consulte sans modifier
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [converting, setConverting] = useState<VisitorInboxItem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +61,23 @@ export function VisitorRequestInboxContent() {
     } catch (err) {
       setConvertError(err instanceof Error ? err.message : 'Impossible de créer le devis.');
       setBusy(false);
+    }
+  };
+
+  const removeRequest = async (item: VisitorInboxItem) => {
+    if (!(await confirmAction({
+      title: 'Supprimer la demande',
+      message: `Supprimer la demande ${item.reference} de ${item.companyName} ? Elle ira dans la corbeille, d’où vous pourrez la restaurer ou la supprimer définitivement.`,
+      confirmLabel: 'Supprimer',
+    }))) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await visitorApi.remove(item.reference);
+      setRequests((current) => current.filter((r) => r.reference !== item.reference));
+      setNotice(`La demande ${item.reference} a été déplacée dans la corbeille.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Suppression impossible.');
     }
   };
 
@@ -95,6 +118,7 @@ export function VisitorRequestInboxContent() {
         ]} />
 
         {error && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+        {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
 
         {loading ? (
           <div className="surface-card px-5 py-12 text-center text-sm text-slate-500">Chargement des demandes…</div>
@@ -105,7 +129,7 @@ export function VisitorRequestInboxContent() {
           </div>
         ) : (
           <div className="space-y-4">
-            {requests.map((item) => {
+            {more.visible.map((item) => {
               const totalCents = item.plan.reduce((sum, line) => sum + Math.round(line.grossTotal * 100), 0);
               const total = totalCents / 100;
               const currency = item.plan[0]?.currency ?? 'FCFA';
@@ -131,10 +155,16 @@ export function VisitorRequestInboxContent() {
                         <Link to={`/projects/${item.projectId}`} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:underline">
                           Dossier {item.projectReference}
                         </Link>
-                      ) : !['REFUSE', 'CLOS', 'EXPIRE'].includes(item.status) && (
+                      ) : canWrite && !['REFUSE', 'CLOS', 'EXPIRE'].includes(item.status) && (
                         <button type="button" onClick={() => openConversion(item)}
                           className="rounded-lg bg-[#0055B8] px-3 py-2 text-xs font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
                           Transformer en devis
+                        </button>
+                      )}
+                      {canWrite && (
+                        <button type="button" onClick={() => void removeRequest(item)} aria-label={`Supprimer la demande ${item.reference}`}
+                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50">
+                          Supprimer
                         </button>
                       )}
                     </div>
@@ -155,6 +185,7 @@ export function VisitorRequestInboxContent() {
                 </article>
               );
             })}
+            <ShowMore more={more} />
           </div>
         )}
 

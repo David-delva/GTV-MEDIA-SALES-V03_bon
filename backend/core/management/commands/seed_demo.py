@@ -2,7 +2,7 @@
 """Jeu de données de DÉMONSTRATION (tâche G8) : rend l'application utilisable dès l'installation.
 
     python manage.py seed_demo                 # référentiels + grille active + audiences + clients
-    python manage.py seed_demo --with-users    # + comptes admin / commercial / lecteur de démo
+    python manage.py seed_demo --with-users    # + comptes admin / commercial / DG de démo
     python manage.py seed_demo --with-sales    # + historique de ventes fictif sur 12 mois
                                                #   (devis, factures, paiements : tableau de bord)
 
@@ -43,7 +43,7 @@ DEV_PASSWORD = "GtvDemo-2026!"
 DEMO_USERS = [
     ("admin@gtv.ga", "Administrateur GTV", Role.ADMIN),
     ("commercial@gtv.ga", "Commercial GTV", Role.COMMERCIAL),
-    ("lecteur@gtv.ga", "Lecteur GTV", Role.VIEWER),
+    ("dg@gtv.ga", "Directeur général GTV", Role.DG),
 ]
 
 # code, libellé, catégorie, durée (s)

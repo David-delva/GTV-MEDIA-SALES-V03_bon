@@ -133,6 +133,7 @@ class TrashItem(UUIDModel):
         FOLLOW_UP = "follow_up", "Relance"
         QUOTE_LINE = "quote_line", "Ligne de devis"
         AD_BREAK = "ad_break", "Écran publicitaire"
+        QUOTE_REQUEST = "quote_request", "Demande de devis"
 
     kind = models.CharField(max_length=30, choices=Kind.choices)
     label = models.CharField(max_length=255)

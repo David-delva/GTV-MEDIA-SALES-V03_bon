@@ -64,7 +64,7 @@ def test_import_refuse_un_fichier_illisible_et_le_lecteur(ctx):
     bad = SimpleUploadedFile("x.xlsx", b"pas un classeur")
     r = ctx["api"].post("/api/import/clients", {"file": bad}, format="multipart")
     assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_FILE"
-    viewer = client_for(create_user(Role.VIEWER))
+    viewer = client_for(create_user(Role.DG))
     assert viewer.post("/api/import/clients", {"file": _xlsx([["Nom"]])}, format="multipart").status_code == 403
 
 

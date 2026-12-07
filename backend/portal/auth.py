@@ -16,12 +16,13 @@ from django.middleware.csrf import rotate_token
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication, CSRFCheck
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from crm.models import Client
 
 SESSION_CLIENT = "portal_client_id"
 SESSION_EXPIRES = "portal_expires_at"
+SESSION_PREVIEW = "portal_preview"  # ouverte par un administrateur GTV : consultation seule
 SESSION_HOURS = 4
 LOGIN_TOKEN_MINUTES = 15
 SUBJECT = "portal_client"
@@ -35,8 +36,9 @@ class PortalPrincipal:
     is_anonymous = False
     role = None  # aucun rôle GTV : HasRole() refuse toujours
 
-    def __init__(self, client: Client):
+    def __init__(self, client: Client, preview: bool = False):
         self.client = client
+        self.preview = preview
         self.pk = None
 
     def __str__(self) -> str:
@@ -51,16 +53,17 @@ def enforce_csrf(request) -> None:
         raise PermissionDenied(f"CSRF Failed: {reason}")
 
 
-def open_session(request, client: Client) -> None:
+def open_session(request, client: Client, *, preview: bool = False) -> None:
     session = request.session
     session.cycle_key()  # nouvelle clé de session : pas de fixation
     rotate_token(request)  # nouveau jeton CSRF après connexion, comme django.contrib.auth.login
     session[SESSION_CLIENT] = str(client.id)
+    session[SESSION_PREVIEW] = preview
     session[SESSION_EXPIRES] = (timezone.now() + timedelta(hours=SESSION_HOURS)).isoformat()
 
 
 def close_session(request) -> None:
-    for key in (SESSION_CLIENT, SESSION_EXPIRES):
+    for key in (SESSION_CLIENT, SESSION_EXPIRES, SESSION_PREVIEW):
         request.session.pop(key, None)
 
 
@@ -86,8 +89,11 @@ class PortalAuthentication(BaseAuthentication):
         client = session_client(request._request)
         if client is None:
             return None
+        preview = bool(request._request.session.get(SESSION_PREVIEW))
+        if preview and request.method not in SAFE_METHODS:
+            raise PermissionDenied("Aperçu administrateur : l'espace client est en consultation seule.")
         enforce_csrf(request._request)
-        return PortalPrincipal(client), None
+        return PortalPrincipal(client, preview), None
 
 
 class IsPortalClient(BasePermission):

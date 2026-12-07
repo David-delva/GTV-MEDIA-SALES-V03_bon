@@ -222,12 +222,14 @@ def test_csrf_exige_dans_l_espace_client(ctx, api_csrf, mailoutbox, django_captu
                           **api_csrf.csrf_headers()).status_code == 200
 
 
-def test_admin_voit_les_fils_et_le_lecteur_non(ctx):
+def test_admin_et_dg_voient_les_fils_mais_le_dg_n_ecrit_pas(ctx):
     from accounts.models import Role
     from core.tests.factories import create_user
 
     assert client_for(ctx["admin"]).get("/api/messages/threads").status_code == 200
-    assert client_for(create_user(Role.VIEWER)).get("/api/messages/threads").status_code == 403
+    dg = client_for(create_user(Role.DG))
+    assert dg.get("/api/messages/threads").status_code == 200
+    assert dg.post(f"/api/clients/{ctx['client'].id}/messages", {"body": "Bonjour"}, format="json").status_code == 403
 
 
 def test_empreintes_changent_a_la_reception_d_un_document(ctx, mailoutbox, django_capture_on_commit_callbacks):

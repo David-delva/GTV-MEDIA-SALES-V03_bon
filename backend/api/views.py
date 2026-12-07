@@ -30,9 +30,11 @@ from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.drf.throttling import PublicQuoteSubmitThrottle, PublicReadThrottle, PublicScoringThrottle
 from core.errors import AppError
+from core.models import TrashItem
+from core.trash import soft_delete_to_trash
 from pricing.models import RateCard
 from quotes import services
-from quotes.models import QuoteRequest
+from quotes.models import Quote, QuoteRequest
 from scoring.serializers import ScoringBatchSerializer
 from scoring.services import score_options
 from scoring.views import batch_response
@@ -104,11 +106,12 @@ class PublicQuoteRequestTrackView(PublicView):
         return response
 
 
-INBOX_ROLES = HasRole("ADMIN", "COMMERCIAL")  # données personnelles des prospects : pas VIEWER
+INBOX_ROLES = HasRole("ADMIN", "COMMERCIAL")  # modifier une demande : pas le DG
+INBOX_READERS = HasRole("ADMIN", "COMMERCIAL", "DG")  # le DG consulte les demandes sans les modifier
 
 
 class InboxListView(APIView):
-    permission_classes = [INBOX_ROLES]
+    permission_classes = [INBOX_READERS]
 
     def get(self, request):
         query = InboxQuerySerializer(data=request.query_params)
@@ -177,6 +180,26 @@ class InboxStatusView(APIView):
                     after={"status": new_status},
                 )
         return Response({"reference": qr.reference, "status": qr.status})
+
+
+class InboxDeleteView(APIView):
+    """Supprime une demande : elle va dans la corbeille (zone « Demandes de devis »)."""
+
+    permission_classes = [INBOX_ROLES]
+
+    def delete(self, request, reference):
+        with transaction.atomic():
+            qr = get_object_or_404(
+                QuoteRequest.objects.select_for_update(), reference=reference, deleted_at__isnull=True
+            )
+            if qr.quotes.filter(status__in=(Quote.Status.SENT, Quote.Status.ACCEPTED)).exists():
+                raise AppError(409, "REQUEST_IN_USE", "Cette demande a un devis envoyé ou accepté : "
+                               "refusez ou annulez d'abord ce devis.")
+            soft_delete_to_trash(qr, kind=TrashItem.Kind.QUOTE_REQUEST, user=request.user,
+                                 label=f"Demande {qr.reference} · {qr.advertiser.company_name}")
+            write_audit("VISITOR_REQUEST_DELETED", entity="quote_request", entity_id=qr.id, user=request.user,
+                        request=request, before={"reference": qr.reference, "status": qr.status})
+        return Response(status=204)
 
 
 class InboxConvertView(APIView):

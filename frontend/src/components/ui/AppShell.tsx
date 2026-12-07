@@ -22,6 +22,8 @@ export function GtvLogo({ compact = false }: { compact?: boolean }) {
   );
 }
 
+const ROLE_LABELS: Record<string, string> = { ADMIN: 'Administrateur', COMMERCIAL: 'Commercial', DG: 'Directeur général · lecture seule' };
+
 export function AppShell({
   children,
   title,
@@ -43,18 +45,19 @@ export function AppShell({
     useSimulatorStore.getState().reset(); // pas de plan d'un autre compte après reconnexion
     await logout();
   };
-  const writer = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN';
+  // Le DG voit les mêmes écrans que l'équipe commerciale, mais ne peut rien y modifier.
+  const reader = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN' || user?.role === 'DG';
   const links: Array<[string, string, boolean]> = [
     ['/tableau-de-bord', 'Tableau de bord', true],
-    ['/demandes-visiteurs', 'Demandes', writer],
+    ['/demandes-visiteurs', 'Demandes', reader],
     ['/devis', 'Devis', true],
     ['/projects', 'Commandes', true],
     ['/disponibilites', 'Disponibilités', true],
     ['/conducteur', 'Conducteur', true],
     ['/factures', 'Factures', true],
     ['/clients', 'Clients', true],
-    ['/messages', 'Messages', writer],
-    ['/corbeille', 'Corbeille', writer],
+    ['/messages', 'Messages', reader],
+    ['/corbeille', 'Corbeille', reader],
     ['/admin', 'Administration', user?.role === 'ADMIN'],
   ];
   const isActive = (path: string) => location.pathname.startsWith(path);
@@ -84,7 +87,7 @@ export function AppShell({
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:pl-2 sm:gap-3">
           <div className="hidden whitespace-nowrap text-right 2xl:block">
             <div className="text-sm font-semibold text-slate-800">{user?.name ?? 'Utilisateur'}</div>
-            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{user?.role}</div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{ROLE_LABELS[user?.role ?? ''] ?? user?.role}</div>
           </div>
           <button
             type="button"

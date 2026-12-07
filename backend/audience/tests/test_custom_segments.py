@@ -32,7 +32,7 @@ def test_nouveau_segment_visible_dans_tous_les_menus():
 
 def test_nom_vide_refuse_et_lecture_seule_ne_cree_pas():
     assert client_for(create_user(Role.ADMIN)).post("/api/audience/segments", {"name": "   "}).status_code == 400
-    r = client_for(create_user(Role.VIEWER)).post("/api/audience/segments", {"name": "X"})
+    r = client_for(create_user(Role.DG)).post("/api/audience/segments", {"name": "X"})
     assert r.status_code == 403
 
 

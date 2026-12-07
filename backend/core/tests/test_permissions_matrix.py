@@ -7,15 +7,15 @@ Deux garde-fous complémentaires :
    nouvelle route non déclarée dans ``POLICY`` fait échouer la suite : impossible d'ajouter un
    endpoint sans décider qui peut l'appeler.
 2. ``test_matrice_des_acces`` : pour chaque route et CHAQUE méthode HTTP qu'elle implémente, on
-   appelle avec un visiteur anonyme, puis un ADMIN, un COMMERCIAL et un VIEWER connectés, et l'on
+   appelle avec un visiteur anonyme, puis un ADMIN, un COMMERCIAL et un DG connectés, et l'on
    vérifie que l'accès est accepté ou refusé selon la politique (401 anonyme, 403 rôle
    insuffisant). Un accès « accepté » signifie simplement que la permission ne bloque pas : la
    réponse peut ensuite être 400/404/405 puisque les paramètres sont factices.
 
 Politiques :
     PUBLIC          tout le monde, y compris anonyme
-    AUTHENTICATED   tout utilisateur connecté (ADMIN, COMMERCIAL, VIEWER)
-    WRITERS         ADMIN + COMMERCIAL ; VIEWER lecture seule
+    AUTHENTICATED   tout utilisateur connecté (ADMIN, COMMERCIAL, DG)
+    WRITERS         ADMIN + COMMERCIAL ; DG lecture seule
     ADMIN           ADMIN uniquement
     PORTAL          espace client : session CLIENT obligatoire ; anonyme ET comptes GTV -> 401
 Une route peut avoir une politique par méthode (ex. ``GET`` ouvert, ``POST`` réservé).
@@ -34,13 +34,15 @@ pytestmark = pytest.mark.django_db
 PUBLIC = "public"
 AUTHENTICATED = "authenticated"
 WRITERS = "writers"
+READERS = "readers"  # lecture : ADMIN, COMMERCIAL et DG ; écriture réservée à WRITERS
 ADMIN = "admin"
 PORTAL = "portal"
 
 ALLOWED_ROLES = {
-    PUBLIC: {None, Role.ADMIN, Role.COMMERCIAL, Role.VIEWER},
-    AUTHENTICATED: {Role.ADMIN, Role.COMMERCIAL, Role.VIEWER},
+    PUBLIC: {None, Role.ADMIN, Role.COMMERCIAL, Role.DG},
+    AUTHENTICATED: {Role.ADMIN, Role.COMMERCIAL, Role.DG},
     WRITERS: {Role.ADMIN, Role.COMMERCIAL},
+    READERS: {Role.ADMIN, Role.COMMERCIAL, Role.DG},
     ADMIN: {Role.ADMIN},
     PORTAL: set(),
 }
@@ -69,8 +71,10 @@ POLICY: dict[str, str | dict[str, str]] = {
     "admin-rate-card-line": ADMIN,
     "assistant-offers": ADMIN,
     "assistant-offer": ADMIN,
-    "trash": WRITERS,
+    "trash": READERS,
     "trash-restore": WRITERS,
+    "trash-item": WRITERS,
+    "trash-empty": WRITERS,
     "audience-segments": {"get": AUTHENTICATED, "post": WRITERS},
     "audience-segments-all": AUTHENTICATED,
     "scoring-batch": AUTHENTICATED,
@@ -95,7 +99,8 @@ POLICY: dict[str, str | dict[str, str]] = {
     "public-scoring-batch": PUBLIC,
     "public-quote-create": PUBLIC,
     "public-quote-track": PUBLIC,
-    "visitor-inbox": WRITERS,
+    "visitor-inbox": READERS,
+    "visitor-inbox-delete": WRITERS,
     "visitor-inbox-status": WRITERS,
     "visitor-inbox-convert": WRITERS,
     "visitor-inbox-quote": WRITERS,
@@ -134,8 +139,9 @@ POLICY: dict[str, str | dict[str, str]] = {
     "payment-cancel": ADMIN,
     "admin-billing-settings": ADMIN,
     "sales-dashboard": AUTHENTICATED,
-    "message-threads": WRITERS,
-    "client-messages": WRITERS,
+    "message-threads": READERS,
+    "client-messages": {"get": READERS, "post": WRITERS},
+    "client-portal-access": ADMIN,
     # espace client (partie R5) : connexion publique, le reste exige la session client
     "portal-login-request": PUBLIC,
     "portal-login": PUBLIC,
@@ -161,7 +167,7 @@ POLICY: dict[str, str | dict[str, str]] = {
 }
 
 METHODS = ("get", "post", "put", "patch", "delete")
-ROLES = (None, Role.ADMIN, Role.COMMERCIAL, Role.VIEWER)
+ROLES = (None, Role.ADMIN, Role.COMMERCIAL, Role.DG)
 
 
 # ── découverte des routes ────────────────────────────────────────────────────
@@ -200,6 +206,9 @@ def url_for(name: str) -> str:
         "assistant-offers": {"card_id": some_uuid},
         "assistant-offer": {"card_id": some_uuid, "line_id": some_uuid},
         "trash-restore": {"item_id": some_uuid},
+        "trash-item": {"item_id": some_uuid},
+        "client-portal-access": {"client_id": some_uuid},
+        "visitor-inbox-delete": {"reference": "DEM-2026-0001"},
         "admin-client-active": {"client_id": some_uuid},
         "admin-client-detail": {"client_id": some_uuid},
         "admin-import-rate-lines": {"card_id": some_uuid},
@@ -289,7 +298,7 @@ def clients(db):
         None: client_for(),
         Role.ADMIN: client_for(create_user(Role.ADMIN)),
         Role.COMMERCIAL: client_for(create_user(Role.COMMERCIAL)),
-        Role.VIEWER: client_for(create_user(Role.VIEWER)),
+        Role.DG: client_for(create_user(Role.DG)),
     }
 
 
@@ -327,11 +336,11 @@ def test_un_compte_desactive_perd_l_acces_meme_avec_une_session_ouverte():
 
 
 def test_le_role_est_lu_en_base_a_chaque_requete():
-    """Rétrograder un ADMIN en VIEWER prend effet immédiatement, sans reconnexion."""
+    """Rétrograder un ADMIN en DG prend effet immédiatement, sans reconnexion."""
     admin = create_user(Role.ADMIN)
     create_user(Role.ADMIN)
     client = client_for(admin)
     assert client.get("/api/admin/rate-cards").status_code == 200
-    admin.role = Role.VIEWER
+    admin.role = Role.DG
     admin.save()
     assert client.get("/api/admin/rate-cards").status_code == 403

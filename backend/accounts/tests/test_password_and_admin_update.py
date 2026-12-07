@@ -43,13 +43,13 @@ def test_autres_sessions_invalidees():
     ],
 )
 def test_validation(payload, field):
-    r = client_for(create_user(Role.VIEWER)).post("/api/auth/password", payload)
+    r = client_for(create_user(Role.DG)).post("/api/auth/password", payload)
     assert r.status_code == 400
     assert r.json()["error"]["message"].startswith(field)
 
 
 def test_csrf_exige(api_csrf):
-    api_csrf.login_as(create_user(Role.VIEWER))
+    api_csrf.login_as(create_user(Role.DG))
     r = api_csrf.post("/api/auth/password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD})
     assert r.status_code == 403 and r.json()["error"]["code"] == "CSRF_FAILED"
 
@@ -57,7 +57,7 @@ def test_csrf_exige(api_csrf):
 # ── PATCH /admin/users/:id ───────────────────────────────────────────────────
 def test_admin_change_nom_role_et_reinitialise_le_mot_de_passe():
     admin = create_user(Role.ADMIN)
-    target = create_user(Role.VIEWER)
+    target = create_user(Role.DG)
     target_session = client_for(target)
     r = client_for(admin).patch(
         f"/api/admin/users/{target.id}",
@@ -75,7 +75,7 @@ def test_admin_change_nom_role_et_reinitialise_le_mot_de_passe():
 
 def test_dernier_admin_ne_peut_pas_etre_retrograde():
     admin = create_user(Role.ADMIN)
-    r = client_for(admin).patch(f"/api/admin/users/{admin.id}", {"role": "VIEWER"})
+    r = client_for(admin).patch(f"/api/admin/users/{admin.id}", {"role": "DG"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "LAST_ADMIN"
 
 

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def viewer():
-    return create_user(Role.VIEWER)
+    return create_user(Role.DG)
 
 
 def test_segments_par_option_distincts_et_tries(viewer):

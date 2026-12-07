@@ -481,7 +481,7 @@ function UsersPanel({
         </label>
         <label className="block text-xs font-bold text-slate-600">Rôle
           <select value={role} onChange={(event) => setRole(event.target.value as AdminUserDto['role'])} className="form-control mt-1.5">
-            <option value="COMMERCIAL">Commercial</option><option value="VIEWER">Lecture seule</option><option value="ADMIN">Administrateur</option>
+            <option value="COMMERCIAL">Commercial</option><option value="DG">Directeur général (lecture seule)</option><option value="ADMIN">Administrateur</option>
           </select>
         </label>
         <label className="block text-xs font-bold text-slate-600">Mot de passe initial
@@ -578,7 +578,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function roleLabel(role: AdminUserDto['role']): string {
-  return role === 'ADMIN' ? 'Administrateur' : role === 'COMMERCIAL' ? 'Commercial' : 'Lecture seule';
+  return role === 'ADMIN' ? 'Administrateur' : role === 'COMMERCIAL' ? 'Commercial' : 'Directeur général (lecture seule)';
 }
 
 function daypartLabel(daypart: string): string {

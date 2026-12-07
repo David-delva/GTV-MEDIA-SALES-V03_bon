@@ -10,7 +10,7 @@ def test_formats_actifs_uniquement_et_dto():
     spot = create_format("SPOT_30S", "SPOT", 30, label="Spot 30 s")
     create_format("OLD", is_active=False)
     parrain = create_format("PARRAIN", "PARRAINAGE", None, label="Parrainage")
-    r = client_for(create_user(Role.VIEWER)).get("/api/formats")
+    r = client_for(create_user(Role.DG)).get("/api/formats")
     assert r.status_code == 200
     data = r.json()["data"]
     assert {f["code"] for f in data} == {"SPOT_30S", "PARRAIN"}

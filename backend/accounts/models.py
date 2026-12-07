@@ -19,7 +19,7 @@ from core.models import UUIDModel
 class Role(models.TextChoices):
     ADMIN = "ADMIN", "Administrateur"
     COMMERCIAL = "COMMERCIAL", "Commercial"
-    VIEWER = "VIEWER", "Lecteur"
+    DG = "DG", "Directeur général"
 
 
 class LastAdminError(AppError):
@@ -51,7 +51,7 @@ class UserManager(BaseUserManager):
         return user
 
     def create_user(self, email, password=None, **extra_fields):
-        extra_fields.setdefault("role", Role.VIEWER)  # moindre privilège par défaut
+        extra_fields.setdefault("role", Role.DG)  # moindre privilège par défaut
         extra_fields.setdefault("is_superuser", False)
         return self._create_user(email, password, **extra_fields)
 

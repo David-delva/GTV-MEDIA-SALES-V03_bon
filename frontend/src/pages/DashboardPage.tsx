@@ -1,4 +1,4 @@
-import { ExportButtons } from '../components/ui/TableTools';
+import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
@@ -61,7 +61,15 @@ export function DashboardPage() {
     return () => { alive = false; };
   }, [period, ownerId, group]);
 
+  const [detail, setDetail] = useState(false);
   const k = data?.kpis;
+  const overdue = useShowMore(data?.overdueInvoices ?? [], 5);
+  const todo = useShowMore([
+    ...(data?.expiringQuotes ?? []).map((row) => ({ kind: 'quote' as const, row })),
+    ...(data?.upcomingFollowUps ?? []).map((row) => ({ kind: 'followUp' as const, row })),
+  ], 5);
+  const sellersMore = useShowMore(data?.byCommercial ?? []);
+  const activity = useShowMore(data?.recentActivity ?? [], 5);
   const periodLabel = PERIODS.find(([key]) => key === period)?.[1] ?? '';
 
   return (
@@ -88,15 +96,12 @@ export function DashboardPage() {
         {error && <Alert>{error}</Alert>}
         {!data || !k ? (loading ? <Loading label="Calcul des indicateurs…" /> : null) : (
           <div className={`space-y-5 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            {/* L'essentiel : 4 chiffres, ce qui demande une action, l'évolution et les meilleurs clients. */}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiTile label="Facturé net" value={fcfa(k.invoiced)} delta={k.invoicedDeltaPct} hint={`vs période précédente · HT ${fcfa(k.invoicedHt)}`} />
-              <KpiTile label="Encaissé" value={fcfa(k.collected)} delta={k.collectedDeltaPct} hint={k.collectionRate !== null ? `taux d’encaissement ${pct(k.collectionRate)}` : undefined} />
-              <KpiTile label="Reste à encaisser" value={fcfa(k.outstanding)} hint={k.avgCollectionDays !== null ? `délai moyen ${k.avgCollectionDays} j` : 'toutes factures ouvertes'} />
+              <KpiTile label="Encaissé" value={fcfa(k.collected)} delta={k.collectedDeltaPct} hint={`reste à encaisser ${fcfa(k.outstanding)}`} />
               <KpiTile label="Impayés en retard" value={fcfa(k.overdueAmount)} hint={`${k.overdueCount} facture(s)`} tone={k.overdueCount > 0 ? 'alert' : 'default'} />
-              <KpiTile label="Devis envoyés" value={String(k.quotesSent)} hint={`${k.quotesAccepted} accepté(s) sur la période`} />
-              <KpiTile label="Taux de conversion" value={pct(k.conversionRate)} hint="acceptés / (acceptés + refusés + expirés)" />
-              <KpiTile label="Panier moyen" value={fcfa(k.averageDeal)} hint="devis acceptés" />
-              <KpiTile label="Devis en attente" value={fcfa(k.pipelineValue)} hint={`${k.pipelineCount} devis · ${k.openProjects} commande(s) en cours`} />
+              <KpiTile label="Devis en attente" value={fcfa(k.pipelineValue)} hint={`${k.pipelineCount} devis · conversion ${pct(k.conversionRate)}`} />
             </div>
 
             {k.visitorRequestsPending > 0 && (
@@ -134,85 +139,16 @@ export function DashboardPage() {
                   ]}
                 />
               </Card>
-              <Card title="Ancienneté des créances">
-                <HBarList
-                  items={data.aging.map((a) => ({ label: a.label, value: a.amount }))}
-                  empty="Aucune facture à encaisser."
-                />
-                <p className="mt-3 text-[11px] text-slate-400">Reste dû des factures ouvertes, selon le retard par rapport à l’échéance.</p>
-              </Card>
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-3">
-              <Card title={`Tunnel de vente · ${periodLabel}`} className="lg:col-span-1">
-                <FunnelChart steps={data.pipelineFunnel} />
-              </Card>
-              <Card title="Devis par statut">
-                <DonutChart items={data.quotesByStatus.map((q) => ({ label: q.label, value: q.count }))} format={(v) => String(v)} centerLabel="Devis" empty="Aucun devis sur la période." />
-              </Card>
-              <Card title="Modes de paiement">
-                <DonutChart items={data.paymentMethods.map((m) => ({ label: m.label, value: m.amount }))} centerLabel="Encaissé" empty="Aucun encaissement sur la période." />
-              </Card>
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-2">
               <Card title={`Meilleurs clients · ${periodLabel}`}>
-                <HBarList items={data.topClients.map((c) => ({ label: c.name, value: c.amount }))} sub={(i) => `${data.topClients[i].count} fact.`} />
-              </Card>
-              <Card title="Ventes par format (HT)">
-                <HBarList items={data.byFormat.map((f) => ({ label: f.label, value: f.amount }))} sub={(i) => `${data.byFormat[i].spots} passages`} />
+                <HBarList items={data.topClients.slice(0, 5).map((c) => ({ label: c.name, value: c.amount }))} sub={(i) => `${data.topClients[i].count} fact.`} />
               </Card>
             </div>
-
-            <div className="grid gap-5 lg:grid-cols-3">
-              <Card title="Commandes par étape">
-                <HBarList items={data.funnel.map((f) => ({ label: f.label, value: f.count }))} format={(v) => String(v)} empty="Aucune commande." />
-              </Card>
-              <Card title="Ventes par chaîne (HT)">
-                <DonutChart items={data.byChannel.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" />
-              </Card>
-              <Card title="Ventes par tranche horaire (HT)">
-                <DonutChart items={data.byDaypart.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" />
-              </Card>
-            </div>
-
-            {data.byCommercial.length > 0 && (
-              <Card title={`Performance par commercial · ${periodLabel}`}>
-                <ExportButtons title="Performance par commercial" rows={data.byCommercial} className="mb-2" columns={[
-                  ['Commercial', (c) => c.name], ['Facturé', (c) => c.invoiced], ['Encaissé', (c) => c.collected],
-                  ['Devis gagnés', (c) => c.won], ['Conversion (%)', (c) => c.conversionRate], ['Commandes en cours', (c) => c.openProjects],
-                ]} />
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-sm">
-                    <thead className="text-left text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                      <tr><th className="py-2 pr-3">Commercial</th><th className="py-2 pr-3 text-right">Facturé</th><th className="py-2 pr-3 text-right">Encaissé</th><th className="py-2 pr-3 text-right">Devis gagnés</th><th className="py-2 pr-3 text-right">Conversion</th><th className="py-2 text-right">Commandes en cours</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {data.byCommercial.map((c) => (
-                        <tr key={c.userId}>
-                          <td className="py-2 pr-3 font-semibold text-slate-800">{c.name}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{fcfa(c.invoiced)}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{fcfa(c.collected)}</td>
-                          <td className="py-2 pr-3 text-right">{c.won}</td>
-                          <td className="py-2 pr-3 text-right">{pct(c.conversionRate)}</td>
-                          <td className="py-2 text-right">{c.openProjects}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            )}
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Card title="Factures en retard" action={<Link to="/factures?filter=overdue" className="text-xs font-bold text-[#0055B8] hover:underline">Toutes</Link>}>
-                <ExportButtons title="Factures en retard" rows={data.overdueInvoices} className="mb-2" columns={[
-                  ['Facture', (i) => i.reference], ['Client', (i) => i.clientName], ['Échéance', (i) => fdate(i.dueDate)],
-                  ['Jours de retard', (i) => i.daysOverdue], ['Reste dû', (i) => i.balanceDue],
-                ]} />
                 {data.overdueInvoices.length === 0 ? <p className="text-sm text-slate-500">Aucune facture en retard.</p> : (
                   <ul className="divide-y divide-slate-100">
-                    {data.overdueInvoices.map((i) => (
+                    {overdue.visible.map((i) => (
                       <li key={i.id} className="flex items-center gap-3 py-2 text-sm">
                         <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
                         <span className="min-w-0 flex-1 truncate text-slate-600">{i.clientName}</span>
@@ -222,45 +158,114 @@ export function DashboardPage() {
                     ))}
                   </ul>
                 )}
+                <ShowMore more={overdue} />
               </Card>
               <Card title="À faire cette semaine">
                 {data.expiringQuotes.length === 0 && data.upcomingFollowUps.length === 0 ? (
                   <p className="text-sm text-slate-500">Rien d’urgent : aucun devis n’expire et aucune relance n’est due sous 7 jours.</p>
                 ) : (
                   <ul className="divide-y divide-slate-100 text-sm">
-                    {data.expiringQuotes.map((q) => (
-                      <li key={q.id} className="flex items-center gap-3 py-2">
+                    {todo.visible.map((t) => t.kind === 'quote' ? (
+                      <li key={`q-${t.row.id}`} className="flex items-center gap-3 py-2">
                         <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">Devis</span>
-                        <Link to={`/devis/${q.id}`} className="min-w-0 flex-1 truncate hover:underline">{q.reference} · {q.clientName}</Link>
-                        <span className="text-xs text-slate-500">expire le {fdate(q.validUntil)}</span>
+                        <Link to={`/devis/${t.row.id}`} className="min-w-0 flex-1 truncate hover:underline">{t.row.reference} · {t.row.clientName}</Link>
+                        <span className="text-xs text-slate-500">expire le {fdate(t.row.validUntil)}</span>
                       </li>
-                    ))}
-                    {data.upcomingFollowUps.map((f) => (
-                      <li key={f.id} className="flex items-center gap-3 py-2">
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${f.late ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>Relance</span>
-                        <Link to={`/projects/${f.projectId}`} className="min-w-0 flex-1 truncate hover:underline">{f.note}</Link>
-                        <span className={`text-xs ${f.late ? 'font-bold text-red-700' : 'text-slate-500'}`}>{f.late ? 'en retard · ' : ''}{fdate(f.dueDate)}</span>
+                    ) : (
+                      <li key={`f-${t.row.id}`} className="flex items-center gap-3 py-2">
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${t.row.late ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>Relance</span>
+                        <Link to={`/projects/${t.row.projectId}`} className="min-w-0 flex-1 truncate hover:underline">{t.row.note}</Link>
+                        <span className={`text-xs ${t.row.late ? 'font-bold text-red-700' : 'text-slate-500'}`}>{t.row.late ? 'en retard · ' : ''}{fdate(t.row.dueDate)}</span>
                       </li>
                     ))}
                   </ul>
                 )}
+                <ShowMore more={todo} />
               </Card>
             </div>
 
-            <Card title="Activité récente">
-              {data.recentActivity.length === 0 ? <p className="text-sm text-slate-500">Aucune activité.</p> : (
-                <ul className="divide-y divide-slate-100 text-sm">
-                  {data.recentActivity.map((a) => (
-                    <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
-                      <span className="font-semibold text-slate-800">{a.label}</span>
-                      {a.reference && <span className="font-mono text-xs text-slate-500">{a.reference}</span>}
-                      <span className="text-xs text-slate-500">par {a.userName}</span>
-                      <span className="ml-auto text-xs text-slate-400">{fdatetime(a.occurredAt)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+            {data.byCommercial.length > 0 && (
+              <Card title={`Performance par commercial · ${periodLabel}`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[620px] text-sm">
+                    <thead className="text-left text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      <tr><th className="py-2 pr-3">Commercial</th><th className="py-2 pr-3 text-right">Facturé</th><th className="py-2 pr-3 text-right">Encaissé</th><th className="py-2 pr-3 text-right">Devis gagnés</th><th className="py-2 pr-3 text-right">Conversion</th><th className="py-2 text-right">Commandes en cours</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sellersMore.visible.map((c) => (
+                        <tr key={c.userId}>
+                          <td className="py-2 pr-3 font-semibold text-slate-800">{c.name}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{fcfa(c.invoiced)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{fcfa(c.collected)}</td>
+                          <td className="py-2 pr-3 text-right">{c.won}</td>
+                          <td className="py-2 pr-3 text-right">{pct(c.conversionRate)}</td>
+                          <td className="py-2 text-right">{c.openProjects}</td>
+                        </tr>
+                      ))}
+                      <ShowMore more={sellersMore} colSpan={6} />
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Le reste des analyses est replié : disponible, mais hors du chemin. */}
+            <div className="text-center">
+              <button type="button" aria-expanded={detail} onClick={() => setDetail(!detail)}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:border-[#0055B8] hover:text-[#0055B8]">
+                {detail ? 'Masquer les analyses détaillées' : 'Voir les analyses détaillées'}
+              </button>
+            </div>
+
+            {detail && (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <KpiTile label="Reste à encaisser" value={fcfa(k.outstanding)} hint={k.avgCollectionDays !== null ? `délai moyen ${k.avgCollectionDays} j` : 'toutes factures ouvertes'} />
+                  <KpiTile label="Taux d’encaissement" value={k.collectionRate !== null ? pct(k.collectionRate) : '—'} />
+                  <KpiTile label="Devis envoyés" value={String(k.quotesSent)} hint={`${k.quotesAccepted} accepté(s) sur la période`} />
+                  <KpiTile label="Panier moyen" value={fcfa(k.averageDeal)} hint={`${k.openProjects} commande(s) en cours`} />
+                </div>
+                <div className="grid gap-5 lg:grid-cols-3">
+                  <Card title={`Tunnel de vente · ${periodLabel}`}><FunnelChart steps={data.pipelineFunnel} /></Card>
+                  <Card title="Devis par statut">
+                    <DonutChart items={data.quotesByStatus.map((q) => ({ label: q.label, value: q.count }))} format={(v) => String(v)} centerLabel="Devis" empty="Aucun devis sur la période." />
+                  </Card>
+                  <Card title="Modes de paiement">
+                    <DonutChart items={data.paymentMethods.map((m) => ({ label: m.label, value: m.amount }))} centerLabel="Encaissé" empty="Aucun encaissement sur la période." />
+                  </Card>
+                </div>
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <Card title="Ancienneté des créances">
+                    <HBarList items={data.aging.map((a) => ({ label: a.label, value: a.amount }))} empty="Aucune facture à encaisser." />
+                  </Card>
+                  <Card title="Ventes par format (HT)">
+                    <HBarList items={data.byFormat.map((f) => ({ label: f.label, value: f.amount }))} sub={(i) => `${data.byFormat[i].spots} passages`} />
+                  </Card>
+                </div>
+                <div className="grid gap-5 lg:grid-cols-3">
+                  <Card title="Commandes par étape">
+                    <HBarList items={data.funnel.map((f) => ({ label: f.label, value: f.count }))} format={(v) => String(v)} empty="Aucune commande." />
+                  </Card>
+                  <Card title="Ventes par chaîne (HT)"><DonutChart items={data.byChannel.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" /></Card>
+                  <Card title="Ventes par tranche horaire (HT)"><DonutChart items={data.byDaypart.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" /></Card>
+                </div>
+                <Card title="Activité récente">
+                  {data.recentActivity.length === 0 ? <p className="text-sm text-slate-500">Aucune activité.</p> : (
+                    <ul className="divide-y divide-slate-100 text-sm">
+                      {activity.visible.map((a) => (
+                        <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+                          <span className="font-semibold text-slate-800">{a.label}</span>
+                          {a.reference && <span className="font-mono text-xs text-slate-500">{a.reference}</span>}
+                          <span className="text-xs text-slate-500">par {a.userName}</span>
+                          <span className="ml-auto text-xs text-slate-400">{fdatetime(a.occurredAt)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <ShowMore more={activity} />
+                </Card>
+              </div>
+            )}
           </div>
         )}
       </main>

@@ -335,6 +335,9 @@ export interface TrashItemDto {
   id: string;
   kind: string;
   kindLabel: string;
+  /** Zone d'origine : la corbeille range les éléments par zone. */
+  zone: string;
+  zoneLabel: string;
   label: string;
   deletedAt: string;
   deletedByName: string | null;
@@ -343,6 +346,10 @@ export interface TrashItemDto {
 export const trashApi = {
   list: () => request<TrashItemDto[]>('/trash'),
   restore: (id: string) => request<{ kind: string; label: string }>(`/trash/${id}/restore`, { method: 'POST' }),
+  /** Suppression définitive : l'élément ne pourra plus être restauré. */
+  purge: (id: string) => request<void>(`/trash/${id}`, { method: 'DELETE' }),
+  /** Vide toute la corbeille, ou une seule zone. */
+  empty: (zone?: string) => request<{ deleted: number }>('/trash/empty', { method: 'POST', body: JSON.stringify({ zone }) }),
 };
 
 // ── Scoring ───────────────────────────────────────────────────────────────────
@@ -409,6 +416,8 @@ export const clientsApi = {
   /** Fiches complètes pour le tableau des clients (tous rôles). */
   listDetails: () => request<AdminClientDto[]>('/clients?details=1'),
   importExcel: (file: File) => importExcel('/import/clients', file),
+  /** ADMIN : ouvre l'espace client de l'entreprise, en consultation seule. */
+  openPortal: (id: string) => request<{ clientId: string; name: string }>(`/clients/${id}/portal-access`, { method: 'POST' }),
   update: (id: string, payload: { name?: string; sector?: string | null }) =>
     request<AdminClientDto>(`/admin/clients/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   setActive: (id: string, isActive: boolean) =>
@@ -668,6 +677,8 @@ export const visitorApi = {
     track: (token: string) =>
       request<VisitorTrackedRequest>(`/public/quote-requests/${encodeURIComponent(token)}`),
     inbox: () => request<VisitorInboxItem[]>('/visitor/quote-requests'),
+    remove: (reference: string) =>
+      request<void>(`/visitor/quote-requests/${encodeURIComponent(reference)}`, { method: 'DELETE' }),
     convert: (reference: string, payload: { clientId?: string | null; title?: string }) =>
       request<{ projectId: string; projectReference: string; clientId: string; skippedLines: number }>(
         `/visitor/quote-requests/${encodeURIComponent(reference)}/convert`,

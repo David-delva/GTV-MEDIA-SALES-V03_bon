@@ -348,10 +348,11 @@ def test_boite_de_reception_exclut_les_demandes_supprimees(ctx, inbox):
     assert inbox[0] not in {i["reference"] for i in items}
 
 
-def test_boite_de_reception_reservee_au_personnel_commercial(ctx, inbox):
+def test_boite_de_reception_modifiable_par_le_personnel_commercial_seulement(ctx, inbox):
     assert client_for().get("/api/visitor/quote-requests").status_code == 401
-    viewer = client_for(create_user(Role.VIEWER))  # données personnelles de prospects
-    assert viewer.get("/api/visitor/quote-requests").status_code == 403
+    viewer = client_for(create_user(Role.DG))  # le DG consulte les demandes, sans les modifier
+    assert viewer.get("/api/visitor/quote-requests").status_code == 200
+    assert viewer.delete(f"/api/visitor/quote-requests/{inbox[0]}").status_code == 403
     assert viewer.patch(f"/api/visitor/quote-requests/{inbox[0]}/status", {"status": "CLOS"}).status_code == 403
 
 

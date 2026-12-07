@@ -59,7 +59,7 @@ export function UserEditDialog({
           Rôle
           <select value={role} disabled={isSelf} onChange={(e) => setRole(e.target.value as AdminUserDto['role'])} className="form-control mt-1.5 disabled:bg-slate-100">
             <option value="COMMERCIAL">Commercial</option>
-            <option value="VIEWER">Lecture seule</option>
+            <option value="DG">Directeur général (lecture seule)</option>
             <option value="ADMIN">Administrateur</option>
           </select>
           {isSelf && <span className="mt-1 block text-xs font-normal text-slate-400">Vous ne pouvez pas modifier votre propre rôle.</span>}

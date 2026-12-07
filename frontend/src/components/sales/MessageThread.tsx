@@ -13,12 +13,15 @@ export function MessageThread({
   onSend,
   allowInternal = false,
   emptyHint,
+  readOnly = false,
 }: {
   messages: MessageDto[];
   viewer: 'STAFF' | 'CLIENT';
   onSend: (body: string, isInternal: boolean) => Promise<void>;
   allowInternal?: boolean;
   emptyHint?: string;
+  /** Consultation seule (DG) : pas de zone d'écriture. */
+  readOnly?: boolean;
 }) {
   const [body, setBody] = useState('');
   const [internal, setInternal] = useState(false);
@@ -68,7 +71,7 @@ export function MessageThread({
         ))}
         <div ref={endRef} />
       </div>
-      <form onSubmit={submit} className="mt-3 space-y-2">
+      {!readOnly && <form onSubmit={submit} className="mt-3 space-y-2">
         {error && <Alert>{error}</Alert>}
         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={4000} aria-label="Votre message"
           placeholder="Écrire un message…" className="form-control" />
@@ -81,7 +84,7 @@ export function MessageThread({
           ) : <span />}
           <button type="submit" className="btn-primary" disabled={sending || !body.trim()}>{sending ? 'Envoi…' : 'Envoyer'}</button>
         </div>
-      </form>
+      </form>}
     </div>
   );
 }

@@ -25,5 +25,6 @@ urlpatterns = [
     path("portal/requests", views.PortalRequestListView.as_view(), name="portal-requests"),
     path("portal/messages", views.PortalMessagesView.as_view(), name="portal-messages"),
     path("messages/threads", views.MessageThreadsView.as_view(), name="message-threads"),
+    path("clients/<uuid:client_id>/portal-access", views.ClientPortalAccessView.as_view(), name="client-portal-access"),
     path("clients/<uuid:client_id>/messages", views.ClientMessagesView.as_view(), name="client-messages"),
 ]

@@ -97,7 +97,7 @@ def test_liste_des_simulations_recentes_en_tete(ctx):
     url = f"/api/projects/{ctx['project'].id}/simulations"
     c.post(url, {"label": "v1", "lines": [_line(ctx)]})
     c.post(url, {"label": "v2", "lines": [_line(ctx), _line(ctx, "b")]})
-    data = client_for(create_user(Role.VIEWER)).get(url).json()["data"]
+    data = client_for(create_user(Role.DG)).get(url).json()["data"]
     assert [s["label"] for s in data] == ["v2", "v1"]
 
 
@@ -134,7 +134,7 @@ def test_plan_vide_accepte_et_projet_soumis_refuse(ctx):
 
 
 def test_lecteur_ne_peut_pas_enregistrer(ctx):
-    r = client_for(create_user(Role.VIEWER)).post(
+    r = client_for(create_user(Role.DG)).post(
         f"/api/projects/{ctx['project'].id}/simulations", {"lines": [_line(ctx)]}
     )
     assert r.status_code == 403
