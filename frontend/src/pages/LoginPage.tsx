@@ -92,7 +92,7 @@ export function LoginPage() {
             <div className="mb-7">
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#009a44]">Connexion sécurisée</p>
               <h2 className="text-3xl font-bold tracking-tight text-slate-900">Bienvenue</h2>
-              <p className="mt-2 text-sm text-slate-500">Accédez à votre espace commercial GTV.</p>
+              <p className="mt-2 text-sm text-slate-500">Administrateurs, commerciaux et direction : connectez-vous avec votre compte GTV. Votre accès dépend de votre rôle.</p>
             </div>
 
             <form onSubmit={handleSubmit} className="surface-card space-y-5 p-6 sm:p-8" noValidate>
@@ -108,7 +108,7 @@ export function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="form-control"
-                  placeholder="commercial@gtv.ga"
+                  placeholder="prenom.nom@gtv.ga"
                 />
               </div>
 

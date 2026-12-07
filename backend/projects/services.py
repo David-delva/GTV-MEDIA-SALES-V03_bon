@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 
-from accounts.models import Role
+from accounts.models import Role, accessible_owner_ids
 from core.audit import write_audit
 from core.errors import AppError
 from core.models import Setting
@@ -37,7 +37,7 @@ def visible_projects(user) -> QuerySet[Project]:
     pas son existence."""
     qs = Project.objects.select_related("client", "owner")
     if user.role == Role.COMMERCIAL:
-        qs = qs.filter(owner=user)
+        qs = qs.filter(owner_id__in=accessible_owner_ids(user))
     return qs
 
 
@@ -50,7 +50,7 @@ def get_visible_project(user, project_id, *, for_update: bool = False) -> Projec
 
 def ensure_can_write(user, project: Project) -> None:
     """ADMIN : tout. COMMERCIAL : ses projets (déjà garanti par la visibilité). DG : rien."""
-    if user.role == Role.ADMIN or (user.role == Role.COMMERCIAL and project.owner_id == user.id):
+    if user.role == Role.ADMIN or (user.role == Role.COMMERCIAL and project.owner_id in accessible_owner_ids(user, write=True)):
         return
     raise AppError(403, "FORBIDDEN", "Accès refusé")
 

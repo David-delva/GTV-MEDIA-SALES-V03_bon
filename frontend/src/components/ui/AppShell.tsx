@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useSimulatorStore } from '../../store/simulatorStore';
 import { PasswordDialog } from '../account/PasswordDialog';
+import { AccessSharingDialog } from '../account/AccessSharingDialog';
 
 export function GtvLogo({ compact = false }: { compact?: boolean }) {
   return (
@@ -36,6 +37,8 @@ export function AppShell({
   const location = useLocation();
   const { user, logout } = useAuthStore();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     const { isDirty, lines } = useSimulatorStore.getState();
@@ -89,15 +92,41 @@ export function AppShell({
             <div className="text-sm font-semibold text-slate-800">{user?.name ?? 'Utilisateur'}</div>
             <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{ROLE_LABELS[user?.role ?? ''] ?? user?.role}</div>
           </div>
-          <button
-            type="button"
-            onClick={() => setPasswordOpen(true)}
-            title="Changer mon mot de passe"
-            aria-label="Changer mon mot de passe"
-            className="grid h-9 w-9 place-items-center rounded-full bg-[#eef3fb] text-xs font-bold text-[#0055B8] transition hover:ring-2 hover:ring-[#0055B8]/20"
-          >
-            {(user?.name ?? 'U').charAt(0).toUpperCase()}
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="Mon compte"
+              aria-label="Mon compte"
+              className="grid h-9 w-9 place-items-center rounded-full bg-[#eef3fb] text-xs font-bold text-[#0055B8] transition hover:ring-2 hover:ring-[#0055B8]/20"
+            >
+              {(user?.name ?? 'U').charAt(0).toUpperCase()}
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+                <div role="menu" className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                  <div className="border-b border-slate-100 px-4 py-2">
+                    <div className="truncate text-sm font-semibold text-slate-800">{user?.name}</div>
+                    <div className="truncate text-xs text-slate-500">{user?.email}</div>
+                    <div className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">{ROLE_LABELS[user?.role ?? ''] ?? user?.role}</div>
+                  </div>
+                  <button type="button" role="menuitem" className="block w-full px-4 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    onClick={() => { setMenuOpen(false); setPasswordOpen(true); }}>
+                    Changer mon mot de passe
+                  </button>
+                  {user?.role === 'COMMERCIAL' && (
+                    <button type="button" role="menuitem" className="block w-full px-4 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      onClick={() => { setMenuOpen(false); setSharingOpen(true); }}>
+                      Partager mon accès
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => void handleLogout()}
@@ -117,6 +146,7 @@ export function AppShell({
 
       {children}
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
+      {sharingOpen && <AccessSharingDialog onClose={() => setSharingOpen(false)} />}
     </div>
   );
 }

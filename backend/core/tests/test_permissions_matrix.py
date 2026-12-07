@@ -34,6 +34,7 @@ pytestmark = pytest.mark.django_db
 PUBLIC = "public"
 AUTHENTICATED = "authenticated"
 WRITERS = "writers"
+COMMERCIAL_ONLY = "commercial_only"  # partage d'accès : ADMIN et DG voient déjà tout
 READERS = "readers"  # lecture : ADMIN, COMMERCIAL et DG ; écriture réservée à WRITERS
 ADMIN = "admin"
 PORTAL = "portal"
@@ -43,6 +44,7 @@ ALLOWED_ROLES = {
     AUTHENTICATED: {Role.ADMIN, Role.COMMERCIAL, Role.DG},
     WRITERS: {Role.ADMIN, Role.COMMERCIAL},
     READERS: {Role.ADMIN, Role.COMMERCIAL, Role.DG},
+    COMMERCIAL_ONLY: {Role.COMMERCIAL},
     ADMIN: {Role.ADMIN},
     PORTAL: set(),
 }
@@ -56,6 +58,9 @@ POLICY: dict[str, str | dict[str, str]] = {
     "auth-logout": PUBLIC,
     "auth-me": AUTHENTICATED,
     "auth-password": AUTHENTICATED,
+    "delegations": COMMERCIAL_ONLY,
+    "delegation-colleagues": COMMERCIAL_ONLY,
+    "delegation-detail": COMMERCIAL_ONLY,
     # catalogue, tarifs, audience, scoring (partie J)
     "formats": AUTHENTICATED,
     "admin-formats": ADMIN,
@@ -205,6 +210,7 @@ def url_for(name: str) -> str:
         "admin-rate-card-line": {"card_id": some_uuid, "line_id": some_uuid},
         "assistant-offers": {"card_id": some_uuid},
         "assistant-offer": {"card_id": some_uuid, "line_id": some_uuid},
+        "delegation-detail": {"delegation_id": some_uuid},
         "trash-restore": {"item_id": some_uuid},
         "trash-item": {"item_id": some_uuid},
         "client-portal-access": {"client_id": some_uuid},

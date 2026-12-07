@@ -176,6 +176,24 @@ export async function importExcel(path: string, file: File): Promise<ImportRepor
 import type { AuthUser } from '../types/auth';
 import type { ClientBillingFields } from './salesApi';
 
+export interface DelegationDto {
+  id: string;
+  grantorName: string;
+  delegateName: string;
+  canWrite: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** Partage d'accès entre commerciaux (sans jamais partager de mot de passe). */
+export const delegationApi = {
+  list: () => request<{ given: DelegationDto[]; received: DelegationDto[] }>('/delegations'),
+  colleagues: () => request<Array<{ id: string; name: string }>>('/delegations/colleagues'),
+  grant: (payload: { delegateId: string; durationHours: number; canWrite: boolean; password: string }) =>
+    request<DelegationDto>('/delegations', { method: 'POST', body: JSON.stringify(payload) }),
+  revoke: (id: string) => request<void>(`/delegations/${id}`, { method: 'DELETE' }),
+};
+
 export const authApi = {
   login: (email: string, password: string) =>
     request<{ user: AuthUser }>('/auth/login', {

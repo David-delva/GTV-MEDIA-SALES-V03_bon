@@ -8,6 +8,7 @@ Pas de ``password_version`` (SQL 007) : Django invalide les sessions via
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models, transaction
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
@@ -150,3 +151,45 @@ def protect_last_admin_on_delete(sender, instance, **kwargs):
         and not _other_active_admin_exists(instance.pk)
     ):
         raise LastAdminError()
+
+
+class AccessDelegation(UUIDModel):
+    """Partage d'accès d'un commercial avec un collègue, sans jamais partager de mot de passe.
+
+    Le collègue garde son propre compte (ses actions restent tracées à son nom) et obtient, le temps
+    de la délégation, l'accès aux dossiers du commercial : en lecture seule, ou en modification si
+    le commercial l'a autorisé. Elle expire d'elle-même et se révoque à tout moment.
+    """
+
+    grantor = models.ForeignKey(User, on_delete=models.CASCADE, related_name="delegations_given")
+    delegate = models.ForeignKey(User, on_delete=models.CASCADE, related_name="delegations_received")
+    can_write = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=~Q(grantor=models.F("delegate")), name="chk_delegation_self")]
+        indexes = [models.Index(fields=["delegate", "revoked_at", "expires_at"], name="delegation_delegate_idx")]
+
+
+def active_delegations():
+    """Délégations en cours : non révoquées, non expirées, entre deux comptes actifs."""
+    from django.utils import timezone
+
+    return AccessDelegation.objects.filter(
+        revoked_at__isnull=True, expires_at__gt=timezone.now(), grantor__is_active=True, delegate__is_active=True,
+        grantor__role=Role.COMMERCIAL, delegate__role=Role.COMMERCIAL,
+    )
+
+
+def accessible_owner_ids(user, *, write: bool = False) -> list:
+    """Responsables dont ``user`` peut ouvrir les dossiers : lui-même + ceux qui lui ont délégué
+    leur accès (avec droit de modification si ``write``)."""
+    ids = [user.id]
+    if user.role == Role.COMMERCIAL:
+        rows = active_delegations().filter(delegate=user)
+        if write:
+            rows = rows.filter(can_write=True)
+        ids += list(rows.values_list("grantor_id", flat=True))
+    return ids

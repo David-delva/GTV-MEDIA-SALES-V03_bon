@@ -20,7 +20,7 @@ from django.db.models import Max, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from accounts.models import Role
+from accounts.models import Role, accessible_owner_ids
 from billing import pdf
 from core import settings_store
 from core.audit import write_audit
@@ -65,18 +65,19 @@ def official_quotes() -> QuerySet[Quote]:
     )
 
 
-def owned_by(user_id, prefix: str = "") -> Q:
-    """Pièces d'un commercial : devis de ses projets, ou devis directs qu'il a créés."""
-    return Q(**{f"{prefix}project__owner_id": user_id}) | Q(
-        **{f"{prefix}project__isnull": True, f"{prefix}created_by_id": user_id}
+def owned_by(user_ids, prefix: str = "") -> Q:
+    """Pièces d'un commercial (ou de plusieurs) : devis de ses projets, ou devis directs créés par lui."""
+    ids = list(user_ids) if isinstance(user_ids, (list, tuple, set)) else [user_ids]
+    return Q(**{f"{prefix}project__owner_id__in": ids}) | Q(
+        **{f"{prefix}project__isnull": True, f"{prefix}created_by_id__in": ids}
     )
 
 
 def visible_quotes(user) -> QuerySet[Quote]:
-    """Même périmètre que les projets : un COMMERCIAL ne voit que ses devis."""
+    """Même périmètre que les projets : un COMMERCIAL ne voit que ses devis (et ceux qu'on lui a délégués)."""
     qs = official_quotes().select_related("client", "project", "project__owner", "created_by")
     if user.role == Role.COMMERCIAL:
-        qs = qs.filter(owned_by(user.id))
+        qs = qs.filter(owned_by(accessible_owner_ids(user)))
     return qs
 
 
@@ -106,7 +107,9 @@ def get_visible_quote(user, quote_id, *, for_update: bool = False) -> Quote:
 def ensure_can_write_quote(user, quote: Quote) -> None:
     if quote.project_id:
         ensure_can_write(user, quote.project)
-    elif user.role != Role.ADMIN and not (user.role == Role.COMMERCIAL and quote.created_by_id == user.id):
+    elif user.role != Role.ADMIN and not (
+        user.role == Role.COMMERCIAL and quote.created_by_id in accessible_owner_ids(user, write=True)
+    ):
         raise AppError(403, "FORBIDDEN", "Accès refusé")
 
 

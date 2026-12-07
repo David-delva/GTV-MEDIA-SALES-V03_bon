@@ -8,7 +8,7 @@ from django.db.models import QuerySet, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from accounts.models import Role
+from accounts.models import Role, accessible_owner_ids
 from core import settings_store
 from core.audit import write_audit
 from core.errors import AppError
@@ -39,14 +39,14 @@ def billing_missing(client) -> list[str]:
 def visible_invoices(user) -> QuerySet[Invoice]:
     qs = Invoice.objects.select_related("client", "quote", "quote__project", "original_invoice", "created_by")
     if user.role == Role.COMMERCIAL:
-        qs = qs.filter(owned_by(user.id, "quote__"))
+        qs = qs.filter(owned_by(accessible_owner_ids(user), "quote__"))
     return qs
 
 
 def visible_payments(user) -> QuerySet[Payment]:
     qs = Payment.objects.select_related("invoice", "invoice__client", "received_by", "cancelled_by")
     if user.role == Role.COMMERCIAL:
-        qs = qs.filter(owned_by(user.id, "invoice__quote__"))
+        qs = qs.filter(owned_by(accessible_owner_ids(user), "invoice__quote__"))
     return qs
 
 
@@ -61,7 +61,7 @@ def ensure_can_write_invoice(user, invoice: Invoice) -> None:
     if user.role == Role.ADMIN:
         return
     owner = invoice.quote.owner if invoice.quote_id else None
-    if user.role == Role.COMMERCIAL and owner is not None and owner.id == user.id:
+    if user.role == Role.COMMERCIAL and owner is not None and owner.id in accessible_owner_ids(user, write=True):
         return
     raise AppError(403, "FORBIDDEN", "Accès refusé")
 
