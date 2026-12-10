@@ -127,8 +127,8 @@ export function VisitorLandingPage() {
               <div className="rounded-2xl border border-white/15 bg-white p-5 text-slate-900 shadow-[0_24px_70px_rgba(0,0,0,0.24)] sm:p-7">
                 <div className="relative mb-5 h-40 overflow-hidden rounded-xl sm:h-48">
                   <img
-                    src="/images/broadcast-control-room.jpg"
-                    alt="Régie de production audiovisuelle avec techniciens et écrans."
+                    src="/images/login_page.jpg"
+                    alt="Studio de production audiovisuelle GTV."
                     className="h-full w-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#00338D]/75 via-[#00338D]/10 to-transparent" />

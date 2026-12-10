@@ -8,7 +8,6 @@ l'identique (mêmes identifiants et dates).
 from django.core import serializers
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
-from django.utils import timezone
 
 from .errors import AppError
 from .models import TrashItem
@@ -105,7 +104,6 @@ def restore(item: TrashItem) -> None:
             connection.check_constraints()  # clés étrangères différées : erreur ici plutôt qu'au commit
             if after:
                 after()
-            item.restored_at = timezone.now()
             item.delete()
     except IntegrityError:
         raise _conflict() from None
@@ -184,4 +182,21 @@ def _restore_quote_line(item: TrashItem, objects: list):
     return after
 
 
-RESTORE_HOOKS = {TrashItem.Kind.QUOTE: _restore_quote, TrashItem.Kind.QUOTE_LINE: _restore_quote_line}
+def _restore_rate_card_line(item: TrashItem, objects: list):
+    """Une ligne tarifaire ne peut être restaurée que sur une grille encore en brouillon."""
+    from pricing.models import RateCard
+
+    card = RateCard.objects.select_for_update().filter(pk=objects[0].rate_card_id).first()
+    if card is None or card.status != RateCard.Status.DRAFT:
+        raise AppError(
+            409,
+            "RESTORE_CONFLICT",
+            "Restauration impossible : la grille n'existe plus ou n'est plus un brouillon.",
+        )
+
+
+RESTORE_HOOKS = {
+    TrashItem.Kind.QUOTE: _restore_quote,
+    TrashItem.Kind.QUOTE_LINE: _restore_quote_line,
+    TrashItem.Kind.RATE_CARD_LINE: _restore_rate_card_line,
+}

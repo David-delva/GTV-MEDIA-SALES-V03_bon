@@ -17,7 +17,7 @@ from core.tests.factories import (
     create_user,
     setup_catalog,
 )
-from crm.models import Advertiser, Contact
+from crm.models import Advertiser, Client, Contact
 from quotes.models import QuoteRequest, TrackingToken
 from quotes.services import hash_token
 
@@ -125,6 +125,8 @@ def test_creation_complete(ctx, django_capture_on_commit_callbacks, mailoutbox):
     adv, contact = Advertiser.objects.get(), Contact.objects.get()
     assert (adv.company_name, adv.sector_code, adv.city) == ("ACME SA", "BANQUE", "Libreville")
     assert (contact.email, contact.consent_marketing, contact.advertiser) == ("awa@acme.ga", True, adv)
+    # Découplage visiteur/CRM : la fiche entreprise n'est créée qu'à la qualification.
+    assert Client.objects.count() == 0 and qr.advertiser.client_id is None
 
     # prix et libellés viennent de la GRILLE, calculés côté serveur
     plan = {p["format_id"]: p for p in qr.plan_snapshot["plan"]}
@@ -141,7 +143,8 @@ def test_creation_complete(ctx, django_capture_on_commit_callbacks, mailoutbox):
     # accusé de réception : le jeton n'est stocké nulle part en clair, mais l'e-mail contient le lien
     n = Notification.objects.get(template_code="visitor_request_received")
     assert n.status == "SENT" and n.recipient == "awa@acme.ga" and token not in str(n.payload)
-    assert len(mailoutbox) == 2 and f"/demande/{token}" in mailoutbox[0].body  # accusé + bienvenue espace client
+    # Un seul accusé de réception : pas d'e-mail « espace client » avant la qualification.
+    assert len(mailoutbox) == 1 and f"/demande/{token}" in mailoutbox[0].body
     assert qr.reference in mailoutbox[0].subject
     assert token not in str(qr.campaign_brief) + str(qr.plan_snapshot)
 

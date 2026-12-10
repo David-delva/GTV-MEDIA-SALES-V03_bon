@@ -10,6 +10,8 @@ Règles comptables appliquées ici, au niveau du modèle (et pas seulement dans 
   ``core.references.next_reference`` (verrou PostgreSQL).
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import models
@@ -86,10 +88,12 @@ class Invoice(UUIDModel):
 
     @property
     def balance_due(self):
-        """Reste à payer : nul pour un avoir et pour une facture annulée par avoir."""
+        """Reste à payer : nul pour un avoir et pour une facture annulée par avoir ; tient compte
+        des éventuels avoirs partiels émis sur la facture."""
         if self.kind != self.Kind.INVOICE or self.status == self.Status.CANCELLED:
-            return 0
-        return self.total_ttc - self.amount_paid
+            return Decimal(0)
+        credited = sum((-c.total_ttc for c in self.credit_notes.all()), Decimal(0))
+        return max(Decimal(0), self.total_ttc - credited - self.amount_paid)
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
@@ -131,6 +135,11 @@ class InvoiceLine(UUIDModel):
 class Payment(UUIDModel):
     """Encaissement d'une facture ; chaque paiement porte son numéro de reçu (``REC-``)."""
 
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "En attente de validation"
+        CONFIRMED = "CONFIRMED", "Validé"
+        CANCELLED = "CANCELLED", "Annulé"
+
     class Method(models.TextChoices):
         TRANSFER = "TRANSFER", "Virement bancaire"
         CHEQUE = "CHEQUE", "Chèque"
@@ -139,10 +148,14 @@ class Payment(UUIDModel):
         MOOV_MONEY = "MOOV_MONEY", "Moov Money"
         CARD = "CARD", "Carte bancaire (TPE)"
 
-    MUTABLE_FIELDS = frozenset({"cancelled_at", "cancelled_by", "cancel_reason"})
+    MUTABLE_FIELDS = frozenset({
+        "status", "validated_at", "validated_by",
+        "cancelled_at", "cancelled_by", "cancel_reason",
+    })
 
     reference = models.CharField(max_length=30, unique=True)  # numéro de reçu
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONFIRMED)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     paid_on = models.DateField()
     method = models.CharField(max_length=20, choices=Method.choices)
@@ -151,6 +164,14 @@ class Payment(UUIDModel):
     received_by = models.ForeignKey(  # vide : paiement déclaré par le client dans son espace
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name="received_payments",
+    )
+    validated_at = models.DateTimeField(null=True, blank=True)
+    validated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="validated_payments",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)

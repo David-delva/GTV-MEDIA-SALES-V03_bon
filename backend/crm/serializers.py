@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from core import validators
 
-from .models import Client
+from .models import Client, Contact
 
 BILLING_FIELDS = ("legal_name", "tax_id", "rccm", "address", "city", "country", "email", "phone",
                   "full_name", "civility", "client_type", "postal_code", "vat_number", "legal_form")
@@ -97,3 +97,20 @@ class PortalCompanyUpdateSerializer(ClientBillingFieldsMixin):
 
 class ActiveFlagSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
+
+
+class ClientContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Contact
+        fields = ("id", "full_name", "function", "email", "phone", "created_at")
+        read_only_fields = fields
+
+
+class ClientContactCreateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150, validators=[validators.full_name])
+    function = _optional(100)
+    email = serializers.EmailField(max_length=150)
+    phone = _optional(30)
+
+    def validate_phone(self, value):
+        return validators.gabon_phone(value)

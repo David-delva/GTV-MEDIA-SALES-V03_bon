@@ -49,7 +49,7 @@ from api.catalog import catalog_payload
 from api.serializers import VisitorRequestSerializer
 from billing import pdf
 from billing import services as billing
-from billing.models import Invoice
+from billing.models import Invoice, Payment
 from billing.serializers import (
     ClientPaymentSerializer,
     PortalInvoiceSerializer,
@@ -175,12 +175,13 @@ def _summary(client: Client) -> dict:
     return {
         "quotes_pending": services.client_quotes(client).filter(status=Quote.Status.SENT).count(),
         "invoices_unpaid": len(invoices),
-        "balance_due": sum((i.total_ttc - i.amount_paid for i in invoices), Decimal(0)),
+        "balance_due": sum((i.balance_due for i in invoices), Decimal(0)),
         "invoices_overdue": sum(1 for i in invoices if overdue_days(i) > 0),
         "unread_messages": Message.objects.filter(client=client, author_type=Message.AuthorType.SALES,
                                                   is_internal=False, read_at__isnull=True).count(),
-        "total_paid": services.client_payments(client).filter(cancelled_at__isnull=True)
-        .aggregate(s=Sum("amount"))["s"] or Decimal(0),
+        "total_paid": services.client_payments(client).filter(
+            status=Payment.Status.CONFIRMED, cancelled_at__isnull=True
+        ).aggregate(s=Sum("amount"))["s"] or Decimal(0),
     }
 
 
@@ -310,6 +311,8 @@ class PortalReceiptView(PortalView):
             services.client_payments(self.client).select_related("received_by").prefetch_related("invoice__payments"),
             pk=payment_id,
         )
+        if payment.status == Payment.Status.PENDING:
+            raise AppError(409, "PAYMENT_PENDING", "Le reçu officiel est disponible après validation par GTV.")
         return pdf_response(pdf.receipt_pdf(payment), f"{payment.reference}.pdf",
                             download=request.query_params.get("download") == "1")
 

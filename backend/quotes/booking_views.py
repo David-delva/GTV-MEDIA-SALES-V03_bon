@@ -14,6 +14,7 @@
 import uuid
 from datetime import date
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -146,12 +147,19 @@ class AdBreakDetailView(APIView):
     permission_classes = [HasRole("ADMIN")]
 
     def patch(self, request, break_id):
-        row = get_object_or_404(AdBreak, pk=break_id)
-        serializer = AdBreakSerializer(row, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        row = serializer.save()
-        write_audit("AD_BREAK_UPDATED", entity="ad_break", entity_id=row.id, user=request.user, request=request,
-                    after={"label": booking.break_label(row), "active": row.is_active})
+        with transaction.atomic():
+            row = get_object_or_404(AdBreak.objects.select_for_update(), pk=break_id)
+            serializer = AdBreakSerializer(row, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            new_duration = data.get("duration_s", row.duration_s)
+            new_days = data.get("days", row.days)
+            if new_duration < row.duration_s or new_days != row.days:
+                booking.validate_break_update(row, new_duration_s=new_duration, new_days=new_days)
+            row = serializer.save()
+            write_audit("AD_BREAK_UPDATED", entity="ad_break", entity_id=row.id, user=request.user, request=request,
+                        after={"label": booking.break_label(row), "active": row.is_active,
+                               "duration_s": row.duration_s, "days": row.days})
         return Response(AdBreakSerializer(row).data)
 
     def delete(self, request, break_id):

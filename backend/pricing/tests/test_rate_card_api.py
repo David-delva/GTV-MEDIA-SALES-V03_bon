@@ -238,3 +238,32 @@ def test_activation_reservee_aux_admins(admin):
 def test_id_non_uuid_donne_404_json():
     r = client_for(create_user(Role.ADMIN)).patch("/api/rate-cards/abc/activate")
     assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_edition_et_suppression_brouillon(admin):
+    c = client_for(admin)
+    draft = create_rate_card(admin, status="DRAFT", name="Init")
+    create_line(draft, create_format())
+    r = c.patch(f"/api/rate-cards/{draft.id}", {"name": "Modifiée", "validTo": "2028-12-31"})
+    assert r.status_code == 200 and r.json()["data"]["name"] == "Modifiée"
+    active = create_rate_card(admin, status="ACTIVE")
+    assert c.patch(f"/api/rate-cards/{active.id}", {"name": "Non"}).status_code == 409
+    assert c.delete(f"/api/rate-cards/{active.id}").status_code == 409
+    assert c.delete(f"/api/rate-cards/{draft.id}").status_code == 204
+    assert not RateCard.objects.filter(pk=draft.id).exists()
+
+
+def test_grille_expiree_refusee_a_l_activation_et_au_defaut(admin):
+    from datetime import date, timedelta
+
+    from django.utils import timezone
+
+    yesterday = timezone.localdate() - timedelta(days=1)
+    draft = create_rate_card(admin, status="DRAFT", valid_from=date(2020, 1, 1), valid_to=yesterday)
+    create_line(draft, create_format())
+    c = client_for(admin)
+    r = c.patch(f"/api/rate-cards/{draft.id}/activate")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "RATE_CARD_EXPIRED"
+    expired_active = create_rate_card(admin, status="ACTIVE", valid_from=date(2020, 1, 1), valid_to=yesterday)
+    assert expired_active.is_default is True
+    assert c.get("/api/rate-cards/active").status_code == 404

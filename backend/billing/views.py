@@ -4,11 +4,12 @@
     GET   /api/invoices                        ?status=, ?kind=, ?overdue=1, ?clientId=, ?q=
     GET   /api/invoices/:id                    détail + lignes + paiements
     GET   /api/invoices/:id/pdf                PDF de la facture / de l'avoir
-    POST  /api/invoices/:id/credit-note        avoir total (ADMIN)
+    POST  /api/invoices/:id/credit-note        avoir total ou partiel (ADMIN)
     POST  /api/invoices/:id/payments           régularisation d'un paiement (ADMIN)
     GET   /api/payments                        paiements visibles (?clientId=)
-    GET   /api/payments/:id/receipt            reçu PDF
-    POST  /api/payments/:id/cancel             annule un paiement (ADMIN)
+    GET   /api/payments/:id/receipt            reçu PDF (paiement validé uniquement)
+    POST  /api/payments/:id/confirm            valide un paiement déclaré par le client (ADMIN)
+    POST  /api/payments/:id/cancel             annule un paiement ou rejette une déclaration (ADMIN)
     GET   /api/admin/billing-settings          paramètres (ADMIN)
     PUT   /api/admin/billing-settings
 """
@@ -25,11 +26,12 @@ from rest_framework.views import APIView
 from core import settings_store
 from core.audit import write_audit
 from core.drf.permissions import HasRole
+from core.errors import AppError
 from core.models import Setting
 from quotes.views import pdf_response
 
 from . import pdf, services
-from .models import Invoice
+from .models import Invoice, Payment
 from .serializers import (
     CreditNoteSerializer,
     InvoiceCreateSerializer,
@@ -46,7 +48,8 @@ ADMIN = HasRole("ADMIN")
 
 def _invoice_detail(user, invoice_id):
     qs = services.visible_invoices(user).prefetch_related(
-        "lines", "credit_notes", "payments__received_by", "payments__cancelled_by", "payments__invoice__client"
+        "lines", "credit_notes", "payments__received_by", "payments__validated_by",
+        "payments__cancelled_by", "payments__invoice__client"
     )
     return get_object_or_404(qs, pk=invoice_id)
 
@@ -121,6 +124,7 @@ class CreditNoteView(APIView):
         credit = services.create_credit_note(
             invoice_id, serializer.validated_data["reason"], user=request.user, request=request,
             cancel_order=serializer.validated_data["cancel_order"],
+            amount_ttc=serializer.validated_data.get("amount_ttc"),
         )
         return Response(InvoiceDetailSerializer(_invoice_detail(request.user, credit.id)).data, status=201)
 
@@ -155,8 +159,18 @@ class PaymentReceiptView(APIView):
         payment = get_object_or_404(
             services.visible_payments(request.user).prefetch_related("invoice__payments"), pk=payment_id
         )
+        if payment.status == Payment.Status.PENDING:
+            raise AppError(409, "PAYMENT_PENDING", "Le reçu officiel est généré après validation du paiement.")
         return pdf_response(pdf.receipt_pdf(payment), f"{payment.reference}.pdf",
                             download=request.query_params.get("download") == "1")
+
+
+class PaymentConfirmView(APIView):
+    permission_classes = [ADMIN]
+
+    def post(self, request, payment_id):
+        payment = services.confirm_payment(payment_id, user=request.user, request=request)
+        return Response(PaymentSerializer(services.visible_payments(request.user).get(pk=payment.pk)).data)
 
 
 class PaymentCancelView(APIView):
@@ -191,6 +205,14 @@ class BillingSettingsSerializer(serializers.Serializer):
     quote_conditions = serializers.CharField(max_length=5000, allow_blank=True)
     invoice_footer = serializers.CharField(max_length=1000, allow_blank=True)
     company_info = CompanyInfoSerializer()
+    required_billing_fields = serializers.ListField(
+        child=serializers.ChoiceField(choices=list(settings_store.BILLING_REQUIRED_FIELD_LABELS)),
+        required=False,
+        allow_empty=False,
+    )
+    free_line_discount_max_pct = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False
+    )
 
 
 def _current_billing_settings() -> dict:
@@ -201,6 +223,8 @@ def _current_billing_settings() -> dict:
         "quote_conditions": settings_store.text_setting("quote_conditions"),
         "invoice_footer": settings_store.text_setting("invoice_footer"),
         "company_info": settings_store.company_info(),
+        "required_billing_fields": settings_store.required_billing_fields(),
+        "free_line_discount_max_pct": settings_store.free_line_discount_max_pct(),
     }
 
 
@@ -223,12 +247,16 @@ class BillingSettingsView(APIView):
             "invoice_footer": data["invoice_footer"].strip(),
             "company_info": {k: v.strip() for k, v in data["company_info"].items()},
         }
+        if "required_billing_fields" in data:
+            values["required_billing_fields"] = list(dict.fromkeys(data["required_billing_fields"]))
+        if "free_line_discount_max_pct" in data:
+            values["free_line_discount_max_pct"] = float(data["free_line_discount_max_pct"])
         with transaction.atomic():
             for key, value in values.items():
                 Setting.objects.update_or_create(key=key, defaults={"value": value, "updated_by": request.user})
             write_audit(
                 "BILLING_SETTINGS_UPDATED", entity="setting", user=request.user, request=request,
-                before={k: (str(v) if k == "tva_rate" else v) for k, v in before.items()},
+                before={k: (str(v) if k in ("tva_rate", "free_line_discount_max_pct") else v) for k, v in before.items()},
                 after=values,
             )
         return Response(_current_billing_settings())

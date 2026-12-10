@@ -9,6 +9,7 @@ from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 
 from accounts.models import Role, accessible_owner_ids
+from core import settings_store
 from core.audit import write_audit
 from core.errors import AppError
 from core.models import Setting
@@ -111,6 +112,8 @@ def update_project(project_id, data: dict, *, user, request) -> Project:
         ensure_can_write(user, project)
         if project.status != S.DRAFT:
             raise AppError(409, "PROJECT_LOCKED", "Seul un projet en brouillon peut être modifié.")
+        if "client" in data and settings_store.forbidden_sector(data["client"].sector):
+            raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
         start = data.get("campaign_start", project.campaign_start)
         end = data.get("campaign_end", project.campaign_end)
         if start and end and end < start:

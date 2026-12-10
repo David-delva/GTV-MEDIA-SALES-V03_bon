@@ -19,8 +19,7 @@ export function QuotesPage() {
   const role = useAuthStore((s) => s.user?.role);
   const canWrite = role === 'ADMIN' || role === 'COMMERCIAL';
   const navigate = useNavigate();
-  const isAdmin = role === 'ADMIN';
-  const [full, setFull] = useState<{ quote: QuoteDto; message: string; refused: boolean } | null>(null);
+  const [fullMessage, setFullMessage] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const creating = canWrite && params.get('nouveau') === '1';
   const [busy, setBusy] = useState<string | null>(null);
@@ -67,15 +66,15 @@ export function QuotesPage() {
     }
   };
 
-  const send = (q: QuoteDto, forceReason?: string) => act(q.id, 'send', async () => {
+  const send = (q: QuoteDto) => act(q.id, 'send', async () => {
     let data;
     try {
-      data = (await quotesApi.send(q.id, forceReason)).data;
+      data = (await quotesApi.send(q.id)).data;
     } catch (err) {
-      if (isAdmin && err instanceof ApiError && err.code === 'SLOT_FULL') setFull({ quote: q, message: err.message, refused: Boolean(forceReason) });
+      if (err instanceof ApiError && err.code === 'SLOT_FULL') setFullMessage(err.message);
       throw err;
     }
-    setFull(null);
+    setFullMessage(null);
     return data.emailSent
       ? `Devis ${q.reference} envoyé à ${q.clientEmail} avec son PDF.`
       : `Devis ${q.reference} marqué comme envoyé (pas d’e-mail sur la fiche client : remettez le PDF en main propre).`;
@@ -187,9 +186,8 @@ export function QuotesPage() {
             </table>
           </div>
         )}
-        {full && (
-          <ForceSendDialog message={full.message} refused={full.refused} busy={busy !== null} onClose={() => { setFull(null); setError(null); }}
-            onConfirm={(reason) => void send(full.quote, reason)} />
+        {fullMessage && (
+          <ForceSendDialog message={fullMessage} onClose={() => { setFullMessage(null); setError(null); }} />
         )}
         {creating && (
           <NewQuoteDialog initialClientId={params.get('client') ?? undefined} onClose={() => setParams({})}

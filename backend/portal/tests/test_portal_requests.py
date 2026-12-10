@@ -52,9 +52,11 @@ def test_meme_email_autre_entreprise_devis_au_bon_nom_avec_lien_cliquable(
         with django_capture_on_commit_callbacks(execute=True):
             r = client_for().post("/api/public/quote-requests", visitor_payload(ctx, company, name, "a@x.ga"))
         refs.append(r.json()["data"]["reference"])
-    assert sorted(Client.objects.filter(email="a@x.ga").values_list("name", flat=True)) == ["Alpha", "Bravo"]
-
+    # Le visiteur ne crée pas de fiche : chaque demande est qualifiée séparément.
+    assert Client.objects.count() == 0
+    send_quote_for(ctx, refs[0], django_capture_on_commit_callbacks, mailoutbox)
     mail = send_quote_for(ctx, refs[1], django_capture_on_commit_callbacks, mailoutbox)
+    assert sorted(Client.objects.filter(email="a@x.ga").values_list("name", flat=True)) == ["Alpha", "Bravo"]
     assert mail.to == ["a@x.ga"] and mail.body.startswith("Bonjour Boris Obame,") and "Alpha" not in mail.body
     assert re.search(r'<a href="http[^"]+/espace-client/connexion/[\w-]+">', mail.alternatives[0][0])
     me = login_from(mail.body).get("/api/portal/me").json()["data"]
@@ -63,8 +65,10 @@ def test_meme_email_autre_entreprise_devis_au_bon_nom_avec_lien_cliquable(
 
 def test_demande_depuis_l_espace_client_puis_devis(ctx, django_capture_on_commit_callbacks, mailoutbox):
     with django_capture_on_commit_callbacks(execute=True):
-        client_for().post("/api/public/quote-requests", visitor_payload(ctx, "Alpha", "Awa Mbala", "a@x.ga"))
-    portal = login_from(mailoutbox[-1].body)
+        r = client_for().post("/api/public/quote-requests", visitor_payload(ctx, "Alpha", "Awa Mbala", "a@x.ga"))
+    # L'accès portail est délivré avec le devis, une fois la demande qualifiée.
+    mail = send_quote_for(ctx, r.json()["data"]["reference"], django_capture_on_commit_callbacks, mailoutbox)
+    portal = login_from(mail.body)
     catalog = portal.get("/api/portal/catalog").json()["data"]
     assert catalog["rateCard"]["id"] == str(ctx["card"].id) and len(catalog["lines"]) == 2
 

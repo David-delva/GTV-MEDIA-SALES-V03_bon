@@ -25,8 +25,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core import settings_store
 from core.audit import write_audit
 from core.drf.permissions import HasRole
+from core.errors import AppError
 from core.models import TrashItem
 from core.references import next_reference
 from core.trash import move_to_trash
@@ -85,6 +87,8 @@ class ProjectListCreateView(APIView):
     def post(self, request):
         serializer = ProjectCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if settings_store.forbidden_sector(serializer.validated_data["client"].sector):
+            raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
         rate_card = get_default_rate_card()  # 404 NO_ACTIVE_RATE_CARD si aucune grille active
         with transaction.atomic():
             project = Project.objects.create(
@@ -108,8 +112,16 @@ class ProjectDetailView(APIView):
     def get_permissions(self):
         return [IsAuthenticated()] if self.request.method == "GET" else [WRITERS()]
 
+    def _get(self, user, project_id):
+        project = get_visible_project(user, project_id)
+        return (
+            visible_projects(user)
+            .prefetch_related(Prefetch("quotes", queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices")))
+            .get(pk=project.pk)
+        )
+
     def get(self, request, project_id):
-        return Response(ProjectSerializer(get_visible_project(request.user, project_id)).data)
+        return Response(ProjectSerializer(self._get(request.user, project_id)).data)
 
     def patch(self, request, project_id):
         serializer = ProjectUpdateSerializer(data=request.data, partial=True)
@@ -117,7 +129,7 @@ class ProjectDetailView(APIView):
         project = update_project(
             project_id, serializer.validated_data, user=request.user, request=request
         )
-        project = get_visible_project(request.user, project.id)  # client/owner à jour
+        project = self._get(request.user, project.id)  # client/owner/order à jour
         return Response(ProjectSerializer(project).data)
 
 

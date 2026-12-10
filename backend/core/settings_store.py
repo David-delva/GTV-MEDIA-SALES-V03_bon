@@ -57,3 +57,48 @@ def text_setting(key: str, default: str = "") -> str:
 def currency() -> str:
     value = get_setting("currency", "FCFA")
     return value if isinstance(value, str) and len(value) in (3, 4) else "FCFA"
+
+
+BILLING_REQUIRED_FIELD_LABELS = {
+    "address": "adresse",
+    "city": "ville",
+    "legal_name": "raison sociale",
+    "tax_id": "NIF",
+    "rccm": "RCCM",
+    "email": "e-mail",
+    "phone": "téléphone",
+}
+
+
+def required_billing_fields() -> list[str]:
+    value = get_setting("required_billing_fields", ["address", "city"])
+    if not isinstance(value, list):
+        return ["address", "city"]
+    fields = [f for f in value if isinstance(f, str) and f in BILLING_REQUIRED_FIELD_LABELS]
+    return fields or ["address", "city"]
+
+
+def free_line_discount_max_pct() -> Decimal:
+    try:
+        rate = Decimal(str(get_setting("free_line_discount_max_pct", 0)))
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal(0)
+    return rate if Decimal(0) <= rate <= _HUNDRED else Decimal(0)
+
+
+def cpm_ref() -> Decimal | None:
+    raw = get_setting("cpm_ref", None)
+    if raw in (None, ""):
+        return None
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def forbidden_sector(sector_code: str | None) -> bool:
+    forbidden = get_setting("forbidden_sectors", [])
+    if not sector_code or not isinstance(forbidden, list):
+        return False
+    return sector_code.strip().casefold() in {str(s).strip().casefold() for s in forbidden}

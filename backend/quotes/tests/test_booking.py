@@ -73,12 +73,11 @@ def test_creneau_complet_refuse_l_envoi_meme_avec_un_motif(ctx):
     first = _direct(ctx, 4, ctx["start"], ctx["end"])
     assert _send(ctx["api"], first).status_code == 200
     second = _direct(ctx, 4, ctx["start"], ctx["end"])
-    r = _send(ctx["api"], second)
-    assert r.status_code == 409 and r.json()["error"]["code"] == "SLOT_FULL"
-    assert "1 libre(s)" in r.json()["error"]["message"]
     for api in (ctx["api"], client_for(ctx["admin"])):
-        r = _send(api, second, forceReason="Accord direction")
-        assert r.status_code == 409 and "choisir un autre créneau" in r.json()["error"]["message"]
+        r = _send(api, second)
+        assert r.status_code == 409 and r.json()["error"]["code"] == "SLOT_FULL"
+        assert "1 libre(s)" in r.json()["error"]["message"]
+        assert "choisir un autre créneau" in r.json()["error"]["message"]
     assert Quote.objects.get(pk=second["id"]).status == "DRAFT"
     assert _cell(ctx, ctx["start"]) == (2, 0)  # seules les places du premier devis sont prises
 

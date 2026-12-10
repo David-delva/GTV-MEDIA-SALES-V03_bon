@@ -100,12 +100,23 @@ class TestRateCardLineConstraints:
         create_line(card, create_format(), discount_max_pct=pct)
 
     def test_unicite_ligne_sans_support(self, card):
-        """SQL 005 : (grille, format, tranche, canal) unique quand support est NULL — un
-        ``UNIQUE`` classique laisserait passer les doublons car NULL ≠ NULL."""
+        """(grille, format, support, tranche, canal, durée) unique même avec support/durée NULL."""
         fmt = create_format()
         create_line(card, fmt, "PRIME", "GTV1")
-        with violates("uq_rcl_channel_without_support"), transaction.atomic():
+        with violates("uq_rate_card_line"), transaction.atomic():
             create_line(card, fmt, "PRIME", "GTV1")
+
+    def test_durees_differentes_sans_support_et_canaux_avec_support_permis(self, card):
+        from catalog.models import Support
+
+        fmt = create_format()
+        create_line(card, fmt, "PRIME", "GTV1", duration_s=15)
+        create_line(card, fmt, "PRIME", "GTV1", duration_s=30)
+        sup = Support.objects.create(code="TV_SUP", label="TV", type="tv")
+        create_line(card, fmt, "PRIME", "GTV1", support=sup, duration_s=30)
+        create_line(card, fmt, "PRIME", "GTV2", support=sup, duration_s=30)
+        with violates("uq_rate_card_line"), transaction.atomic():
+            create_line(card, fmt, "PRIME", "GTV1", support=sup, duration_s=30)
 
     def test_meme_format_autre_tranche_ou_canal_permis(self, card):
         fmt = create_format()
@@ -266,10 +277,18 @@ def test_les_contraintes_declarees_existent_toutes_en_base(admin):
     declared = {
         constraint.name
         for model in apps.get_models()
-        if model._meta.app_label in {"accounts", "pricing", "audience", "projects", "quotes", "scoring"}
+        if model._meta.app_label in {"accounts", "pricing", "audience", "projects", "quotes", "scoring", "crm"}
         for constraint in model._meta.constraints
     }
     with connection.cursor() as cursor:
         cursor.execute("SELECT conname FROM pg_constraint UNION SELECT indexname FROM pg_indexes")
         existing = {row[0] for row in cursor.fetchall()}
     assert not (declared - existing), f"Contraintes manquantes en base : {sorted(declared - existing)}"
+
+
+def test_client_nom_unique_insensible_a_la_casse_en_base():
+    from crm.models import Client
+
+    Client.objects.bulk_create([Client(name="Gabon Telecom")])
+    with violates("uq_client_name_ci"), transaction.atomic():
+        Client.objects.bulk_create([Client(name="gabon telecom")])

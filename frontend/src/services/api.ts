@@ -300,6 +300,10 @@ export const rateCardsApi = {
   importLines: (rateCardId: string, file: File) => importExcel(`/admin/rate-cards/${rateCardId}/import`, file),
   create: (payload: { name: string; validFrom: string; validTo?: string }) =>
     request<{ id: string }>('/rate-cards', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: { name?: string; validFrom?: string; validTo?: string | null }) =>
+    request<AdminRateCardDto>(`/rate-cards/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (id: string) =>
+    request<never>(`/rate-cards/${id}`, { method: 'DELETE' }),
   addLine: (rateCardId: string, payload: {
     formatId: string;
     daypart: string;

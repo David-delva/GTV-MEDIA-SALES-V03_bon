@@ -59,7 +59,8 @@ export const PAYMENT_COLUMNS: Array<ExportColumn<PaymentDto>> = [
   ['Mode', (p) => p.methodLabel],
   ['Référence', (p) => p.transactionRef],
   ['Montant', (p) => p.amount],
-  ['Statut', (p) => (p.cancelledAt ? 'Annulé' : 'Enregistré')],
+  ['Statut', (p) => (p.cancelledAt ? 'Annulé' : p.statusLabel)],
+  ['Validé le', (p) => moment(p.validatedAt)],
 ];
 
 /** Lignes d'une pièce, suivies de la TVA et du TTC de chaque ligne au taux de la pièce. */
@@ -129,7 +130,8 @@ export const PORTAL_PAYMENT_COLUMNS: Array<ExportColumn<PortalPaymentDto>> = [
   ['Facture', (p) => p.invoiceReference],
   ['Mode', (p) => p.methodLabel],
   ['Montant', (p) => p.amount],
-  ['Statut', (p) => (p.cancelledAt ? 'Annulé' : 'Enregistré')],
+  ['Statut', (p) => (p.cancelledAt ? 'Annulé' : p.statusLabel)],
+  ['Validé le', (p) => moment(p.validatedAt)],
 ];
 
 export const PORTAL_REQUEST_COLUMNS: Array<ExportColumn<PortalRequestDto>> = [

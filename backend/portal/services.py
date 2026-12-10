@@ -125,7 +125,7 @@ def client_quotes(client: Client) -> QuerySet[Quote]:
 
 def client_invoices(client: Client) -> QuerySet[Invoice]:
     return (Invoice.objects.filter(client=client).select_related("quote", "original_invoice")
-            .prefetch_related("lines"))
+            .prefetch_related("lines", "credit_notes"))
 
 
 def client_payments(client: Client) -> QuerySet[Payment]:
@@ -152,7 +152,7 @@ def updates_versions(client: Client) -> dict:
         "documents": _fingerprint(
             client_quotes(client).values_list("id", "status", "sent_at"),
             client_invoices(client).values_list("id", "status", "amount_paid", "sent_at"),
-            client_payments(client).values_list("id", "cancelled_at"),
+            client_payments(client).values_list("id", "status", "cancelled_at"),
             client_requests(client).values_list("id", "status", "submitted_at"),
         ),
         "messages": _fingerprint(thread(client, include_internal=False).values_list("id", flat=True)),
@@ -179,8 +179,17 @@ def mark_read(client: Client, *, reader: str) -> None:
 
 
 def _owners_emails(client: Client) -> list[str]:
-    project = Project.objects.filter(client=client).select_related("owner").order_by("-updated_at").first()
-    return [project.owner.email] if project and project.owner.email and project.owner.is_active else []
+    """Adresses de tous les commerciaux actifs responsables d'un projet ou devis du client."""
+    emails: set[str] = set()
+    for email in Project.objects.filter(
+        client=client, owner__is_active=True
+    ).exclude(owner__email="").values_list("owner__email", flat=True):
+        emails.add(email)
+    for email in Quote.objects.filter(
+        client=client, created_by__isnull=False, created_by__is_active=True
+    ).exclude(created_by__email="").values_list("created_by__email", flat=True):
+        emails.add(email)
+    return sorted(emails)
 
 
 @transaction.atomic

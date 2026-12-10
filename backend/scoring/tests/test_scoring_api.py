@@ -98,6 +98,14 @@ def test_batch_exige_une_connexion(admin):
     assert client_for().post("/api/scoring/batch", body(ctx)).status_code == 401
 
 
+def test_batch_brouillon_refuse_aux_non_admins(admin):
+    draft = create_rate_card(admin, status="DRAFT")
+    r = client_for(create_user(Role.COMMERCIAL)).post(
+        "/api/scoring/batch", {"rateCardId": str(draft.id), "options": []}
+    )
+    assert r.status_code == 404
+
+
 def test_poids_lus_depuis_le_jeu_actif_sinon_repli(admin):
     assert active_weights() == {"affinite": 0.4, "reach": 0.3, "efficacite": 0.2, "dispo": 0.1}
     ScoringWeightSet.objects.create(

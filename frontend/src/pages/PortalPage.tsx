@@ -6,7 +6,7 @@ import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFie
 import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { EMPTY_CART, PortalCatalog } from '../components/portal/PortalCatalog';
 import { MessageThread } from '../components/sales/MessageThread';
-import { Alert, Badge, Empty, Field, InvoiceStatusBadge, Loading, PdfLink, QuoteStatusBadge, Totals } from '../components/sales/SalesUi';
+import { Alert, Badge, Empty, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, QuoteStatusBadge, Totals } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { PORTAL_INVOICE_COLUMNS, PORTAL_PAYMENT_COLUMNS, PORTAL_QUOTE_COLUMNS, PORTAL_REQUEST_COLUMNS, quoteLineColumns } from '../utils/exportColumns';
@@ -53,6 +53,7 @@ export function PortalPage() {
   const [paying, setPaying] = useState<PortalInvoiceDto | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('TRANSFER');
   const [transactionRef, setTransactionRef] = useState('');
+  const [amount, setAmount] = useState('');
   const knownDocs = useRef<Set<string> | null>(null);
 
   const handle = useCallback((err: unknown) => {
@@ -170,9 +171,14 @@ export function PortalPage() {
     }
   };
 
+  const pendingTotal = (invoiceId: string) =>
+    payments.filter((p) => p.invoiceId === invoiceId && p.status === 'PENDING')
+      .reduce((sum, p) => sum + p.amount, 0);
+
   const openPayment = (invoice: PortalInvoiceDto) => {
     setMethod('TRANSFER');
     setTransactionRef('');
+    setAmount(String(Math.max(0, invoice.balanceDue - pendingTotal(invoice.id))));
     setError(null);
     setNotice(null);
     setPaying(invoice);
@@ -181,17 +187,23 @@ export function PortalPage() {
   const pay = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!paying || busy || !transactionRef.trim()) return;
+    const amountValue = Number(amount.replace(/\s/g, '').replace(',', '.'));
+    if (!amountValue || amountValue <= 0) {
+      setError('Indiquez un montant supérieur à zéro.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { data } = await portalApi.payInvoice(paying.id, method, transactionRef.trim());
+      const { data } = await portalApi.payInvoice(paying.id, method, transactionRef.trim(), amountValue);
       knownDocs.current?.add(data.payment.id); // son propre paiement n’est pas un « nouveau document »
       setInvoices((current) => current.map((i) => (i.id === data.invoice.id ? data.invoice : i)));
+      setPayments((current) => current.some((p) => p.id === data.payment.id) ? current : [data.payment, ...current]);
       setPaying(null);
-      setNotice(`Facture ${data.invoice.reference} payée. Votre reçu ${data.payment.reference} est disponible dans l’onglet Paiements.`);
+      setNotice(`Déclaration enregistrée (${data.payment.reference}). GTV vérifie l’encaissement : le reçu et le statut « Payée » seront disponibles après validation.`);
       void load();
     } catch (err) {
-      setError(errorMessage(err, 'Paiement impossible.'));
+      setError(errorMessage(err, 'Déclaration impossible.'));
       void load();
     } finally {
       setBusy(false);
@@ -346,7 +358,9 @@ export function PortalPage() {
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
                             {i.kind === 'INVOICE' && (i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID') && (
-                              <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => openPayment(i)}>Payer</button>
+                              pendingTotal(i.id) >= i.balanceDue
+                                ? <PaymentStatusBadge status="PENDING" />
+                                : <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => openPayment(i)}>Payer</button>
                             )}
                             <PdfLink href={portalApi.invoicePdfUrl(i.id)} />
                           </div>
@@ -356,7 +370,7 @@ export function PortalPage() {
                     <ShowMore more={moreInvoices} colSpan={9} />
                   </tbody>
                 </table>
-                <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Pour régler une facture : effectuez votre virement ou paiement Mobile Money en rappelant sa référence, puis cliquez sur « Payer » et indiquez le numéro de l’opération.</p>
+                <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Pour régler une facture : effectuez votre virement ou paiement Mobile Money en rappelant sa référence, puis cliquez sur « Payer » et indiquez le numéro de l’opération. La déclaration est vérifiée par GTV avant d’être comptabilisée.</p>
               </div>
               </div>
             ))}
@@ -367,14 +381,19 @@ export function PortalPage() {
               <ul className="surface-card divide-y divide-slate-100">
                 <li className="px-5 py-3"><ExportButtons title="Mes paiements" columns={PORTAL_PAYMENT_COLUMNS} rows={payments} /></li>
                 {morePayments.visible.map((p) => (
-                  <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
+                  <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.status === 'CANCELLED' ? 'text-slate-400' : ''}`}>
                     <span className="font-mono text-xs font-bold">{p.reference}</span>
                     <span className="text-sm">
                       {fdate(p.paidOn)} · {p.methodLabel} · facture {p.invoiceReference}
-                      <span className="block text-[11px] text-slate-400">Enregistré le {fdatetime(p.createdAt)}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
+                      <span className="block text-[11px] text-slate-400">
+                        Déclaré le {fdatetime(p.createdAt)}
+                        {p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}
+                        {p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}
+                      </span>
                     </span>
                     <span className="ml-auto font-semibold tabular-nums">{fcfa(p.amount)}</span>
-                    {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={portalApi.receiptUrl(p.id)} label="Reçu" />}
+                    <PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} />
+                    {p.status === 'CONFIRMED' && <PdfLink href={portalApi.receiptUrl(p.id)} label="Reçu" />}
                   </li>
                 ))}
                 <li><ShowMore more={morePayments} /></li>
@@ -430,10 +449,14 @@ export function PortalPage() {
       </main>
 
       {paying && (
-        <Modal title="Payer la facture" eyebrow={paying.reference} description={`Montant à régler : ${fcfa(paying.balanceDue, paying.currency)}`}
+        <Modal title="Déclarer un paiement" eyebrow={paying.reference}
+          description={`Reste dû : ${fcfa(paying.balanceDue, paying.currency)}`}
           onClose={() => setPaying(null)} closeDisabled={busy}>
           <form onSubmit={pay} className="space-y-4">
             {error && <Alert>{error}</Alert>}
+            <Field label="Montant réglé" hint="Vous pouvez déclarer un acompte ; le solde restera dû.">
+              <input required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="form-control" />
+            </Field>
             <Field label="Mode de paiement">
               <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} className="form-control">
                 {CLIENT_PAYMENT_METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -442,10 +465,15 @@ export function PortalPage() {
             <Field label="Référence de l’opération (obligatoire)" hint="Numéro de virement, de transaction Mobile Money ou de chèque.">
               <input required maxLength={100} value={transactionRef} onChange={(e) => setTransactionRef(e.target.value)} className="form-control" />
             </Field>
-            <p className="text-xs text-slate-500">En cliquant sur « Payé », vous déclarez avoir effectué ce règlement. La facture passe au statut « Payée » et GTV en est informé.</p>
+            <p className="text-xs text-slate-500">
+              En cliquant sur « Déclarer », vous informez GTV du règlement effectué. La facture ne passe à « Payée » et le reçu numéroté
+              ne devient disponible qu’après vérification de l’encaissement par GTV.
+            </p>
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => setPaying(null)} disabled={busy}>Annuler</button>
-              <button type="submit" className="btn-primary" disabled={busy || !transactionRef.trim()}>{busy ? 'Envoi…' : 'Payé'}</button>
+              <button type="submit" className="btn-primary" disabled={busy || !transactionRef.trim() || !amount.trim()}>
+                {busy ? 'Envoi…' : 'Déclarer le paiement'}
+              </button>
             </div>
           </form>
         </Modal>

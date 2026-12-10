@@ -53,3 +53,11 @@ def test_gestion_reservee_aux_admins():
     c = client_for(create_user(Role.COMMERCIAL))
     assert c.get("/api/admin/clients").status_code == 403
     assert c.post("/api/admin/clients", {"name": "X"}).status_code == 403
+
+
+def test_clients_details_filtre_les_inactifs():
+    create_client("Actif")
+    create_client("Désactivé", is_active=False)
+    r = client_for(create_user(Role.COMMERCIAL)).get("/api/clients?details=1")
+    assert r.status_code == 200
+    assert [c["name"] for c in r.json()["data"]] == ["Actif"]

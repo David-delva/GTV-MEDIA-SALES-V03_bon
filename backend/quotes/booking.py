@@ -17,7 +17,6 @@ from datetime import date, timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Role
 from core.errors import AppError
 from core.models import TrashItem
 from core.trash import move_to_trash
@@ -48,12 +47,16 @@ def spread(daypart: str | None, quantity: int, start: date, end: date,
            weekdays: list | None = None) -> dict[date, int]:
     """Passages par jour : la quantité répartie le plus également possible sur la période."""
     days = broadcast_days(daypart, start, end, weekdays)
+    if not days or quantity <= 0:
+        return {}
     count = len(days)
     shares = {d: (i + 1) * quantity // count - i * quantity // count for i, d in enumerate(days)}
     return {d: n for d, n in shares.items() if n}
 
 
 def line_spread(line) -> dict[date, int]:
+    if line.start_date is None or line.end_date is None:
+        return {}
     weekdays = line.ad_break.days if line.ad_break_id else None
     return spread(line.daypart, line.quantity, line.start_date, line.end_date, weekdays)
 
@@ -203,15 +206,73 @@ def describe(found: list) -> str:
     return "Créneau complet : " + " ; ".join(parts) + suffix + "."
 
 
-def ensure_available(quote: Quote, *, user, reason: str = "") -> None:
-    """Bloque l'envoi d'un devis qui dépasse la capacité, même si un motif est fourni."""
+def ensure_available(quote: Quote) -> None:
+    """Bloque l'envoi ou la programmation d'un devis qui dépasse la capacité disponible."""
     found = conflicts(quote)
     if not found:
         return
-    message = describe(found)
-    if reason or user.role != Role.ADMIN:
-        message = f"Veuillez s'il vous plaît choisir un autre créneau. {message}"
-    raise AppError(409, "SLOT_FULL", message)
+    raise AppError(409, "SLOT_FULL", f"Veuillez s'il vous plaît choisir un autre créneau. {describe(found)}")
+
+
+def ensure_scheduled_if_limited(quote: Quote) -> None:
+    """Refuse de facturer une commande dont une ligne limitée (capacité ou écran) n'est pas programmée."""
+    lines = list(quote.lines.select_related("ad_break"))
+    capacities = _capacities_for({(ln.channel, ln.daypart) for ln in lines})
+    for line in lines:
+        key = (line.channel, line.daypart)
+        if (key in capacities or line.ad_break_id) and (line.start_date is None or line.end_date is None):
+            where = break_label(line.ad_break) if line.ad_break_id else slot_label(*key)
+            raise AppError(
+                409,
+                "PERIOD_REQUIRED",
+                f"Programmez la diffusion de « {line.label} » ({where}) avant de facturer cette commande.",
+            )
+
+
+def validate_break_update(row: AdBreak, *, new_duration_s: int, new_days: list[int]) -> None:
+    """Empêche de réduire la durée ou les jours d'un écran si cela invalide ou sature des
+    devis actifs (brouillon, envoyé non expiré ou accepté)."""
+    today = timezone.localdate()
+    active_q = Q(quote__status=S.DRAFT) | Q(quote__status=S.ACCEPTED) | (
+        Q(quote__status=S.SENT) & (Q(quote__valid_until__isnull=True) | Q(quote__valid_until__gte=today))
+    )
+    active_lines = list(row.lines.filter(active_q).select_related("quote", "format"))
+    if not active_lines:
+        return
+    for line in active_lines:
+        dur = (line.format.duration_sec or 0) if line.format_id else 0
+        if dur > new_duration_s:
+            raise AppError(
+                409,
+                "AD_BREAK_IN_USE",
+                f"Impossible de réduire la durée à {new_duration_s} s : le devis {line.quote.reference} "
+                f"contient un spot de {dur} s.",
+            )
+        if line.start_date and line.end_date and not broadcast_days(line.daypart, line.start_date, line.end_date, new_days):
+            raise AppError(
+                409,
+                "AD_BREAK_IN_USE",
+                f"Impossible de modifier les jours : le devis {line.quote.reference} n'aurait plus aucun "
+                "jour de diffusion sur cet écran.",
+            )
+    holding = [
+        ln for ln in active_lines
+        if ln.quote.status != S.DRAFT and ln.start_date is not None and ln.end_date is not None
+    ]
+    demand: dict[date, int] = defaultdict(int)
+    for line in holding:
+        dur = (line.format.duration_sec or 0) if line.format_id else 0
+        for day, count in spread(line.daypart, line.quantity, line.start_date, line.end_date, new_days).items():
+            if day >= today:
+                demand[day] += count * dur
+    for day, wanted in sorted(demand.items()):
+        if wanted > new_duration_s:
+            raise AppError(
+                409,
+                "AD_BREAK_IN_USE",
+                f"Impossible d'appliquer cette modification : le {day:%d/%m/%Y}, l'écran aurait "
+                f"{wanted} s réservées pour {new_duration_s} s disponibles.",
+            )
 
 
 def check_request(selections: list[dict], start: date | None, end: date | None) -> dict[int, AdBreak]:

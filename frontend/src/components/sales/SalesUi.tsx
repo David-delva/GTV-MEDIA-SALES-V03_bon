@@ -22,6 +22,17 @@ export function InvoiceStatusBadge({ status, overdueDays = 0 }: { status: string
   return <Badge label={label} tone={tone} />;
 }
 
+const PAYMENT_STATUS: Record<string, [string, keyof typeof TONE_CLASSES]> = {
+  PENDING: ['En attente de validation', 'amber'],
+  CONFIRMED: ['Validé', 'green'],
+  CANCELLED: ['Annulé', 'slate'],
+};
+
+export function PaymentStatusBadge({ status, cancelledAt }: { status: string; cancelledAt?: string | null }) {
+  const [label, tone] = PAYMENT_STATUS[cancelledAt ? 'CANCELLED' : status] ?? [status, 'slate'];
+  return <Badge label={label} tone={tone} />;
+}
+
 export function Alert({ kind = 'error', children }: { kind?: 'error' | 'success' | 'info' | 'warning'; children: React.ReactNode }) {
   const styles = {
     error: 'border-red-200 bg-red-50 text-red-700',

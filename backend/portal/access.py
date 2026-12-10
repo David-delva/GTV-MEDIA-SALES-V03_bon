@@ -1,7 +1,7 @@
 """Accès à l'espace client : lien e-mail à usage unique et mot de passe.
 
-* À la soumission d'une demande de devis, l'entreprise du demandeur est créée (ou retrouvée par
-  l'e-mail) et reçoit par e-mail un lien de connexion direct.
+* La fiche entreprise est créée à la qualification d'une demande (conversion) ou par l'équipe ;
+  le premier e-mail de devis/facture contient alors un lien de connexion direct.
 * 5 échecs consécutifs verrouillent la connexion par mot de passe 15 minutes (le lien e-mail
   reste possible).
 * Mot de passe : généré à la demande et envoyé par e-mail, puis modifiable dans l'espace client.
@@ -12,11 +12,10 @@
 import secrets
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.utils import timezone
 
-from crm.models import Advertiser, Client
+from crm.models import Client
 from quotes.models import TrackingToken
 
 from .auth import LOGIN_TOKEN_MINUTES, SUBJECT
@@ -38,30 +37,6 @@ def new_login_token(client: Client, minutes: int = LOGIN_TOKEN_MINUTES) -> str:
         expires_at=timezone.now() + timedelta(minutes=minutes),
     )
     return token
-
-
-def provision_for_request(advertiser: Advertiser, email: str) -> tuple[Client, str]:
-    """Rattache l'annonceur à une fiche entreprise et prépare l'accès à l'espace client.
-
-    La fiche n'est réutilisée que si l'e-mail ET le nom d'entreprise correspondent : une même
-    adresse saisie pour une autre entreprise ouvre une fiche distincte, sinon devis et e-mails
-    partiraient au nom de la première.
-
-    Retourne ``(client, url_de_connexion)``."""
-    email = email.strip()
-    name = advertiser.company_name.strip()
-    client = (Client.objects.filter(is_active=True, email__iexact=email, name__iexact=name[:150])
-              .order_by("created_at").first())
-    if client is None:
-        client = Client.objects.create(
-            name=name[:150], legal_name=name[:200], sector=advertiser.sector_code,
-            city=advertiser.city, country=advertiser.country or "Gabon", email=email,
-        )
-    if advertiser.client_id != client.id:
-        advertiser.client = client
-        advertiser.save(update_fields=["client"])
-    url = f"{settings.PUBLIC_SITE_URL}/espace-client/connexion/{new_login_token(client)}"
-    return client, url
 
 
 def is_locked(client: Client) -> bool:

@@ -289,7 +289,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             targetSegment={targetSegment}
             rateCardId={project.rateCardId}
             formats={formats}
-            canManage={user?.role === 'ADMIN'}
+            canManage={user?.role === 'ADMIN' && rateCard?.status === 'DRAFT'}
             canEditPlan={canEdit}
             onChanged={reloadRateCard}
           />

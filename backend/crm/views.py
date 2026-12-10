@@ -12,7 +12,7 @@
     PATCH /api/admin/clients/:id/active      active / désactive (ADMIN)
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
@@ -20,15 +20,18 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core import settings_store
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
 
-from .models import Client
+from .models import Advertiser, Client, Contact
 from .serializers import (
     BILLING_FIELDS,
     ActiveFlagSerializer,
     AdminClientSerializer,
+    ClientContactCreateSerializer,
+    ClientContactSerializer,
     ClientCreateSerializer,
     ClientDetailSerializer,
     ClientSerializer,
@@ -57,13 +60,20 @@ def create_client(data: dict, *, request) -> Client:
     """Crée un client ; refuse un doublon de nom (insensible à la casse) pour éviter de
     disperser les projets d'un même annonceur sur plusieurs fiches."""
     name = data["name"].strip()
+    sector = _clean(data.get("sector") or "")
+    if settings_store.forbidden_sector(sector):
+        raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
     if _name_taken(name):
         raise AppError(409, "CLIENT_ALREADY_EXISTS", "Un client porte déjà ce nom.")
     with transaction.atomic():
         extra = {f: _clean(data[f]) for f in BILLING_FIELDS if f in data}
         if not extra.get("country"):
             extra.pop("country", None)
-        client = Client.objects.create(name=name, sector=_clean(data.get("sector") or ""), **extra)
+        try:
+            with transaction.atomic():
+                client = Client.objects.create(name=name, sector=sector, **extra)
+        except IntegrityError:
+            raise AppError(409, "CLIENT_ALREADY_EXISTS", "Un client porte déjà ce nom.") from None
         write_audit(
             "CLIENT_CREATED",
             entity="client",
@@ -81,6 +91,8 @@ def update_client(client_id, data: dict, *, request, user=None, action: str = "C
     with transaction.atomic():
         client = get_object_or_404(Client.objects.select_for_update(), pk=client_id)
         before = client_snapshot(client)
+        if "sector" in data and settings_store.forbidden_sector(_clean(data["sector"] or "")):
+            raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
         if "name" in data:
             name = data["name"].strip()
             if _name_taken(name, exclude_pk=client.pk):
@@ -93,7 +105,11 @@ def update_client(client_id, data: dict, *, request, user=None, action: str = "C
             client.country = "Gabon"
         if "consent_marketing" in data:
             client.consent_marketing = data["consent_marketing"]
-        client.save()
+        try:
+            with transaction.atomic():
+                client.save()
+        except IntegrityError:
+            raise AppError(409, "CLIENT_ALREADY_EXISTS", "Un client porte déjà ce nom.") from None
         after = client_snapshot(client)
         changed = {k: v for k, v in after.items() if before[k] != v}
         if changed:
@@ -114,11 +130,11 @@ class ClientListView(APIView):
         return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
 
     def get(self, request):
-        if request.query_params.get("details") == "1":  # tableau des clients : fiches completes
-            clients = Client.objects.annotate(project_count=Count("projects")).order_by("name")
+        active_clients = Client.objects.filter(is_active=True).order_by("name")
+        if request.query_params.get("details") == "1":  # tableau des clients : fiches actives complètes
+            clients = active_clients.annotate(project_count=Count("projects"))
             return Response(AdminClientSerializer(clients, many=True).data)
-        clients = Client.objects.filter(is_active=True).order_by("name")
-        return Response(ClientSerializer(clients, many=True).data)
+        return Response(ClientSerializer(active_clients, many=True).data)
 
     def post(self, request):
         serializer = ClientCreateSerializer(data=request.data)
@@ -189,3 +205,78 @@ class AdminClientActiveView(APIView):
                     after={"is_active": is_active},
                 )
         return Response({"id": client.id, "is_active": client.is_active})
+
+
+class ClientContactListCreateView(APIView):
+    """Liste et ajoute les contacts rattachés à une fiche client (accès espace client)."""
+
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
+
+    def get(self, request, client_id):
+        client = get_object_or_404(Client, pk=client_id)
+        contacts = Contact.objects.filter(advertiser__client=client, deleted_at__isnull=True).order_by("-created_at")
+        return Response(ClientContactSerializer(contacts, many=True).data)
+
+    def post(self, request, client_id):
+        serializer = ClientContactCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        with transaction.atomic():
+            client = get_object_or_404(Client.objects.select_for_update(), pk=client_id)
+            if Contact.objects.filter(
+                advertiser__client=client, deleted_at__isnull=True, email__iexact=data["email"]
+            ).exists():
+                raise AppError(409, "CONTACT_ALREADY_EXISTS", "Un contact actif porte déjà cet e-mail.")
+            adv = Advertiser.objects.filter(client=client, deleted_at__isnull=True).order_by("created_at").first()
+            if adv is None:
+                adv = Advertiser.objects.create(
+                    company_name=client.name,
+                    sector_code=client.sector,
+                    city=client.city,
+                    country=client.country or "Gabon",
+                    tax_id=client.tax_id,
+                    client=client,
+                )
+            contact = Contact.objects.create(
+                advertiser=adv,
+                full_name=data["full_name"].strip(),
+                function=_clean(data.get("function") or ""),
+                email=data["email"].strip().lower(),
+                phone=_clean(data.get("phone") or ""),
+            )
+            write_audit(
+                "PORTAL_CONTACT_ADDED",
+                entity="client",
+                entity_id=client.id,
+                user=request.user,
+                request=request,
+                after={"contact_id": str(contact.id), "email": contact.email, "full_name": contact.full_name},
+            )
+        return Response(ClientContactSerializer(contact).data, status=201)
+
+
+class ClientContactDetailView(APIView):
+    """Révoque un contact portail rattaché à une fiche client (soft-delete)."""
+
+    permission_classes = [HasRole("ADMIN", "COMMERCIAL")]
+
+    def delete(self, request, client_id, contact_id):
+        with transaction.atomic():
+            client = get_object_or_404(Client, pk=client_id)
+            contact = get_object_or_404(
+                Contact.objects.select_for_update(),
+                pk=contact_id,
+                advertiser__client=client,
+                deleted_at__isnull=True,
+            )
+            contact.soft_delete()
+            write_audit(
+                "PORTAL_CONTACT_REVOKED",
+                entity="client",
+                entity_id=client.id,
+                user=request.user,
+                request=request,
+                before={"contact_id": str(contact.id), "email": contact.email, "full_name": contact.full_name},
+            )
+        return Response(status=204)

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
-import { Alert, Badge, Empty, InvoiceStatusBadge, Loading, PdfLink } from '../components/sales/SalesUi';
+import { Alert, Badge, Empty, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS } from '../utils/exportColumns';
 import { invoicesApi, paymentsApi } from '../services/salesApi';
@@ -68,12 +68,21 @@ export function InvoicesPage() {
 
   const totalDue = invoices.filter((i) => i.kind === 'INVOICE').reduce((s, i) => s + i.balanceDue, 0);
   const setTab = (value: string) => setParams(value === 'payments' ? { tab: 'payments' } : {});
+  const confirmPayment = async (payment: PaymentDto) => {
+    try {
+      const { data } = await paymentsApi.confirm(payment.id);
+      setPayments((current) => current.map((p) => (p.id === data.id ? data : p)));
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err, 'Validation impossible.'));
+    }
+  };
 
   return (
     <AppShell eyebrow="Vente" title="Factures et encaissements">
       <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
         <div className="mb-5 flex gap-1 border-b border-slate-200" role="tablist">
-          {[['invoices', 'Factures et avoirs'], ['payments', 'Paiements reçus']].map(([value, label]) => (
+          {[['invoices', 'Factures et avoirs'], ['payments', 'Paiements']].map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
               className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-bold ${tab === value ? 'border-[#0055B8] text-[#0055B8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               {label}
@@ -174,28 +183,38 @@ export function InvoicesPage() {
                   <th className="px-4 py-3">Facture</th>
                   <th className="px-4 py-3">Mode</th>
                   <th className="px-4 py-3 text-right">Montant</th>
+                  <th className="px-4 py-3">Statut</th>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {morePayments.visible.map((p) => (
-                  <tr key={p.id} className={p.cancelledAt ? 'text-slate-400 line-through decoration-slate-300' : ''}>
+                  <tr key={p.id} className={p.status === 'CANCELLED' ? 'text-slate-400 line-through decoration-slate-300' : ''}>
                     <td className="px-4 py-3 font-mono text-xs font-bold">{p.reference}</td>
                     <td className="px-4 py-3">
                       {fdate(p.paidOn)}
-                      <div className="text-[11px] text-slate-400">Enregistré le {fdatetime(p.createdAt)}</div>
+                      <div className="text-[11px] text-slate-400">
+                        Déclaré le {fdatetime(p.createdAt)}
+                        {p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}
+                      </div>
                       {p.cancelledAt && <div className="text-[11px] text-slate-400">Annulé le {fdatetime(p.cancelledAt)}</div>}
                     </td>
                     <td className="px-4 py-3 font-semibold">{p.clientName}</td>
                     <td className="px-4 py-3"><Link to={`/factures/${p.invoiceId}`} className="text-[#0055B8] hover:underline">{p.invoiceReference}</Link></td>
                     <td className="px-4 py-3">{p.methodLabel}{p.transactionRef ? ` · ${p.transactionRef}` : ''}</td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{fcfa(p.amount)}</td>
+                    <td className="px-4 py-3"><PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} /></td>
                     <td className="px-4 py-3 text-right no-underline">
-                      {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
+                      <div className="flex items-center justify-end gap-2">
+                        {isAdmin && p.status === 'PENDING' && (
+                          <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => void confirmPayment(p)}>Valider</button>
+                        )}
+                        {p.status === 'CONFIRMED' ? <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" /> : null}
+                      </div>
                     </td>
                   </tr>
                 ))}
-                <ShowMore more={morePayments} colSpan={7} />
+                <ShowMore more={morePayments} colSpan={8} />
               </tbody>
             </table>
           </div>

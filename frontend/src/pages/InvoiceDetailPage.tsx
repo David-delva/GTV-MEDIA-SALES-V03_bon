@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { Modal } from '../components/ui/Modal';
-import { Alert, Badge, Field, InvoiceStatusBadge, Loading, PdfLink, SectionTitle, Totals } from '../components/sales/SalesUi';
+import { Alert, Badge, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, SectionTitle, Totals } from '../components/sales/SalesUi';
 import { OrderFateChoice } from '../components/sales/OrderFateChoice';
 import { ExportButtons } from '../components/ui/TableTools';
 import { invoiceLineColumns, PAYMENT_COLUMNS } from '../utils/exportColumns';
@@ -40,6 +40,7 @@ export function InvoiceDetailPage() {
   const [busy, setBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false);
+  const [creditAmount, setCreditAmount] = useState('');
   const [cancelOrder, setCancelOrder] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -105,7 +106,11 @@ export function InvoiceDetailPage() {
   });
 
   const submitCredit = () => run(async () => {
-    const { data } = await invoicesApi.creditNote(invoice!.id, reason, cancelOrder);
+    const raw = creditAmount.replace(/\s/g, '').replace(',', '.');
+    const amountValue = raw ? Number(raw) : undefined;
+    if (raw && (!amountValue || amountValue <= 0)) throw new Error('Montant d’avoir invalide.');
+    if (amountValue && amountValue > invoice!.totalTtc) throw new Error(`L’avoir dépasse le montant de la facture (${fcfa(invoice!.totalTtc, invoice!.currency)}).`);
+    const { data } = await invoicesApi.creditNote(invoice!.id, reason, cancelOrder, amountValue);
     setCreditOpen(false);
     navigate(`/factures/${data.id}`);
   });
@@ -114,6 +119,12 @@ export function InvoiceDetailPage() {
     await paymentsApi.cancel(cancelId!, reason);
     setCancelId(null);
     setNotice('Paiement annulé : le reste dû a été recalculé.');
+    await load();
+  });
+
+  const confirmPayment = (paymentId: string) => run(async () => {
+    await paymentsApi.confirm(paymentId);
+    setNotice('Paiement validé : la facture et le reçu sont mis à jour, le client est notifié.');
     await load();
   });
 
@@ -128,6 +139,7 @@ export function InvoiceDetailPage() {
   const isCredit = invoice.kind === 'CREDIT_NOTE';
   const payable = !isCredit && (invoice.status === 'ISSUED' || invoice.status === 'PARTIALLY_PAID');
   const activePayments = invoice.payments.filter((p) => !p.cancelledAt);
+  const cancelTarget = invoice.payments.find((p) => p.id === cancelId);
 
   return (
     <AppShell eyebrow={isCredit ? 'Avoir' : 'Facture'} title={invoice.reference}>
@@ -205,7 +217,7 @@ export function InvoiceDetailPage() {
               Paiements ({activePayments.length})
             </SectionTitle>
             <ExportButtons title={`Paiements ${invoice.reference}`} columns={PAYMENT_COLUMNS} rows={invoice.payments} className="mb-2" />
-            {payable && <p className="mb-2 text-xs text-slate-500">Le client règle cette facture depuis son espace client : le statut se met à jour ici automatiquement.</p>}
+            {payable && <p className="mb-2 text-xs text-slate-500">Le client déclare ses paiements depuis son espace client. Une déclaration reste « en attente » jusqu’à sa validation comptable ci-dessous.</p>}
             {invoice.payments.length === 0 ? (
               <p className="text-sm text-slate-500">Aucun paiement enregistré pour cette facture.</p>
             ) : (
@@ -214,24 +226,34 @@ export function InvoiceDetailPage() {
                   <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                     <div className={`min-w-0 flex-1 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
                       <p className="text-sm font-semibold"><span className="font-mono text-xs">{p.reference}</span> · {fcfa(p.amount, invoice.currency)}</p>
-                      <p className="text-xs text-slate-500">{fdate(p.paidOn)} · {p.methodLabel}{p.transactionRef ? ` · réf. ${p.transactionRef}` : ''} · encaissé par {p.receivedByName} · enregistré le {fdatetime(p.createdAt)}</p>
+                      <p className="text-xs text-slate-500">
+                        {fdate(p.paidOn)} · {p.methodLabel}{p.transactionRef ? ` · réf. ${p.transactionRef}` : ''} · {p.receivedByName} · déclaré le {fdatetime(p.createdAt)}
+                      </p>
+                      {p.status === 'CONFIRMED' && p.validatedByName && (
+                        <p className="text-xs text-emerald-700">Validé le {fdatetime(p.validatedAt)} par {p.validatedByName}.</p>
+                      )}
                       {p.cancelledAt && <p className="text-xs text-red-600">Annulé le {fdatetime(p.cancelledAt)} par {p.cancelledByName} : {p.cancelReason}</p>}
                     </div>
-                    <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />
+                    <PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} />
+                    {p.status === 'CONFIRMED' && <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
+                    {isAdmin && p.status === 'PENDING' && (
+                      <button type="button" disabled={busy} onClick={() => void confirmPayment(p.id)} className="btn-primary !py-1.5 text-xs">
+                        Valider l’encaissement
+                      </button>
+                    )}
                     {isAdmin && !p.cancelledAt && (
-                      <button type="button" onClick={() => { setReason(''); setError(null); setCancelId(p.id); }} className="text-xs font-bold text-slate-500 hover:text-red-600">Annuler</button>
+                      <button type="button" onClick={() => { setReason(''); setError(null); setCancelId(p.id); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
+                        {p.status === 'PENDING' ? 'Rejeter' : 'Annuler'}
+                      </button>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-            {isAdmin && (invoice.status === 'PAID' || invoice.status === 'PARTIALLY_PAID') && (
-              <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-500">Pour annuler cette facture par un avoir, annulez d’abord ses paiements ci-dessus.</p>
-            )}
-            {isAdmin && invoice.status === 'ISSUED' && (
+            {isAdmin && invoice.status !== 'CANCELLED' && !isCredit && (
               <div className="mt-4 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => { setReason(''); setError(null); setCancelOrder(false); setCreditOpen(true); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
-                  Annuler cette facture par un avoir…
+                <button type="button" onClick={() => { setReason(''); setError(null); setCancelOrder(false); setCreditAmount(''); setCreditOpen(true); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
+                  Émettre un avoir sur cette facture…
                 </button>
               </div>
             )}
@@ -273,10 +295,12 @@ export function InvoiceDetailPage() {
 
       {(creditOpen || cancelId) && (
         <Modal
-          title={creditOpen ? 'Émettre un avoir' : 'Annuler le paiement'}
+          title={creditOpen ? 'Émettre un avoir' : cancelTarget?.status === 'PENDING' ? 'Rejeter la déclaration' : 'Annuler le paiement'}
           description={creditOpen
-            ? 'La facture sera annulée par un avoir du même montant (pièce comptable définitive).'
-            : 'Le paiement reste visible, marqué annulé, et son reçu porte la mention ANNULÉ.'}
+            ? 'Un avoir total annule la facture ; un avoir partiel réduit le reste dû sans toucher aux paiements encaissés (pièce comptable définitive).'
+            : cancelTarget?.status === 'PENDING'
+              ? 'La déclaration du client sera marquée rejetée ; la facture reste due et aucun reçu n’est émis.'
+              : 'Le paiement reste visible, marqué annulé, et son reçu porte la mention ANNULÉ.'}
           onClose={() => { setCreditOpen(false); setCancelId(null); }}
           closeDisabled={busy}
         >
@@ -284,12 +308,19 @@ export function InvoiceDetailPage() {
           <Field label="Motif (obligatoire)">
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} className="form-control" />
           </Field>
+          {creditOpen && (
+            <div className="mt-3">
+              <Field label="Montant TTC de l’avoir" hint={`Laisser vide pour annuler toute la facture (${fcfa(invoice.totalTtc, invoice.currency)}).`}>
+                <Fcfa><input inputMode="decimal" data-kind="number" value={creditAmount} onChange={(e) => setCreditAmount(e.target.value)} className="form-control !pr-14" /></Fcfa>
+              </Field>
+            </div>
+          )}
           {creditOpen && invoice.quoteId && <div className="mt-3"><OrderFateChoice cancel={cancelOrder} onChange={setCancelOrder} /></div>}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setCreditOpen(false); setCancelId(null); }}>Retour</button>
             <button type="button" className="btn-primary" disabled={busy || reason.trim().length < 3}
               onClick={() => void (creditOpen ? submitCredit() : submitCancel())}>
-              {busy ? '…' : creditOpen ? 'Émettre l’avoir' : 'Annuler le paiement'}
+              {busy ? '…' : creditOpen ? 'Émettre l’avoir' : cancelTarget?.status === 'PENDING' ? 'Rejeter la déclaration' : 'Annuler le paiement'}
             </button>
           </div>
         </Modal>

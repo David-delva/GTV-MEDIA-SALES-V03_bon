@@ -56,3 +56,10 @@ def test_segments_all_grille_inconnue(viewer):
 
 def test_segments_exigent_une_connexion():
     assert client_for().get("/api/audience/segments/all?rateCardId=x").status_code == 401
+
+
+def test_segments_all_brouillon_refuse_aux_non_admins(viewer):
+    admin = create_user(Role.ADMIN)
+    draft = create_rate_card(admin, status="DRAFT")
+    assert client_for(viewer).get(f"/api/audience/segments/all?rateCardId={draft.id}").status_code == 404
+    assert client_for(admin).get(f"/api/audience/segments/all?rateCardId={draft.id}").status_code == 200

@@ -137,8 +137,6 @@ class Quote(UUIDModel):
     sent_at = models.DateTimeField(null=True, blank=True)
     client_decision_at = models.DateTimeField(null=True, blank=True)
     decision_reason = models.TextField(blank=True, null=True)
-    # motif saisi par un administrateur qui envoie un devis malgré un créneau complet
-    capacity_override_reason = models.CharField(max_length=500, blank=True, default="")
     cancelled_at = models.DateTimeField(null=True, blank=True)  # annulation d'une commande
     cancel_reason = models.CharField(max_length=500, blank=True, default="")
 

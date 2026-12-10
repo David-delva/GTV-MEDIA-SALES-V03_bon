@@ -4,7 +4,7 @@ import { AppShell } from '../components/ui/AppShell';
 import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFieldsForm';
 import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { MessageThread } from '../components/sales/MessageThread';
-import { Alert, Field, InvoiceStatusBadge, Loading, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
+import { Alert, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS, QUOTE_COLUMNS } from '../utils/exportColumns';
@@ -87,7 +87,7 @@ export function ClientDetailPage() {
   }
 
   const due = invoices.filter((i) => i.kind === 'INVOICE').reduce((s, i) => s + i.balanceDue, 0);
-  const paid = payments.filter((p) => !p.cancelledAt).reduce((s, p) => s + p.amount, 0);
+  const paid = payments.filter((p) => p.status === 'CONFIRMED' && !p.cancelledAt).reduce((s, p) => s + p.amount, 0);
   const tabs = TABS.filter(([key]) => key !== 'messages' || canReadMessages);
 
   return (
@@ -194,11 +194,12 @@ export function ClientDetailPage() {
             <section className="surface-card divide-y divide-slate-100">
               {payments.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun paiement.</p>}
               {morePayments.visible.map((p) => (
-                <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.cancelledAt ? 'text-slate-400' : ''}`}>
+                <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.status === 'CANCELLED' ? 'text-slate-400' : ''}`}>
                   <span className="font-mono text-xs font-bold">{p.reference}</span>
-                  <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference} · enregistré le {fdatetime(p.createdAt)}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
+                  <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference} · déclaré le {fdatetime(p.createdAt)}{p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
                   <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(p.amount)}</span>
-                  {p.cancelledAt ? <Badge label="Annulé" tone="slate" /> : <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
+                  <PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} />
+                  {p.status === 'CONFIRMED' && <PdfLink href={paymentsApi.receiptUrl(p.id)} label="Reçu" />}
                 </div>
               ))}
               <ShowMore more={morePayments} />

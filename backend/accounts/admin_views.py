@@ -75,14 +75,18 @@ class AdminUserDetailView(APIView):
             before = {"name": user.name, "role": user.role}
             fields = []
             if "name" in data:
-                user.name = data["name"].strip()
-                fields.append("name")
-            if "role" in data:
+                new_name = data["name"].strip()
+                if new_name != user.name:
+                    user.name = new_name
+                    fields.append("name")
+            if "role" in data and data["role"] != user.role:
                 user.role = data["role"]
                 fields.append("role")
             if "password" in data:  # invalide les sessions ouvertes de ce compte
                 user.set_password(data["password"])
                 fields.append("password")
+            if not fields:
+                return Response(AdminUserSerializer(user).data)
             user.save(update_fields=fields)  # LastAdminError (409) si dernier ADMIN rétrogradé
             write_audit(
                 "USER_UPDATED",

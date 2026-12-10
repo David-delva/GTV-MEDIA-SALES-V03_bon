@@ -4,7 +4,9 @@
 import uuid
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from core.audit import write_audit
 from core.errors import AppError
@@ -14,8 +16,13 @@ from .models import RateCard
 
 def get_default_rate_card() -> RateCard:
     """Grille ACTIVE marquée par défaut (SQL 009 : plusieurs grilles ACTIVE possibles, une seule
-    par défaut). 404 ``NO_ACTIVE_RATE_CARD`` si aucune n'a été activée."""
-    card = RateCard.objects.filter(is_default=True, status=RateCard.Status.ACTIVE).first()
+    par défaut) et non expirée. 404 ``NO_ACTIVE_RATE_CARD`` si aucune n'est disponible."""
+    today = timezone.localdate()
+    card = (
+        RateCard.objects.filter(is_default=True, status=RateCard.Status.ACTIVE)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=today))
+        .first()
+    )
     if card is None:
         raise AppError(404, "NO_ACTIVE_RATE_CARD", "Aucune grille tarifaire active")
     return card
@@ -40,6 +47,12 @@ def activate_rate_card(card_id: uuid.UUID, *, user, request) -> RateCard:
     with transaction.atomic():
         card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
         ensure_draft(card)
+        if card.valid_to is not None and card.valid_to < timezone.localdate():
+            raise AppError(
+                409,
+                "RATE_CARD_EXPIRED",
+                "Impossible d'activer une grille dont la date de fin est dépassée.",
+            )
         if not card.lines.exists():
             raise AppError(
                 409,

@@ -144,7 +144,7 @@ def test_factures_paiements_et_recus(ctx, mailoutbox, django_capture_on_commit_c
     assert summary["invoicesUnpaid"] == 1 and summary["balanceDue"] == 2332000
 
 
-def test_le_client_paie_sa_facture(ctx, mailoutbox, django_capture_on_commit_callbacks):
+def test_le_client_declare_un_paiement_valide_par_gtv(ctx, mailoutbox, django_capture_on_commit_callbacks):
     inv = make_invoice(ctx)
     api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
     url = f"/api/portal/invoices/{inv['id']}/pay"
@@ -153,15 +153,45 @@ def test_le_client_paie_sa_facture(ctx, mailoutbox, django_capture_on_commit_cal
         r = api.post(url, {"method": "TRANSFER", "transactionRef": "VIR-42"}, format="json")
     assert r.status_code == 201, r.content
     data = r.json()["data"]
-    assert data["invoice"]["status"] == "PAID" and data["invoice"]["balanceDue"] == 0
+    # Déclaration seulement : ni facture payée ni reçu officiel tant que GTV n'a pas validé.
+    assert data["payment"]["status"] == "PENDING"
+    assert data["invoice"]["status"] == "ISSUED" and data["invoice"]["balanceDue"] == 2832000
     assert data["payment"]["method"] == "TRANSFER" and data["payment"]["transactionRef"] == "VIR-42"
     staff = ctx["api"].get(f"/api/invoices/{inv['id']}").json()["data"]
-    assert staff["status"] == "PAID" and staff["payments"][0]["receivedByName"] == "Client (espace client)"
-    assert ctx["api"].get(f"/api/payments/{data['payment']['id']}/receipt").content[:4] == b"%PDF"
-    assert {m.to[0] for m in mailoutbox} == {"compta@banque.ga", ctx["owner"].email}
+    assert staff["status"] == "ISSUED" and staff["amountPaid"] == 0
+    assert staff["payments"][0]["status"] == "PENDING" and staff["payments"][0]["receivedByName"] == "Client (espace client)"
+    blocked = ctx["api"].get(f"/api/payments/{data['payment']['id']}/receipt")
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "PAYMENT_PENDING"
+    assert {m.to[0] for m in mailoutbox} == {ctx["owner"].email}  # notification interne, pas de reçu
     assert AuditLog.objects.filter(action="PAYMENT_DECLARED_BY_CLIENT").exists()
+    # Une seconde déclaration couvrant le même solde est refusée.
     again = api.post(url, {"method": "TRANSFER", "transactionRef": "VIR-42"}, format="json")
-    assert again.status_code == 409 and again.json()["error"]["code"] == "INVOICE_ALREADY_PAID"
+    assert again.status_code == 409 and again.json()["error"]["code"] == "PAYMENT_ALREADY_PENDING"
+
+    admin = client_for(ctx["admin"])
+    confirmed = admin.post(f"/api/payments/{data['payment']['id']}/confirm", {}, format="json")
+    assert confirmed.status_code == 200, confirmed.content
+    assert confirmed.json()["data"]["status"] == "CONFIRMED"
+    assert confirmed.json()["data"]["validatedByName"] == ctx["admin"].name
+    staff = ctx["api"].get(f"/api/invoices/{inv['id']}").json()["data"]
+    assert staff["status"] == "PAID" and staff["balanceDue"] == 0
+    assert ctx["api"].get(f"/api/payments/{data['payment']['id']}/receipt").content[:4] == b"%PDF"
+    assert AuditLog.objects.filter(action="PAYMENT_CONFIRMED").exists()
+    paid_again = api.post(url, {"method": "TRANSFER", "transactionRef": "VIR-42"}, format="json")
+    assert paid_again.status_code == 409 and paid_again.json()["error"]["code"] == "INVOICE_ALREADY_PAID"
+
+
+def test_le_client_peut_declarer_un_acompte(ctx, mailoutbox, django_capture_on_commit_callbacks):
+    inv = make_invoice(ctx)
+    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    url = f"/api/portal/invoices/{inv['id']}/pay"
+    r = api.post(url, {"method": "MOOV_MONEY", "transactionRef": "MM-1", "amount": 1000000}, format="json")
+    assert r.status_code == 201, r.content
+    assert r.json()["data"]["payment"]["amount"] == 1000000
+    assert r.json()["data"]["invoice"]["status"] == "ISSUED"
+    assert r.json()["data"]["invoice"]["balanceDue"] == 2832000
+    too_much = api.post(url, {"method": "MOOV_MONEY", "transactionRef": "MM-2", "amount": 2000000}, format="json")
+    assert too_much.status_code == 400 and too_much.json()["error"]["code"] == "AMOUNT_EXCEEDS_BALANCE"
 
 
 @pytest.mark.parametrize("payload", [{"method": "TRANSFER"}, {"method": "CASH", "transactionRef": "X"}])

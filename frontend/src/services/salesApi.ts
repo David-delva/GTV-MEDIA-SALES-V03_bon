@@ -103,7 +103,6 @@ export interface QuoteDto {
 }
 
 export interface QuoteDetailDto extends QuoteDto {
-  capacityOverrideReason: string;
   conditions: string | null;
   cancelledAt: string | null;
   cancelReason: string;
@@ -131,8 +130,8 @@ export const quotesApi = {
     validityDays?: number;
     lines?: Array<{ id: string; quantity: number; discountPct: number; startDate: string | null; endDate: string | null; adBreakId: string | null }>;
   }) => request<QuoteDetailDto>(`/quotes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  send: (id: string, forceReason?: string) =>
-    request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: JSON.stringify({ forceReason }) }),
+  send: (id: string) =>
+    request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: '{}' }),
   decide: (id: string, decision: 'ACCEPT' | 'REFUSE', reason?: string) =>
     request<QuoteDetailDto>(`/quotes/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, reason }) }),
   remove: (id: string) => request<null>(`/quotes/${id}`, { method: 'DELETE' }),
@@ -214,6 +213,7 @@ export const rundownApi = {
 // ── Factures, avoirs, paiements ──────────────────────────────────────────────
 
 export type InvoiceStatus = 'ISSUED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
 export type PaymentMethod = 'TRANSFER' | 'CHEQUE' | 'CASH' | 'AIRTEL_MONEY' | 'MOOV_MONEY' | 'CARD';
 
 export const PAYMENT_METHODS: Array<[PaymentMethod, string]> = [
@@ -244,6 +244,8 @@ export interface PaymentDto {
   invoiceReference: string;
   clientId: string;
   clientName: string;
+  status: PaymentStatus;
+  statusLabel: string;
   amount: number;
   paidOn: string;
   method: PaymentMethod;
@@ -251,6 +253,8 @@ export interface PaymentDto {
   transactionRef: string | null;
   notes: string | null;
   receivedByName: string;
+  validatedAt: string | null;
+  validatedByName: string | null;
   createdAt: string;
   cancelledAt: string | null;
   cancelReason: string | null;
@@ -327,8 +331,8 @@ export const invoicesApi = {
   get: (id: string) => request<InvoiceDetailDto>(`/invoices/${id}`),
   send: (id: string) =>
     request<InvoiceDetailDto & { emailSent: boolean }>(`/invoices/${id}/send`, { method: 'POST', body: '{}' }),
-  creditNote: (id: string, reason: string, cancelOrder = false) =>
-    request<InvoiceDetailDto>(`/invoices/${id}/credit-note`, { method: 'POST', body: JSON.stringify({ reason, cancelOrder }) }),
+  creditNote: (id: string, reason: string, cancelOrder = false, amountTtc?: number) =>
+    request<InvoiceDetailDto>(`/invoices/${id}/credit-note`, { method: 'POST', body: JSON.stringify({ reason, cancelOrder, amountTtc }) }),
   addPayment: (id: string, payload: PaymentPayload) =>
     request<PaymentDto>(`/invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(payload) }),
   pdfUrl: (id: string) => apiUrl(`/invoices/${id}/pdf`),
@@ -336,6 +340,8 @@ export const invoicesApi = {
 
 export const paymentsApi = {
   list: (clientId?: string) => request<PaymentDto[]>(`/payments${query({ clientId })}`),
+  confirm: (id: string) =>
+    request<PaymentDto>(`/payments/${id}/confirm`, { method: 'POST', body: '{}' }),
   cancel: (id: string, reason: string) =>
     request<PaymentDto>(`/payments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   receiptUrl: (id: string) => apiUrl(`/payments/${id}/receipt`),
@@ -488,11 +494,14 @@ export interface PortalPaymentDto {
   reference: string;
   invoiceId: string;
   invoiceReference: string;
+  status: PaymentStatus;
+  statusLabel: string;
   amount: number;
   paidOn: string;
   method: PaymentMethod;
   methodLabel: string;
   transactionRef: string | null;
+  validatedAt: string | null;
   cancelledAt: string | null;
 }
 
@@ -545,9 +554,9 @@ export const portalApi = {
   postMessage: (body: string) =>
     request<MessageDto>('/portal/messages', { method: 'POST', body: JSON.stringify({ body }) }),
   quotePdfUrl: (id: string) => apiUrl(`/portal/quotes/${id}/pdf`),
-  payInvoice: (id: string, method: PaymentMethod, transactionRef: string) =>
+  payInvoice: (id: string, method: PaymentMethod, transactionRef: string, amount?: number) =>
     request<{ invoice: PortalInvoiceDto; payment: PortalPaymentDto }>(`/portal/invoices/${id}/pay`, {
-      method: 'POST', body: JSON.stringify({ method, transactionRef }),
+      method: 'POST', body: JSON.stringify({ method, transactionRef, ...(amount ? { amount } : {}) }),
     }),
   invoicePdfUrl: (id: string) => apiUrl(`/portal/invoices/${id}/pdf`),
   receiptUrl: (id: string) => apiUrl(`/portal/payments/${id}/receipt`),

@@ -69,8 +69,9 @@ class RateCardCreateSerializer(serializers.Serializer):
     valid_to = serializers.DateField(required=False, allow_null=True)
 
     def validate(self, attrs):
-        valid_to = attrs.get("valid_to")
-        if valid_to is not None and valid_to <= attrs["valid_from"]:
+        valid_from = attrs.get("valid_from", getattr(self.instance, "valid_from", None))
+        valid_to = attrs.get("valid_to", getattr(self.instance, "valid_to", None))
+        if valid_to is not None and valid_from is not None and valid_to <= valid_from:
             raise serializers.ValidationError(
                 {"valid_to": "La date de fin doit être postérieure à la date de début."}
             )
@@ -91,6 +92,7 @@ class RateCardLineInputSerializer(serializers.Serializer):
     )
     currency = serializers.CharField(max_length=4, default="FCFA")
     is_negotiable = serializers.BooleanField(default=True)
+    duration_s = serializers.IntegerField(min_value=1, max_value=86_400, required=False, allow_null=True)
 
     def validate_currency(self, value: str) -> str:
         if not CURRENCY_RE.match(value):

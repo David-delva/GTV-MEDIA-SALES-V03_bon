@@ -1,6 +1,7 @@
 """Factures, avoirs, paiements (R3, R4) — entrées et sorties de l'API."""
 
 from datetime import date
+from decimal import Decimal
 
 from django.utils import timezone
 from rest_framework import serializers
@@ -28,15 +29,21 @@ class PaymentSerializer(serializers.ModelSerializer):
     client_id = serializers.UUIDField(source="invoice.client_id", read_only=True)
     client_name = serializers.CharField(source="invoice.client.name", read_only=True)
     method_label = serializers.CharField(source="get_method_display", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
     received_by_name = serializers.CharField(source="received_by_label", read_only=True)
+    validated_by_name = serializers.SerializerMethodField()
     cancelled_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
-        fields = ("id", "reference", "invoice_id", "invoice_reference", "client_id", "client_name", "amount",
-                  "paid_on", "method", "method_label", "transaction_ref", "notes", "received_by_name",
-                  "created_at", "cancelled_at", "cancel_reason", "cancelled_by_name")
+        fields = ("id", "reference", "invoice_id", "invoice_reference", "client_id", "client_name", "status",
+                  "status_label", "amount", "paid_on", "method", "method_label", "transaction_ref", "notes",
+                  "received_by_name", "validated_at", "validated_by_name", "created_at", "cancelled_at",
+                  "cancel_reason", "cancelled_by_name")
         read_only_fields = fields
+
+    def get_validated_by_name(self, payment):
+        return payment.validated_by.name if payment.validated_by_id else None
 
     def get_cancelled_by_name(self, payment):
         return payment.cancelled_by.name if payment.cancelled_by_id else None
@@ -46,11 +53,13 @@ class PortalPaymentSerializer(serializers.ModelSerializer):
     invoice_id = serializers.UUIDField(read_only=True)
     invoice_reference = serializers.CharField(source="invoice.reference", read_only=True)
     method_label = serializers.CharField(source="get_method_display", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
 
     class Meta:
         model = Payment
-        fields = ("id", "reference", "invoice_id", "invoice_reference", "amount", "paid_on", "method",
-                  "method_label", "transaction_ref", "cancelled_at", "created_at")
+        fields = ("id", "reference", "invoice_id", "invoice_reference", "status", "status_label", "amount",
+                  "paid_on", "method", "method_label", "transaction_ref", "validated_at", "cancelled_at",
+                  "created_at")
         read_only_fields = fields
 
 
@@ -102,7 +111,10 @@ class InvoiceDetailSerializer(InvoiceSerializer):
         read_only_fields = fields
 
     def get_credit_notes(self, invoice):
-        return [{"id": c.id, "reference": c.reference, "issue_date": c.issue_date} for c in invoice.credit_notes.all()]
+        return [
+            {"id": c.id, "reference": c.reference, "issue_date": c.issue_date, "total_ttc": c.total_ttc}
+            for c in invoice.credit_notes.all()
+        ]
 
 
 class PortalInvoiceSerializer(serializers.ModelSerializer):
@@ -144,6 +156,9 @@ class InvoiceCreateSerializer(serializers.Serializer):
 class CreditNoteSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, min_length=3)
     cancel_order = serializers.BooleanField(required=False, default=False)
+    amount_ttc = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
+    )
 
 
 class PaymentCreateSerializer(serializers.Serializer):
@@ -164,13 +179,16 @@ class PaymentCreateSerializer(serializers.Serializer):
 
 
 class ClientPaymentSerializer(serializers.Serializer):
-    """Règlement par le client : il choisit le mode et donne la référence de l'opération."""
+    """Règlement déclaré par le client : mode, référence et montant (acompte ou solde)."""
 
     METHODS = (Payment.Method.TRANSFER, Payment.Method.AIRTEL_MONEY, Payment.Method.MOOV_MONEY,
                Payment.Method.CHEQUE)
 
     method = serializers.ChoiceField(choices=[(m.value, m.label) for m in METHODS])
     transaction_ref = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("1"), required=False, allow_null=True
+    )
 
 
 class PaymentCancelSerializer(serializers.Serializer):

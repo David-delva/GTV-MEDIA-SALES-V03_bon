@@ -62,7 +62,7 @@ class QuoteDetailSerializer(QuoteSerializer):
     lines = QuoteLineSerializer(many=True, read_only=True)
 
     class Meta(QuoteSerializer.Meta):
-        fields = (*QuoteSerializer.Meta.fields, "conditions", "capacity_override_reason", "cancelled_at",
+        fields = (*QuoteSerializer.Meta.fields, "conditions", "cancelled_at",
                   "cancel_reason", "lines")
         read_only_fields = fields
 
@@ -112,8 +112,13 @@ class DirectQuoteLineSerializer(serializers.Serializer):
     ad_break_id = serializers.UUIDField(required=False, allow_null=True)
 
     def validate(self, attrs):
-        if not attrs.get("format_id") and (not (attrs.get("label") or "").strip() or attrs.get("unit_price_ht") is None):
-            raise serializers.ValidationError("Choisissez un format de la grille, ou saisissez désignation et prix.")
+        if not attrs.get("format_id"):
+            if not (attrs.get("label") or "").strip() or attrs.get("unit_price_ht") is None:
+                raise serializers.ValidationError("Choisissez un format de la grille, ou saisissez désignation et prix.")
+            if attrs.get("channel") or attrs.get("daypart") or attrs.get("ad_break_id"):
+                raise serializers.ValidationError(
+                    "Une diffusion sur une chaîne ou tranche doit référencer un format de la grille tarifaire."
+                )
         return attrs
 
 
@@ -137,10 +142,6 @@ class QuoteUpdateSerializer(serializers.Serializer):
         if len(ids) != len(set(ids)):
             raise serializers.ValidationError("Ligne en double.")
         return lines
-
-
-class QuoteSendSerializer(serializers.Serializer):
-    force_reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
 class QuoteDecisionSerializer(serializers.Serializer):

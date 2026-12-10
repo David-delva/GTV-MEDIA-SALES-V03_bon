@@ -7,7 +7,6 @@ d'accusé de réception.
 """
 
 import hashlib
-import logging
 import secrets
 from datetime import timedelta
 from decimal import Decimal
@@ -18,6 +17,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from core import settings_store
 from core.errors import AppError
 from core.models import Setting
 from core.references import next_reference
@@ -46,10 +46,7 @@ def token_ttl_days() -> int:
 
 
 def forbidden_sector(sector_code: str | None) -> bool:
-    forbidden = get_setting("forbidden_sectors", [])
-    if not sector_code or not isinstance(forbidden, list):
-        return False
-    return sector_code.strip().casefold() in {str(s).strip().casefold() for s in forbidden}
+    return settings_store.forbidden_sector(sector_code)
 
 
 def _money(value: Decimal | str | None):
@@ -179,6 +176,8 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     )
 
     # Accusé de réception : ligne de file persistée SANS le jeton ; l'URL n'est transmise qu'en mémoire.
+    # Le suivi visiteur passe par le TrackingToken ; la fiche CRM Client n'est créée qu'à la
+    # qualification/conversion explicite (``convert_visitor_request``).
     notification = notifications.queue_notification(
         notifications.RECEIVED,
         contact.email,
@@ -187,22 +186,6 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     url = f"{settings.PUBLIC_SITE_URL}/demande/{token}"
     transaction.on_commit(
         lambda: notifications.deliver_in_background(notification.pk, lambda: {"tracking_url": url}))
-    if client is not None:
-        return request, token
-
-    # Espace client : fiche entreprise + lien de connexion envoyé à l'adresse saisie.
-    from portal.access import provision_for_request
-
-    client, login_url = provision_for_request(advertiser, contact.email)
-    welcome = notifications.queue_notification(
-        notifications.PORTAL_WELCOME, contact.email,
-        {"company": client.name, "full_name": contact.full_name, "ttl_minutes": 15},
-    )
-    if settings.DEBUG:
-        logging.getLogger("gtvmediasales.portal").warning(
-            "[DEV] Espace client de %s - lien : %s", client.name, login_url)
-    transaction.on_commit(lambda: notifications.deliver_in_background(
-        welcome.pk, lambda: {"login_url": login_url}))
     return request, token
 
 

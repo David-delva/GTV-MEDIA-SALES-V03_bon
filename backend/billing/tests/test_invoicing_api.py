@@ -178,11 +178,35 @@ def test_avoir_solde_la_facture_annulee_et_peut_etre_renvoye(ctx):
     assert PortalInvoiceSerializer(Invoice.objects.get(pk=inv["id"])).data["credit_reason"] is None
 
 
-def test_avoir_refuse_si_paiement(ctx):
+def test_avoir_total_sur_facture_payee_sans_annuler_le_paiement(ctx):
     inv = make_invoice(ctx)
-    _pay(ctx, inv["id"], 1000)
-    r = client_for(ctx["admin"]).post(f"/api/invoices/{inv['id']}/credit-note", {"reason": "Erreur"})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "INVOICE_HAS_PAYMENTS"
+    _pay(ctx, inv["id"], EXPECTED_TTC)
+    admin = client_for(ctx["admin"])
+    r = admin.post(f"/api/invoices/{inv['id']}/credit-note", {"reason": "Geste commercial"})
+    assert r.status_code == 201, r.content
+    credit = r.json()["data"]
+    assert Decimal(str(credit["totalTtc"])) == -EXPECTED_TTC
+    original = admin.get(f"/api/invoices/{inv['id']}").json()["data"]
+    assert original["status"] == "CANCELLED" and original["balanceDue"] == 0
+    # Le paiement encaissé reste une pièce valide : il n'est pas annulé par l'avoir.
+    assert original["payments"][0]["status"] == "CONFIRMED"
+
+
+def test_avoir_partiel_reduit_le_reste_du(ctx):
+    inv = make_invoice(ctx)
+    admin = client_for(ctx["admin"])
+    r = admin.post(f"/api/invoices/{inv['id']}/credit-note",
+                   {"reason": "Remise commerciale", "amountTtc": 832000})
+    assert r.status_code == 201, r.content
+    credit = r.json()["data"]
+    assert Decimal(str(credit["totalTtc"])) == Decimal("-832000.00")
+    original = admin.get(f"/api/invoices/{inv['id']}").json()["data"]
+    assert original["status"] == "ISSUED"
+    assert Decimal(str(original["balanceDue"])) == Decimal("2000000.00")
+    # Un second avoir ne peut pas dépasser le solde créditable.
+    too_much = admin.post(f"/api/invoices/{inv['id']}/credit-note",
+                          {"reason": "Trop", "amountTtc": 2000001})
+    assert too_much.status_code == 400 and too_much.json()["error"]["code"] == "AMOUNT_EXCEEDS_INVOICE"
 
 
 def test_numerotation_continue(ctx):

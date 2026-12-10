@@ -143,6 +143,8 @@ function RateCardsPanel({
   const [validFrom, setValidFrom] = useState(today);
   const [validTo, setValidTo] = useState('');
   const [creating, setCreating] = useState(false);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [lineFormatId, setLineFormatId] = useState('');
   const [daypart, setDaypart] = useState('DAY');
@@ -171,19 +173,58 @@ function RateCardsPanel({
     onError(null);
     setCreating(true);
     try {
-      const { data } = await rateCardsApi.create({
-        name: name.trim(),
-        validFrom,
-        ...(validTo ? { validTo } : {}),
-      });
-      setName('');
-      setValidTo('');
-      setSelectedId(data.id);
-      await onChanged('Grille brouillon créée. Ajoutez ses tarifs avant de l’activer.');
+      if (editingCardId) {
+        await rateCardsApi.update(editingCardId, {
+          name: name.trim(),
+          validFrom,
+          validTo: validTo || null,
+        });
+        setEditingCardId(null);
+        setName('');
+        setValidTo('');
+        await onChanged('Grille brouillon modifiée.');
+      } else {
+        const { data } = await rateCardsApi.create({
+          name: name.trim(),
+          validFrom,
+          ...(validTo ? { validTo } : {}),
+        });
+        setName('');
+        setValidTo('');
+        setSelectedId(data.id);
+        await onChanged('Grille brouillon créée. Ajoutez ses tarifs avant de l’activer.');
+      }
     } catch (error) {
-      onError(error instanceof Error ? error.message : 'La création de la grille a échoué.');
+      onError(error instanceof Error ? error.message : 'L’enregistrement de la grille a échoué.');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const startEditCard = (card: AdminRateCardDto) => {
+    setEditingCardId(card.id);
+    setName(card.name);
+    setValidFrom(card.validFrom);
+    setValidTo(card.validTo ?? '');
+  };
+
+  const deleteCard = async (card: AdminRateCardDto) => {
+    if (!(await confirmAction({ message: `Supprimer définitivement le brouillon « ${card.name} » et ses ${card.lines.length} ligne(s) ?` }))) return;
+    onError(null);
+    setDeletingCardId(card.id);
+    try {
+      await rateCardsApi.remove(card.id);
+      if (editingCardId === card.id) {
+        setEditingCardId(null);
+        setName('');
+        setValidTo('');
+      }
+      if (selectedId === card.id) setSelectedId('');
+      await onChanged(`Grille « ${card.name} » supprimée.`);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Impossible de supprimer cette grille.');
+    } finally {
+      setDeletingCardId(null);
     }
   };
 
@@ -272,9 +313,16 @@ function RateCardsPanel({
           Valide jusqu’au (facultatif)
           <input type="date" min={nextDate(validFrom)} value={validTo} onChange={(event) => setValidTo(event.target.value)} className="form-control mt-1.5" />
         </label>
-        <button type="submit" disabled={creating} className="h-11 rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
-          {creating ? 'Création…' : 'Créer une grille'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={creating} className="h-11 rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+            {creating ? 'Enregistrement…' : editingCardId ? 'Enregistrer la grille' : 'Créer une grille'}
+          </button>
+          {editingCardId && (
+            <button type="button" onClick={() => { setEditingCardId(null); setName(''); setValidFrom(today); setValidTo(''); }} className="h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+              Annuler
+            </button>
+          )}
+        </div>
       </form>
 
       <div className="grid items-start gap-5 xl:grid-cols-[1fr_1.15fr]">
@@ -292,14 +340,31 @@ function RateCardsPanel({
                 <StatusBadge status={card.status} />
               </div>
               {card.status === 'DRAFT' && (
-                <button
-                  type="button"
-                  disabled={!card.lines.length || activatingId !== null}
-                  onClick={() => void activate(card)}
-                  className="mt-4 h-9 rounded-lg border border-[#0055B8]/25 px-3 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {activatingId === card.id ? 'Activation…' : card.lines.length ? 'Activer cette grille' : 'Ajoutez une ligne pour activer'}
-                </button>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!card.lines.length || activatingId !== null}
+                    onClick={() => void activate(card)}
+                    className="h-9 rounded-lg border border-[#0055B8]/25 px-3 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {activatingId === card.id ? 'Activation…' : card.lines.length ? 'Activer cette grille' : 'Ajoutez une ligne pour activer'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEditCard(card)}
+                    className="h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingCardId === card.id}
+                    onClick={() => void deleteCard(card)}
+                    className="h-9 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
+                  >
+                    {deletingCardId === card.id ? 'Suppression…' : 'Supprimer'}
+                  </button>
+                </div>
               )}
             </article>
           ))}

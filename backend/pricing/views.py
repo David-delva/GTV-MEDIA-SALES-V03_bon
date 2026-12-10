@@ -10,19 +10,21 @@
     PATCH  /api/admin/rate-cards/:id/lines/:lineId         modifie une ligne (ADMIN, brouillon)
     DELETE /api/admin/rate-cards/:id/lines/:lineId         supprime une ligne (ADMIN, brouillon)
     PATCH  /api/rate-cards/:id/activate                    active le brouillon (ADMIN)
-    POST   /api/rate-cards/:id/offers                      crée un Assistant de campagne (ADMIN)
-    PATCH  /api/rate-cards/:id/offers/:lineId              le modifie (ADMIN)
-    DELETE /api/rate-cards/:id/offers/:lineId              le met à la corbeille (ADMIN)
+    POST   /api/rate-cards/:id/offers                      crée un Assistant de campagne (ADMIN, brouillon)
+    PATCH  /api/rate-cards/:id/offers/:lineId              le modifie (ADMIN, brouillon)
+    DELETE /api/rate-cards/:id/offers/:lineId              le met à la corbeille (ADMIN, brouillon)
+    PATCH  /api/rate-cards/:id                             modifie un BROUILLON (ADMIN)
+    DELETE /api/rate-cards/:id                             supprime un BROUILLON (ADMIN)
 
-Les routes ``offers`` agissent sur la grille quel que soit son statut (écran Assistant de
-campagne) ; les devis déjà créés gardent leurs prix, recopiés sur leurs lignes.
+Les grilles publiées (ACTIVE / ARCHIVED) sont strictement immuables, y compris via ``offers``.
 
 Chaque action d'administration est inscrite au journal d'audit (J10).
 """
 
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, ProtectedError
 from django.shortcuts import get_object_or_404
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -71,13 +73,76 @@ class ActiveRateCardView(APIView):
 
 class RateCardDetailView(APIView):
     """Grille rattachée à un projet : un projet garde SA grille même après l'activation d'une
-    nouvelle (l'ancienne est alors archivée). Un brouillon n'est visible que d'un ADMIN."""
+    nouvelle (l'ancienne est alors archivée). Un brouillon n'est visible que d'un ADMIN, et seule
+    une grille en brouillon peut être modifiée ou supprimée."""
+
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN")()]
 
     def get(self, request, card_id):
         qs = RateCard.objects.prefetch_related(LINES_PREFETCH)
         if request.user.role != Role.ADMIN:
             qs = qs.exclude(status=RateCard.Status.DRAFT)
         return Response(RateCardDetailSerializer(get_object_or_404(qs, pk=card_id)).data)
+
+    def patch(self, request, card_id):
+        with transaction.atomic():
+            card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
+            ensure_draft(card)
+            serializer = RateCardCreateSerializer(instance=card, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            before = {
+                "name": card.name,
+                "valid_from": card.valid_from.isoformat(),
+                "valid_to": card.valid_to.isoformat() if card.valid_to else None,
+            }
+            fields = []
+            for field in ("name", "valid_from", "valid_to"):
+                if field in data and getattr(card, field) != data[field]:
+                    setattr(card, field, data[field])
+                    fields.append(field)
+            if fields:
+                card.save(update_fields=fields)
+                write_audit(
+                    "RATE_CARD_UPDATED",
+                    entity="rate_card",
+                    entity_id=card.id,
+                    user=request.user,
+                    request=request,
+                    before=before,
+                    after={
+                        "name": card.name,
+                        "valid_from": card.valid_from.isoformat(),
+                        "valid_to": card.valid_to.isoformat() if card.valid_to else None,
+                    },
+                )
+        card = RateCard.objects.prefetch_related(LINES_PREFETCH).get(pk=card.pk)
+        return Response(AdminRateCardSerializer(card).data)
+
+    def delete(self, request, card_id):
+        with transaction.atomic():
+            card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
+            ensure_draft(card)
+            before = {"name": card.name, "valid_from": card.valid_from.isoformat()}
+            try:
+                with transaction.atomic():
+                    card.delete()
+            except ProtectedError:
+                raise AppError(
+                    409,
+                    "RATE_CARD_IN_USE",
+                    "Cette grille est rattachée à des projets existants et ne peut pas être supprimée.",
+                ) from None
+            write_audit(
+                "RATE_CARD_DELETED",
+                entity="rate_card",
+                entity_id=card_id,
+                user=request.user,
+                request=request,
+                before=before,
+            )
+        return Response(status=204)
 
 
 class AdminRateCardListView(APIView):
@@ -196,11 +261,11 @@ class RateCardLineDetailView(APIView):
 
 
 class AssistantOfferListView(RateCardLinesView):
-    draft_only = False
+    pass
 
 
 class AssistantOfferDetailView(RateCardLineDetailView):
-    draft_only = False
+    pass
 
 
 class RateCardActivateView(APIView):

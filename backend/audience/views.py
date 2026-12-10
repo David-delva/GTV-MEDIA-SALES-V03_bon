@@ -10,6 +10,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Role
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from pricing.models import RateCard, RateCardLine
@@ -75,5 +76,8 @@ class AllSegmentsView(APIView):
     def get(self, request):
         query = RateCardQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        card = get_object_or_404(RateCard, pk=query.validated_data["rateCardId"])
+        qs = RateCard.objects.all()
+        if request.user.role != Role.ADMIN:
+            qs = qs.exclude(status=RateCard.Status.DRAFT)
+        card = get_object_or_404(qs, pk=query.validated_data["rateCardId"])
         return Response(segment_choices(card.id))

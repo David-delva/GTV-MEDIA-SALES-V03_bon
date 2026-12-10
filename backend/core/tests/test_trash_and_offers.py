@@ -20,14 +20,19 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def card():
     admin = create_user(Role.ADMIN)
-    return {"admin": admin, "api": client_for(admin), "card": create_rate_card(admin), "fmt": create_format()}
+    return {
+        "admin": admin,
+        "api": client_for(admin),
+        "card": create_rate_card(admin, status="DRAFT", is_default=False),
+        "fmt": create_format(),
+    }
 
 
 def _payload(fmt, **over):
     return {"formatId": str(fmt.id), "daypart": "PRIME", "channel": "GABON 24", "grossPrice": 1000, **over}
 
 
-def test_creer_modifier_supprimer_et_restaurer_un_assistant_sur_une_grille_active(card):
+def test_creer_modifier_supprimer_et_restaurer_un_assistant_sur_une_grille_brouillon(card):
     api, base = card["api"], f"/api/rate-cards/{card['card'].id}/offers"
     created = api.post(base, _payload(card["fmt"]), format="json")
     assert created.status_code == 201, created.content
@@ -41,6 +46,30 @@ def test_creer_modifier_supprimer_et_restaurer_un_assistant_sur_une_grille_activ
     assert api.post(f"/api/trash/{item['id']}/restore").status_code == 200
     assert RateCardLine.objects.get(pk=line_id).gross_price == 2500
     assert not TrashItem.objects.exists()
+
+
+def test_offers_interdit_sur_grille_active_ou_archivee(card):
+    active = create_rate_card(card["admin"], status="ACTIVE")
+    line = create_line(active, card["fmt"], channel="GABON 24")
+    api, base = card["api"], f"/api/rate-cards/{active.id}/offers"
+    for r in (
+        api.post(base, _payload(create_format()), format="json"),
+        api.patch(f"{base}/{line.id}", {"grossPrice": 2500}, format="json"),
+        api.delete(f"{base}/{line.id}"),
+    ):
+        assert r.status_code == 409 and r.json()["error"]["code"] == "RATE_CARD_NOT_DRAFT"
+
+
+def test_restauration_offre_refusee_apres_activation_de_la_grille(card):
+    line = create_line(card["card"], card["fmt"], channel="GABON 24")
+    keep = create_line(card["card"], create_format(), channel="GTV1")
+    api = card["api"]
+    assert api.delete(f"/api/rate-cards/{card['card'].id}/offers/{line.id}").status_code == 204
+    assert api.patch(f"/api/rate-cards/{card['card'].id}/activate").status_code == 200
+    item = TrashItem.objects.get()
+    r = api.post(f"/api/trash/{item.id}/restore")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "RESTORE_CONFLICT"
+    assert RateCardLine.objects.filter(pk=keep.pk).exists()
 
 
 def test_restauration_refusee_si_une_offre_identique_existe(card):

@@ -28,14 +28,17 @@ from quotes.sales import expire_overdue_quotes, official_quotes, owned_by
 PERIODS = {"30d": 30, "90d": 90, "12m": 365}
 SALES_ACTIONS = (
     "PROJECT_CREATED", "PROJECT_SUBMITTED", "QUOTE_CREATED", "QUOTE_SENT", "QUOTE_ACCEPTED", "QUOTE_REFUSED",
-    "QUOTE_DELETED", "INVOICE_ISSUED", "INVOICE_SENT", "CREDIT_NOTE_ISSUED", "PAYMENT_RECORDED", "PAYMENT_DECLARED_BY_CLIENT", "PAYMENT_CANCELLED", "VISITOR_REQUEST_CONVERTED",
+    "QUOTE_DELETED", "INVOICE_ISSUED", "INVOICE_SENT", "CREDIT_NOTE_ISSUED", "PAYMENT_RECORDED",
+    "PAYMENT_DECLARED_BY_CLIENT", "PAYMENT_CONFIRMED", "PAYMENT_CANCELLED", "VISITOR_REQUEST_CONVERTED",
     "PORTAL_MESSAGE_SENT",
 )
 ACTION_LABELS = {
     "PROJECT_CREATED": "Projet créé", "PROJECT_SUBMITTED": "Projet soumis", "QUOTE_CREATED": "Devis généré",
     "QUOTE_SENT": "Devis envoyé", "QUOTE_ACCEPTED": "Devis accepté", "QUOTE_REFUSED": "Devis refusé",
-    "QUOTE_DELETED": "Devis supprimé", "INVOICE_ISSUED": "Facture émise", "INVOICE_SENT": "Facture envoyée", "CREDIT_NOTE_ISSUED": "Avoir émis", "PAYMENT_RECORDED": "Paiement encaissé",
-    "PAYMENT_DECLARED_BY_CLIENT": "Facture payée par le client",
+    "QUOTE_DELETED": "Devis supprimé", "INVOICE_ISSUED": "Facture émise", "INVOICE_SENT": "Facture envoyée",
+    "CREDIT_NOTE_ISSUED": "Avoir émis", "PAYMENT_RECORDED": "Paiement encaissé",
+    "PAYMENT_DECLARED_BY_CLIENT": "Paiement déclaré par le client",
+    "PAYMENT_CONFIRMED": "Paiement validé",
     "PAYMENT_CANCELLED": "Paiement annulé", "VISITOR_REQUEST_CONVERTED": "Demande transformée en devis",
     "PORTAL_MESSAGE_SENT": "Message d'un client",
 }
@@ -146,7 +149,7 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
     projects = Project.objects.all()
     quotes = official_quotes()
     invoices = Invoice.objects.all()
-    payments = Payment.objects.filter(cancelled_at__isnull=True)
+    payments = Payment.objects.filter(status=Payment.Status.CONFIRMED, cancelled_at__isnull=True)
     follow_ups = ProjectFollowUp.objects.filter(completed_at__isnull=True)
     scoped_owner = user.id if user.role == Role.COMMERCIAL else owner_id
     if scoped_owner:
@@ -166,8 +169,8 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
 
     open_invoices = list(invoices.filter(kind=Invoice.Kind.INVOICE,
                                          status__in=(Invoice.Status.ISSUED, Invoice.Status.PARTIALLY_PAID))
-                         .select_related("client"))
-    outstanding = sum((i.total_ttc - i.amount_paid for i in open_invoices), ZERO)
+                         .select_related("client").prefetch_related("credit_notes"))
+    outstanding = sum((i.balance_due for i in open_invoices), ZERO)
     overdue = [i for i in open_invoices if overdue_days(i, today) > 0]
 
     sent_in_period = quotes.filter(sent_at__date__gte=start, sent_at__date__lte=end)
@@ -183,7 +186,8 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
     paid_invoices = invoices.filter(kind=Invoice.Kind.INVOICE, status=Invoice.Status.PAID, issue_date__gte=start)
     delays = []
     for inv in paid_invoices.prefetch_related("payments")[:500]:
-        dates = [p.paid_on for p in inv.payments.all() if p.cancelled_at is None]
+        dates = [p.paid_on for p in inv.payments.all()
+                 if p.status == Payment.Status.CONFIRMED and p.cancelled_at is None]
         if dates:
             delays.append((max(dates) - inv.issue_date).days)
 
@@ -194,7 +198,7 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
         "collected": collected,
         "collected_delta_pct": _delta(collected, collected_prev),
         "outstanding": outstanding,
-        "overdue_amount": sum((i.total_ttc - i.amount_paid for i in overdue), ZERO),
+        "overdue_amount": sum((i.balance_due for i in overdue), ZERO),
         "overdue_count": len(overdue),
         "quotes_sent": sent_in_period.count(),
         "quotes_accepted": accepted_count,
@@ -262,7 +266,7 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
     for inv in open_invoices:
         days = overdue_days(inv, today)
         key = "not_due" if days == 0 else "d30" if days <= 30 else "d60" if days <= 60 else "d90" if days <= 90 else "d90p"
-        aging_amounts[key] += inv.total_ttc - inv.amount_paid
+        aging_amounts[key] += inv.balance_due
     aging = [{"bucket": k, "label": label, "amount": aging_amounts[k]} for k, label in buckets]
 
     by_commercial = []
@@ -278,8 +282,13 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
             by_commercial.append({
                 "user_id": seller.id, "name": seller.name,
                 "invoiced": _sum(Invoice.objects.filter(in_period).filter(owned_by(seller.id, "quote__")), "total_ttc"),
-                "collected": _sum(Payment.objects.filter(cancelled_at__isnull=True, paid_on__gte=start, paid_on__lte=end)
-                                  .filter(owned_by(seller.id, "invoice__quote__")), "amount"),
+                "collected": _sum(
+                    Payment.objects.filter(
+                        status=Payment.Status.CONFIRMED, cancelled_at__isnull=True,
+                        paid_on__gte=start, paid_on__lte=end,
+                    ).filter(owned_by(seller.id, "invoice__quote__")),
+                    "amount",
+                ),
                 "won": won,
                 "conversion_rate": round(won / (won + lost) * 100, 1) if won + lost else None,
                 "open_projects": Project.objects.filter(owner=seller).exclude(
@@ -289,7 +298,7 @@ def build_dashboard(user, *, period: str = "12m", owner_id=None, group: str = "m
 
     overdue_list = [
         {"id": i.id, "reference": i.reference, "client_name": i.client.name, "due_date": i.due_date,
-         "days_overdue": overdue_days(i, today), "balance_due": i.total_ttc - i.amount_paid}
+         "days_overdue": overdue_days(i, today), "balance_due": i.balance_due}
         for i in sorted(overdue, key=lambda i: overdue_days(i, today), reverse=True)[:10]
     ]
     expiring = [

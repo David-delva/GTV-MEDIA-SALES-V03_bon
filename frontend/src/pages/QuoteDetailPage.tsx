@@ -33,7 +33,7 @@ export function QuoteDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refuseOpen, setRefuseOpen] = useState(false);
-  const [full, setFull] = useState<{ message: string; refused: boolean } | null>(null);
+  const [fullMessage, setFullMessage] = useState<string | null>(null);
   const isAdmin = role === 'ADMIN';
   const [reason, setReason] = useState('');
   const [scheduling, setScheduling] = useState(false);
@@ -100,7 +100,7 @@ export function QuoteDetailPage() {
     setNotice(reopenable ? 'Devis modifié : il repasse en brouillon, pensez à le renvoyer au client.' : 'Brouillon enregistré.');
   });
 
-  const send = (forceReason?: string) => run('send', async () => {
+  const send = () => run('send', async () => {
     if (dirty) {
       apply((await quotesApi.update(quote!.id, {
         conditions, validityDays: validity, tvaRate: Number(tvaRate) || 0,
@@ -109,15 +109,15 @@ export function QuoteDetailPage() {
     }
     let data;
     try {
-      data = (await quotesApi.send(quote!.id, forceReason)).data;
+      data = (await quotesApi.send(quote!.id)).data;
     } catch (err) {
-      if (isAdmin && err instanceof ApiError && err.code === 'SLOT_FULL') {
-        setFull({ message: err.message, refused: Boolean(forceReason) });
+      if (err instanceof ApiError && err.code === 'SLOT_FULL') {
+        setFullMessage(err.message);
         return;
       }
       throw err;
     }
-    setFull(null);
+    setFullMessage(null);
     apply(data);
     setNotice(data.emailSent
       ? `Devis envoyé à ${data.clientEmail} avec le PDF en pièce jointe. Le client peut aussi l'accepter depuis son espace client.`
@@ -225,7 +225,6 @@ export function QuoteDetailPage() {
             )}
             {quote.cancelledAt && <p className="text-xs font-semibold text-red-700">Commande annulée le {fdatetime(quote.cancelledAt)} : {quote.cancelReason}</p>}
             {quote.decisionReason && <p className="text-xs text-slate-600">Motif : {quote.decisionReason}</p>}
-            {quote.capacityOverrideReason && <p className="text-xs text-amber-700">Envoyé malgré un créneau complet : {quote.capacityOverrideReason}</p>}
           </div>
         </section>
 
@@ -402,8 +401,8 @@ export function QuoteDetailPage() {
         )}
       </main>
 
-      {full && (
-        <ForceSendDialog message={full.message} refused={full.refused} busy={busy !== null} onClose={() => setFull(null)} onConfirm={(text) => void send(text)} />
+      {fullMessage && (
+        <ForceSendDialog message={fullMessage} onClose={() => setFullMessage(null)} />
       )}
 
       {cancelOpen && (

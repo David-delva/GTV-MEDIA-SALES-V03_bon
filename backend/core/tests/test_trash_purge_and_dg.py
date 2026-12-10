@@ -5,7 +5,13 @@ from django.utils import timezone
 
 from accounts.models import Role
 from core.models import TrashItem
-from core.tests.factories import client_for, create_format, create_line, create_rate_card, create_user
+from core.tests.factories import (
+    client_for,
+    create_format,
+    create_line,
+    create_rate_card,
+    create_user,
+)
 from crm.models import Advertiser, Client, Contact
 from quotes.models import Quote, QuoteRequest
 
@@ -23,7 +29,7 @@ def _request(reference="DEM-2026-0100"):
 
 def _delete_a_line():
     admin = create_user(Role.ADMIN)
-    card, fmt = create_rate_card(admin), create_format()
+    card, fmt = create_rate_card(admin, status="DRAFT", is_default=False), create_format()
     line = create_line(card, fmt)
     api = client_for(admin)
     assert api.delete(f"/api/rate-cards/{card.id}/offers/{line.id}").status_code == 204

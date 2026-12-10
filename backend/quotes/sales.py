@@ -137,6 +137,8 @@ def refresh_totals(quote: Quote) -> None:
 def create_quote_from_project(project_id, *, user, request) -> Quote:
     project = get_visible_project(user, project_id, for_update=True)
     ensure_can_write(user, project)
+    if settings_store.forbidden_sector(project.client.sector):
+        raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
     if project.status not in (PS.SUBMITTED, PS.NEGOTIATION, PS.CLOSED_LOST):
         raise AppError(409, "PROJECT_NOT_SUBMITTED", "Soumettez d'abord le projet pour générer un devis.")
     if project.quotes.filter(status=S.ACCEPTED).exists():
@@ -233,6 +235,8 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
     client = Client.objects.filter(pk=data["client_id"], is_active=True).first()
     if client is None:
         raise AppError(400, "INVALID_CLIENT", "Client introuvable ou inactif.")
+    if settings_store.forbidden_sector(client.sector):
+        raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
     rate_lines = None
     prepared = []
     for index, item in enumerate(data["lines"]):
@@ -251,8 +255,15 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
                     "channel": rate.channel, "unit_price_ht": rate.gross_price,
                     "discount_max_pct": rate.discount_max_pct}
         else:
+            max_discount = _HUNDRED if user.role == Role.ADMIN else settings_store.free_line_discount_max_pct()
+            if discount > max_discount:
+                raise AppError(
+                    400,
+                    "DISCOUNT_EXCEEDED",
+                    f"Remise de {discount} % supérieure au plafond de {max_discount} % pour une ligne libre.",
+                )
             line = {"label": item["label"].strip(), "unit_price_ht": item["unit_price_ht"],
-                    "discount_max_pct": _HUNDRED}
+                    "discount_max_pct": max_discount}
         if item.get("ad_break_id"):
             line["ad_break"] = booking.resolve_break(
                 item["ad_break_id"], line.get("channel"), line.get("daypart"), line.get("format"))
@@ -343,8 +354,7 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
         quote.status = S.DRAFT
         quote.sent_at = quote.valid_until = quote.client_decision_at = quote.decided_via = None
         quote.decision_reason = None
-        quote.capacity_override_reason = ""
-        fields += ["capacity_override_reason", "status", "sent_at", "valid_until", "client_decision_at", "decided_via", "decision_reason"]
+        fields += ["status", "sent_at", "valid_until", "client_decision_at", "decided_via", "decision_reason"]
         if quote.quote_request_id:
             QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
                 status=QuoteRequest.Status.DEVIS_EN_PREPARATION)
@@ -387,22 +397,20 @@ def _queue_document_email(template, recipient, payload, filename, builder, obj_m
 
 
 @transaction.atomic
-def send_quote(quote_id, *, user, request, force_reason: str = "") -> tuple[Quote, bool]:
+def send_quote(quote_id, *, user, request) -> tuple[Quote, bool]:
     """DRAFT → SENT (ou renvoi d'un devis SENT). Retourne ``(devis, e-mail_mis_en_file)`` : sans e-mail client, le devis est
     marqué envoyé (remis en main propre) mais rien n'est expédié."""
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
     if quote.status not in (S.DRAFT, S.SENT):  # SENT : renvoi du même devis (e-mail perdu, relance)
         raise AppError(409, "QUOTE_LOCKED", "Modifiez d'abord ce devis pour pouvoir le renvoyer.")
-    force_reason = (force_reason or "").strip()
-    booking.ensure_available(quote, user=user, reason=force_reason)
-    quote.capacity_override_reason = ""
+    booking.ensure_available(quote)
     now = timezone.now()
     quote.status = S.SENT
     quote.sent_at = now
     quote.valid_until = timezone.localdate() + timedelta(days=quote.validity_days)
     quote.approved_by = user
-    quote.save(update_fields=["status", "sent_at", "valid_until", "approved_by", "capacity_override_reason"])
+    quote.save(update_fields=["status", "sent_at", "valid_until", "approved_by"])
     project = quote.project
     if project and project.status == PS.SUBMITTED:
         project.status = PS.NEGOTIATION
@@ -508,7 +516,7 @@ def schedule_order(quote_id, lines: list[dict], *, user, request) -> Quote:
         after.append({"line": line.label, "start": str(start), "end": str(end), "ad_break": str(break_id)})
     if not after:
         return quote
-    booking.ensure_available(quote, user=user)  # une erreur annule toute la programmation
+    booking.ensure_available(quote)  # une erreur annule toute la programmation
     write_audit("ORDER_SCHEDULED", entity="quote", entity_id=quote.id, user=user, request=request,
                 before={"lines": before}, after={"reference": quote.reference, "lines": after})
     return quote

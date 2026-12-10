@@ -74,13 +74,9 @@ class RateCardLine(UUIDModel):
                 condition=Q(discount_max_pct__range=(0, 100)), name="chk_rcl_discount_max_pct"
             ),
             models.UniqueConstraint(
-                fields=["rate_card", "format", "support", "daypart", "duration_s"],
+                fields=["rate_card", "format", "support", "daypart", "channel", "duration_s"],
+                nulls_distinct=False,
                 name="uq_rate_card_line",
-            ),
-            models.UniqueConstraint(
-                fields=["rate_card", "format", "daypart", "channel"],
-                condition=Q(support__isnull=True),
-                name="uq_rcl_channel_without_support",
             ),
         ]
 

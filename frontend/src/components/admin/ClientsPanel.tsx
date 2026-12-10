@@ -46,14 +46,14 @@ export function ClientsPanel({
 
   const load = useCallback(async (silent = false) => {
     try {
-      const { data } = await clientsApi.listDetails();
+      const { data } = await (isAdmin ? clientsApi.listAdmin() : clientsApi.listDetails());
       setClients(data);
     } catch (err) {
       if (!silent) onError(errorMessage(err, 'Impossible de charger les clients.'));
     } finally {
       setLoading(false);
     }
-  }, [onError]);
+  }, [isAdmin, onError]);
 
   useEffect(() => {
     void load();

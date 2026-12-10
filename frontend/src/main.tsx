@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AppRouter } from './AppRouter';
 import { useAuthStore } from './store/authStore';
 import { ConfirmHost } from './components/ui/ConfirmDialog';
+import { ToastContainer } from './components/ui/Toast';
 import { installInputRules } from './utils/inputRules';
 import './index.css';
 
@@ -14,5 +15,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppRouter />
     <ConfirmHost />
+    <ToastContainer />
   </React.StrictMode>
 );

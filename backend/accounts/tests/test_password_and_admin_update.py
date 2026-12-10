@@ -83,3 +83,13 @@ def test_requete_vide_refusee():
     admin = create_user(Role.ADMIN)
     r = client_for(admin).patch(f"/api/admin/users/{create_user().id}", {})
     assert r.status_code == 400
+
+
+def test_patch_sans_changement_n_ecrit_pas_d_audit():
+    from accounts.models import User
+
+    admin = create_user(Role.ADMIN)
+    target = User.objects.create_user(email="jean.mbala@gtv.ga", password=PASSWORD, name="Jean Mbala", role=Role.DG)
+    r = client_for(admin).patch(f"/api/admin/users/{target.id}", {"name": target.name, "role": target.role})
+    assert r.status_code == 200
+    assert not AuditLog.objects.filter(action="USER_UPDATED", entity_id=target.id).exists()

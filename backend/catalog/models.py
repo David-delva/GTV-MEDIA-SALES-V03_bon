@@ -66,10 +66,10 @@ class Program(UUIDModel, SoftDeleteModel):
 
 class Slot(UUIDModel):
     class Daypart(models.TextChoices):
+        PRIME = "PRIME", "Prime"
         DAY = "DAY", "Journée"
-        ACCESS = "ACCESS", "Access"
-        PRIME = "PRIME", "Prime time"
-        NIGHT = "NIGHT", "Nuit"
+        NUIT = "NUIT", "Nuit"
+        WEEKEND = "WEEKEND", "Week-end"
 
     program = models.ForeignKey(
         Program, on_delete=models.PROTECT, null=True, blank=True, related_name="slots"
