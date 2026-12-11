@@ -95,7 +95,7 @@ export function QuotesPage() {
       <main className="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">
         <p className="mb-5 text-sm text-slate-500">
           Créez un devis directement pour un client, ou depuis une demande ou une commande : modifiez-le, envoyez-le ou supprimez-le.
-          Dès que le client accepte, le devis passe automatiquement dans <Link to="/projects" className="font-bold text-[#0055B8] hover:underline">« Commandes »</Link>.
+          Dès que le client accepte, le devis passe automatiquement dans <Link to="/projects" className="font-semibold text-brand-600 hover:underline">« Commandes »</Link>.
           {pending.length > 0 && <> {pending.length} devis attend{pending.length > 1 ? 'ent' : ''} une réponse du client.</>}
         </p>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -123,7 +123,7 @@ export function QuotesPage() {
         ) : (
           <div className="surface-card overflow-x-auto">
             <table className="w-full min-w-[1180px] text-sm">
-              <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Devis</th>
                   <th className="px-4 py-3">Client</th>
@@ -141,8 +141,8 @@ export function QuotesPage() {
                 {more.visible.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-50/70">
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
-                      <div className="text-[11px] text-slate-400">v{q.version} · {q.ownerName}</div>
+                      <Link to={`/devis/${q.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{q.reference}</Link>
+                      <div className="text-2xs text-slate-400">v{q.version} · {q.ownerName}</div>
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-700">
                       <Link to={`/clients/${q.clientId}`} className="hover:underline">{q.clientName}</Link>
@@ -150,10 +150,10 @@ export function QuotesPage() {
                     <td className="px-4 py-3 text-slate-600">
                       {q.projectId
                         ? <Link to={`/projects/${q.projectId}`} className="hover:underline">{q.projectTitle}</Link>
-                        : <>{q.projectTitle}<div className="text-[11px] text-slate-400">Sans projet</div></>}
+                        : <>{q.projectTitle}<div className="text-2xs text-slate-400">Sans projet</div></>}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(q.totalHt, q.currency)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(q.totalTva, q.currency)}<div className="text-[11px] text-slate-400">{q.tvaRate} %</div></td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(q.totalTva, q.currency)}<div className="text-2xs text-slate-400">{q.tvaRate} %</div></td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{fcfa(q.totalTtc, q.currency)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
                       <div>Créé : {fdatetime(q.createdAt)}</div>
@@ -163,15 +163,15 @@ export function QuotesPage() {
                     <td className="px-4 py-3">
                       <QuoteStatusBadge status={q.status} />
                       {q.invoice && (
-                        <Link to={`/factures/${q.invoice.id}`} className="ml-2 text-[11px] font-bold text-[#009A44] hover:underline">{q.invoice.reference}</Link>
+                        <Link to={`/factures/${q.invoice.id}`} className="ml-2 text-2xs font-semibold text-gtv-green hover:underline">{q.invoice.reference}</Link>
                       )}
                     </td>
                     {canWrite && (
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs font-bold">
-                        <Link to={`/devis/${q.id}`} className="text-[#0055B8] hover:underline">Modifier</Link>
+                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold">
+                        <Link to={`/devis/${q.id}`} className="text-brand-600 hover:underline">Modifier</Link>
                         {q.status === 'DRAFT' || q.status === 'SENT' ? (
                           <button type="button" disabled={busy !== null} onClick={() => void send(q)}
-                            className="ml-3 text-[#009A44] hover:underline disabled:opacity-40">
+                            className="ml-3 text-gtv-green hover:underline disabled:opacity-40">
                             {busy === `send:${q.id}` ? 'Envoi…' : q.status === 'SENT' ? 'Renvoyer' : 'Envoyer'}
                           </button>
                         ) : null}

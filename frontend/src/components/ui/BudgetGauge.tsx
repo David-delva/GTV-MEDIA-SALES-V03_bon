@@ -30,7 +30,7 @@ export function BudgetGauge({
     <div className="space-y-1">
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs font-semibold text-slate-600">
         <span>Budget utilisé</span>
-        <span className={isOverBudget ? 'text-red-600 font-bold' : ''}>
+        <span className={isOverBudget ? 'text-red-600 font-semibold' : ''}>
           {budgetUsagePct.toFixed(1)}%
         </span>
       </div>
@@ -50,7 +50,7 @@ export function BudgetGauge({
         />
       </div>
 
-      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-gray-500">
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-slate-500">
         <span>{fmt(totalNet)} FCFA alloués</span>
         <span>Cible : {fmt(budgetTarget)} FCFA</span>
       </div>

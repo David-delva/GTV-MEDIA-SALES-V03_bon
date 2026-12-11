@@ -17,7 +17,7 @@ import { errorMessage, fcfa, fdatetime } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  DRAFT:        { label: 'En préparation', color: 'bg-gray-100 text-gray-600' },
+  DRAFT:        { label: 'En préparation', color: 'bg-slate-100 text-slate-600' },
   SUBMITTED:    { label: 'Devis à établir', color: 'bg-gtv-blue-light/10 text-gtv-blue-dark' },
   NEGOTIATION:  { label: 'Devis envoyé',  color: 'bg-amber-100 text-amber-700' },
   CLOSED_WON:   { label: 'Commande acceptée', color: 'bg-emerald-100 text-emerald-700' },
@@ -198,7 +198,7 @@ export function ProjectListPage() {
                 setCreateError(null);
                 setCreateOpen(true);
               }}
-              className="inline-flex h-10 items-center rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#00338D]"
+              className="inline-flex h-10 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800"
             >
               + Nouvelle commande
             </button>
@@ -217,11 +217,11 @@ export function ProjectListPage() {
             />
             <div className="flex rounded-lg bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Type de commande">
               <button type="button" aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold ${tab === 'orders' ? 'bg-[#0055B8] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'orders' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
                 Commandes acceptées ({orderCount})
               </button>
               <button type="button" aria-pressed={tab === 'prep'} onClick={() => setTab('prep')}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold ${tab === 'prep' ? 'bg-[#0055B8] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'prep' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
                 En préparation ({projects.length - orderCount})
               </button>
             </div>
@@ -259,7 +259,7 @@ export function ProjectListPage() {
         {!loading && filtered.length > 0 && (
           <div className="surface-card hidden overflow-x-auto lg:block">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
+              <thead className="bg-slate-50/80 text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                 <tr>
                   <th className="px-4 py-3 text-left">Référence</th>
                   <th className="px-4 py-3 text-left">Titre</th>
@@ -273,10 +273,10 @@ export function ProjectListPage() {
               </thead>
               <tbody>
                 {more.visible.map((p) => {
-                  const statusMeta = STATUS_LABELS[p.status] ?? { label: p.status, color: 'bg-gray-100 text-gray-600' };
+                  const statusMeta = STATUS_LABELS[p.status] ?? { label: p.status, color: 'bg-slate-100 text-slate-600' };
                   return (
-                    <tr key={p.id} className="border-t border-slate-100 transition hover:bg-[#f8fafc]">
-                      <td className="px-4 py-3 font-mono text-xs text-gray-500">{p.reference}</td>
+                    <tr key={p.id} className="border-t border-slate-100 transition hover:bg-ink-50">
+                      <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.reference}</td>
                       <td className="px-4 py-3 font-medium">{p.title}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{p.clientName}</td>
                       <td className="px-4 py-3 text-xs text-slate-500">{fdatetime(p.createdAt)}</td>
@@ -288,25 +288,25 @@ export function ProjectListPage() {
                       <td className="px-4 py-3 text-right font-mono text-xs">
                         {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fmt(p.budgetTarget)} FCFA` : '—'}
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-500">
+                      <td className="px-4 py-3 text-xs text-slate-500">
                         {p.order ? <InvoiceCell p={p} /> : (p.campaignStart ?? '—')}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         {p.order && canWrite && !p.order.invoice && (
                           <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(p)}
-                            className="mr-2 inline-flex h-8 items-center rounded-md bg-[#009A44] px-3 text-xs font-bold text-white hover:bg-[#007a36] disabled:opacity-50">
+                            className="mr-2 inline-flex h-8 items-center rounded-md bg-gtv-green px-3 text-xs font-semibold text-white hover:bg-success-700 disabled:opacity-50">
                             {billing === p.id ? 'Émission…' : 'Facturer'}
                           </button>
                         )}
                         {p.order?.invoice && canWrite && !p.order.invoice.sentAt && (
                           <Link to={`/factures/${p.order.invoice.id}`}
-                            className="mr-2 inline-flex h-8 items-center rounded-md bg-[#0055B8] px-3 text-xs font-bold text-white hover:bg-[#00338D]">
+                            className="mr-2 inline-flex h-8 items-center rounded-md bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-800">
                             Envoyer la facture
                           </Link>
                         )}
                         <Link
                           to={rowLink(p)}
-                          className="inline-flex h-8 items-center rounded-md border border-slate-200 px-3 text-xs font-bold text-[#0055B8] transition hover:border-[#0055B8]/30 hover:bg-[#eef3fb]"
+                          className="inline-flex h-8 items-center rounded-md border border-slate-200 px-3 text-xs font-semibold text-brand-600 transition hover:border-brand-600/30 hover:bg-brand-50"
                         >
                           Ouvrir
                         </Link>
@@ -323,44 +323,44 @@ export function ProjectListPage() {
         {!loading && !error && filtered.length > 0 && (
           <div className="space-y-3 lg:hidden">
             {more.visible.map((project) => {
-              const statusMeta = STATUS_LABELS[project.status] ?? { label: project.status, color: 'bg-gray-100 text-gray-600' };
+              const statusMeta = STATUS_LABELS[project.status] ?? { label: project.status, color: 'bg-slate-100 text-slate-600' };
               return (
                 <article key={project.id} className="surface-card min-w-0 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-mono text-[11px] text-slate-400">{project.reference}</p>
-                      <h2 className="mt-1 break-words font-bold text-slate-900">{project.title}</h2>
+                      <p className="font-mono text-2xs text-slate-400">{project.reference}</p>
+                      <h2 className="mt-1 break-words font-semibold text-slate-900">{project.title}</h2>
                       <p className="mt-0.5 text-xs text-slate-500">{project.clientName}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-400">Créée le {fdatetime(project.createdAt)}</p>
+                      <p className="mt-0.5 text-2xs text-slate-400">Créée le {fdatetime(project.createdAt)}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-medium ${statusMeta.color}`}>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-2xs font-medium ${statusMeta.color}`}>
                       {statusMeta.label}
                     </span>
                   </div>
                   <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{project.order ? 'Montant TTC' : 'Budget cible'}</dt>
+                      <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{project.order ? 'Montant TTC' : 'Budget cible'}</dt>
                       <dd className="mt-1 text-sm font-semibold text-slate-700">{project.order ? fcfa(project.order.totalTtc, project.order.currency) : project.budgetTarget ? `${fmt(project.budgetTarget)} FCFA` : '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Début de campagne</dt>
+                      <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Début de campagne</dt>
                       <dd className="mt-1 text-sm text-slate-700">{project.campaignStart ?? '—'}</dd>
                     </div>
                   </dl>
                   <Link
                     to={rowLink(project)}
-                    className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 text-sm font-bold text-[#0055B8] transition hover:border-[#0055B8]/30 hover:bg-[#eef3fb]"
+                    className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 text-sm font-semibold text-brand-600 transition hover:border-brand-600/30 hover:bg-brand-50"
                   >
                     Ouvrir la commande
                   </Link>
                   {project.order && canWrite && !project.order.invoice && (
                     <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(project)}
-                      className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#009A44] text-sm font-bold text-white disabled:opacity-50">
+                      className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-gtv-green text-sm font-semibold text-white disabled:opacity-50">
                       {billing === project.id ? 'Émission…' : 'Facturer cette commande'}
                     </button>
                   )}
                   {project.order?.invoice && (
-                    <Link to={`/factures/${project.order.invoice.id}`} className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0055B8] text-sm font-bold text-white">
+                    <Link to={`/factures/${project.order.invoice.id}`} className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-brand-600 text-sm font-semibold text-white">
                       Facture {project.order.invoice.reference}{project.order.invoice.sentAt ? '' : ' · à envoyer'}
                     </Link>
                   )}
@@ -387,8 +387,8 @@ export function ProjectListPage() {
           >
             <header className="flex items-start justify-between border-b border-slate-100 px-4 py-5 sm:px-6">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#009A44]">Espace commercial</p>
-                <h2 id="create-project-title" className="mt-1 text-xl font-bold text-slate-900">Nouveau projet</h2>
+                <p className="text-2xs font-semibold uppercase tracking-[0.08em] text-gtv-green">Espace commercial</p>
+                <h2 id="create-project-title" className="mt-1 text-xl font-semibold text-slate-900">Nouveau projet</h2>
                 <p className="mt-1 text-sm text-slate-500">Les dates et le budget peuvent être complétés ultérieurement.</p>
               </div>
               <button
@@ -464,7 +464,7 @@ export function ProjectListPage() {
                         type="button"
                         onClick={() => void handleCreateClient()}
                         disabled={creatingClient}
-                        className="h-9 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+                        className="h-9 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
                       >
                         {creatingClient ? 'Création…' : 'Créer l’annonceur'}
                       </button>
@@ -481,7 +481,7 @@ export function ProjectListPage() {
                   <button
                     type="button"
                     onClick={() => setNewClientOpen(true)}
-                    className="mt-2 text-xs font-semibold text-[#0055B8] hover:underline"
+                    className="mt-2 text-xs font-semibold text-brand-600 hover:underline"
                   >
                     + Nouvel annonceur
                   </button>
@@ -546,7 +546,7 @@ export function ProjectListPage() {
                 <button
                   type="submit"
                   disabled={creating || !clientId || Boolean(clientError)}
-                  className="h-10 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-10 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {creating ? 'Création…' : 'Créer le projet'}
                 </button>
@@ -568,8 +568,8 @@ function InvoiceCell({ p }: { p: ProjectDto }) {
   if (!invoice) return <span className="font-semibold text-amber-700">À facturer</span>;
   return (
     <div>
-      <Link to={`/factures/${invoice.id}`} className="font-mono font-bold text-[#0055B8] hover:underline">{invoice.reference}</Link>
-      <div className="text-[11px] text-slate-500">
+      <Link to={`/factures/${invoice.id}`} className="font-mono font-semibold text-brand-600 hover:underline">{invoice.reference}</Link>
+      <div className="text-2xs text-slate-500">
         {INVOICE_LABEL[invoice.status] ?? invoice.status}{invoice.sentAt ? ' · envoyée' : ' · à envoyer'}
       </div>
     </div>

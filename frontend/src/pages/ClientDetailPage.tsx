@@ -111,8 +111,8 @@ export function ClientDetailPage() {
             ['Reste dû', fcfa(due)],
           ].map(([label, value]) => (
             <div key={label} className="surface-card px-4 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
-              <p className="text-lg font-bold tabular-nums text-slate-800">{value}</p>
+              <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+              <p className="text-lg font-semibold tabular-nums text-slate-800">{value}</p>
             </div>
           ))}
         </div>
@@ -126,7 +126,7 @@ export function ClientDetailPage() {
         <div className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
           {tabs.map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setParams(key === 'fiche' ? {} : { tab: key })}
-              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-bold ${tab === key ? 'border-[#0055B8] text-[#0055B8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold ${tab === key ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               {label}
             </button>
           ))}
@@ -156,7 +156,7 @@ export function ClientDetailPage() {
               {quotes.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun devis.</p>}
               {moreQuotes.visible.map((q) => (
                 <div key={q.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
+                  <Link to={`/devis/${q.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{q.reference}</Link>
                   <span className="text-sm text-slate-600">{q.projectTitle}</span>
                   <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
                   <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
@@ -175,7 +175,7 @@ export function ClientDetailPage() {
               {invoices.length === 0 && <p className="p-5 text-sm text-slate-500">Aucune facture.</p>}
               {moreInvoices.visible.map((i) => (
                 <div key={i.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
+                  <Link to={`/factures/${i.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{i.reference}</Link>
                   <span className="text-xs text-slate-500">{fdateAt(i.issueDate, i.createdAt)}</span>
                   <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(i.totalHt, i.currency)} · TVA {fcfa(i.totalTva, i.currency)}</span>
                   <span className="text-sm font-semibold tabular-nums">{fcfa(i.totalTtc, i.currency)} TTC</span>
@@ -195,7 +195,7 @@ export function ClientDetailPage() {
               {payments.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun paiement.</p>}
               {morePayments.visible.map((p) => (
                 <div key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.status === 'CANCELLED' ? 'text-slate-400' : ''}`}>
-                  <span className="font-mono text-xs font-bold">{p.reference}</span>
+                  <span className="font-mono text-xs font-semibold">{p.reference}</span>
                   <span className="text-xs">{fdate(p.paidOn)} · {p.methodLabel} · {p.invoiceReference} · déclaré le {fdatetime(p.createdAt)}{p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}{p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}</span>
                   <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(p.amount)}</span>
                   <PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} />
@@ -208,7 +208,7 @@ export function ClientDetailPage() {
         )}
 
         {tab === 'messages' && canReadMessages && (
-          <section className="surface-card p-5">
+          <section className="rounded-lg shadow-sm animate-fade-in">
             <MessageThread
               messages={messages}
               viewer="STAFF"

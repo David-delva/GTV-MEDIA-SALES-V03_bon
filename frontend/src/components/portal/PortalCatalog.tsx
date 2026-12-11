@@ -140,14 +140,14 @@ export function PortalCatalog({ cart, onChange, onSent }: {
             const label = catalogProductName(l.formatLabel);
             const image = mediaImageForFormat({ ...l, formatLabel: label });
             return (
-              <article key={keyOf(l)} className={`surface-card overflow-hidden ${added ? 'ring-2 ring-[#0055B8]/40' : ''}`}>
+              <article key={keyOf(l)} className={`surface-card overflow-hidden ${added ? 'ring-2 ring-brand-600/40' : ''}`}>
                 <img src={image.src} alt={image.alt} loading="lazy" className="h-28 w-full object-cover" />
                 <div className="space-y-2 p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#009A44]">{CATEGORY_LABELS[l.category] ?? l.category}</p>
-                  <h3 className="font-bold text-slate-900">{label}</h3>
+                  <p className="text-2xs font-semibold uppercase tracking-wide text-gtv-green">{CATEGORY_LABELS[l.category] ?? l.category}</p>
+                  <h3 className="font-semibold text-slate-900">{label}</h3>
                   <p className="text-xs text-slate-500">{details(l)}</p>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-extrabold text-[#0055B8]">{fcfa(l.grossPrice, l.currency)}</p>
+                    <p className="font-semibold text-brand-600">{fcfa(l.grossPrice, l.currency)}</p>
                     {added ? (
                       <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => void remove(l)}>Retirer</button>
                     ) : (
@@ -161,7 +161,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
         </div>
 
         <aside className="surface-card space-y-3 p-4 lg:sticky lg:top-24" aria-label="Mon panier">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Mon panier ({selected.length})</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Mon panier ({selected.length})</h2>
           {selected.length === 0 ? (
             <p className="text-sm text-slate-500">Votre panier est vide. Ajoutez des offres du catalogue.</p>
           ) : (
@@ -173,12 +173,12 @@ export function PortalCatalog({ cart, onChange, onSent }: {
                     <p className="text-xs text-slate-500">{details(l)}</p>
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-xs text-slate-500">Diffusions {quantityInput(l)}</label>
-                      <button type="button" className="text-xs font-bold text-slate-500 hover:text-red-600" onClick={() => void remove(l)}>Retirer</button>
+                      <button type="button" className="text-xs font-semibold text-slate-500 hover:text-red-600" onClick={() => void remove(l)}>Retirer</button>
                     </div>
                   </li>
                 ))}
               </ul>
-              <p className="flex justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">Total indicatif <span className="font-bold tabular-nums">{fcfa(total)}</span></p>
+              <p className="flex justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">Total indicatif <span className="font-semibold tabular-nums">{fcfa(total)}</span></p>
               <button type="button" className="btn-primary w-full" disabled={incomplete} onClick={() => { setError(null); setOpen(true); }}>
                 Continuer vers ma demande
               </button>
@@ -199,10 +199,10 @@ export function PortalCatalog({ cart, onChange, onSent }: {
                     <p className="text-xs text-slate-500">{details(l)} · {fcfa(l.grossPrice, l.currency)}</p>
                   </div>
                   {quantityInput(l)}
-                  <button type="button" className="text-xs font-bold text-slate-500 hover:text-red-600" onClick={() => void remove(l)}>Retirer</button>
+                  <button type="button" className="text-xs font-semibold text-slate-500 hover:text-red-600" onClick={() => void remove(l)}>Retirer</button>
                 </li>
               ))}
-              <li className="flex justify-between py-2 text-sm text-slate-600">Total indicatif <span className="font-bold tabular-nums">{fcfa(total)}</span></li>
+              <li className="flex justify-between py-2 text-sm text-slate-600">Total indicatif <span className="font-semibold tabular-nums">{fcfa(total)}</span></li>
             </ul>
             <Field label="Objectif de campagne">
               <select required value={form.objective} onChange={set('objective')} className="form-control">

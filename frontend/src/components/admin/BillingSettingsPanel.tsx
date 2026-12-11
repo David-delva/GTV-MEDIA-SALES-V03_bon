@@ -42,7 +42,7 @@ export function BillingSettingsPanel({ onNotice, onError }: { onNotice: (m: stri
   return (
     <form onSubmit={save} className="space-y-5">
       <section className="surface-card space-y-4 p-5">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Règles</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Règles</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Taux de TVA (%)" hint="Appliqué aux nouveaux devis (figé sur chaque devis)">
             <input type="number" min={0} max={100} step={0.01} value={form.tvaRate} onChange={(e) => setForm({ ...form, tvaRate: Number(e.target.value) })} className="form-control" />
@@ -58,7 +58,7 @@ export function BillingSettingsPanel({ onNotice, onError }: { onNotice: (m: stri
       </section>
 
       <section className="surface-card space-y-4 p-5">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Coordonnées de GTV (en-tête des documents)</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Coordonnées de GTV (en-tête des documents)</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {company('name', 'Raison sociale', { required: true, maxLength: 200 })}
           {company('email', 'E-mail', { type: 'email', maxLength: 150 })}
@@ -75,7 +75,7 @@ export function BillingSettingsPanel({ onNotice, onError }: { onNotice: (m: stri
       </section>
 
       <section className="surface-card space-y-4 p-5">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Textes</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Textes</h2>
         <Field label="Conditions par défaut des devis">
           <textarea rows={4} maxLength={5000} value={form.quoteConditions} onChange={(e) => setForm({ ...form, quoteConditions: e.target.value })} className="form-control" />
         </Field>

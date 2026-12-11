@@ -15,11 +15,11 @@ export function PortalCreditNotes({ credits }: { credits: PortalInvoiceDto[] }) 
         {credits.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-xs font-bold text-[#0055B8]">{c.reference}</p>
+              <p className="font-mono text-xs font-semibold text-brand-600">{c.reference}</p>
               <p className="text-sm font-semibold text-slate-800">Annule la facture {c.originalInvoiceReference}</p>
               <p className="break-words text-xs text-slate-500">Émis le {fdateAt(c.issueDate, c.createdAt)}{c.creditReason ? ` · Motif : ${c.creditReason}` : ''}</p>
             </div>
-            <span className="text-sm font-bold tabular-nums">{fcfa(c.totalTtc, c.currency)} TTC</span>
+            <span className="text-sm font-semibold tabular-nums">{fcfa(c.totalTtc, c.currency)} TTC</span>
             <PdfLink href={portalApi.invoicePdfUrl(c.id)} />
           </li>
         ))}

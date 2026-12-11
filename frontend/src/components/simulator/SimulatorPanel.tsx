@@ -29,8 +29,8 @@ export function SimulatorPanel() {
     <section aria-label="Simulateur budgétaire" className="space-y-4">
 
       {/* En-tête : budget cible */}
-      <div className="flex flex-col items-stretch gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:gap-4">
-        <label htmlFor="budget-target" className="text-xs font-bold uppercase tracking-wide text-slate-500 sm:whitespace-nowrap">
+      <div className="flex flex-col items-stretch gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:gap-4">
+        <label htmlFor="budget-target" className="text-xs font-semibold uppercase tracking-wide text-slate-500 sm:whitespace-nowrap">
           Budget cible
         </label>
         <Fcfa className="w-full sm:w-52">
@@ -97,7 +97,7 @@ export function SimulatorPanel() {
       ) : (
         <div className="surface-card hidden overflow-x-auto 2xl:block">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-[0.07em] text-slate-500">
+            <thead className="bg-slate-50/80 text-2xs font-semibold uppercase tracking-[0.07em] text-slate-500">
               <tr>
                 <th className="px-3 py-2 text-left">Format / Écran</th>
                 <th className="px-3 py-2 text-center">Score</th>
@@ -117,25 +117,25 @@ export function SimulatorPanel() {
                 />
               ))}
             </tbody>
-            <tfoot className="bg-gray-50 font-semibold text-sm border-t-2">
+            <tfoot className="bg-slate-50 font-semibold text-sm border-t-2">
               <tr>
                 <td colSpan={4} className="px-3 py-2 text-right">Total HT</td>
                 <td className="px-3 py-2 text-right font-mono">
                   {fmt(computed.totalNet)}
                 </td>
-                <td className="px-3 py-2 text-right font-mono text-gray-500">
+                <td className="px-3 py-2 text-right font-mono text-slate-500">
                   {fmt(computed.totalGross)}
                 </td>
                 <td />
               </tr>
               {vat && (
                 <>
-                  <tr className="text-gray-500">
+                  <tr className="text-slate-500">
                     <td colSpan={4} className="px-3 py-1 text-right">TVA ({tvaRate} %)</td>
                     <td className="px-3 py-1 text-right font-mono">{fmt(vat.tva)}</td>
                     <td colSpan={2} />
                   </tr>
-                  <tr className="text-[#0055B8]">
+                  <tr className="text-brand-600">
                     <td colSpan={4} className="px-3 py-2 text-right">Total TTC</td>
                     <td className="px-3 py-2 text-right font-mono">{fmt(vat.ttc)}</td>
                     <td colSpan={2} />
@@ -162,7 +162,7 @@ export function SimulatorPanel() {
                   <span>TVA ({tvaRate} %)</span>
                   <span className="font-mono">{fmt(vat.tva)} FCFA</span>
                 </div>
-                <div className="flex justify-between gap-3 font-bold text-[#0055B8]">
+                <div className="flex justify-between gap-3 font-semibold text-brand-600">
                   <span>Total TTC</span>
                   <span className="font-mono">{fmt(vat.ttc)} FCFA</span>
                 </div>
@@ -207,7 +207,7 @@ function SimulatorLineCard({ line, onRebalanceError }: {
     <article className={`surface-card min-w-0 p-4 ${line.isLocked ? 'bg-slate-50' : ''}`}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="break-words font-bold text-slate-800">{line.formatLabel}</h3>
+          <h3 className="break-words font-semibold text-slate-800">{line.formatLabel}</h3>
           <p className="mt-1 break-words text-xs text-slate-500">{line.channel} · {line.daypart}</p>
         </div>
         <ScoreBadge scoring={line.scoring} />
@@ -230,7 +230,7 @@ function SimulatorLineCard({ line, onRebalanceError }: {
         </button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <label className="text-[11px] font-semibold text-slate-500">
+        <label className="text-2xs font-semibold text-slate-500">
           Quantité
           <input
             type="number"
@@ -242,7 +242,7 @@ function SimulatorLineCard({ line, onRebalanceError }: {
             aria-label={`Quantité pour ${line.formatLabel}`}
           />
         </label>
-        <label className="text-[11px] font-semibold text-slate-500">
+        <label className="text-2xs font-semibold text-slate-500">
           Remise (max. {line.discountMaxPct}%)
           <input
             type="number"
@@ -258,7 +258,7 @@ function SimulatorLineCard({ line, onRebalanceError }: {
             aria-label={`Remise pour ${line.formatLabel}`}
           />
         </label>
-        <label className="text-[11px] font-semibold text-slate-500">
+        <label className="text-2xs font-semibold text-slate-500">
           Budget net
           <Fcfa className="mt-1">
           <input
@@ -274,7 +274,7 @@ function SimulatorLineCard({ line, onRebalanceError }: {
           />
           </Fcfa>
         </label>
-        <div className="text-[11px] font-semibold text-slate-500">
+        <div className="text-2xs font-semibold text-slate-500">
           Budget brut (FCFA)
           <p className="mt-1 flex min-h-[38px] items-center justify-end font-mono text-sm text-slate-700">{fmt(gross)}</p>
         </div>

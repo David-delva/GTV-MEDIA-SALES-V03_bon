@@ -233,7 +233,7 @@ export function PortalPage() {
     <div className="gtv-shell min-h-screen">
       <header className="gtv-topbar sticky top-0 z-40 flex min-h-[68px] flex-wrap items-center gap-3 px-4 py-2 sm:px-8">
         <Link to="/" aria-label="Accueil GTV Media Sales"><GtvLogo /></Link>
-        <span className="hidden text-xs font-bold uppercase tracking-[0.16em] text-[#009A44] sm:inline">Espace client</span>
+        <span className="hidden text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green sm:inline">Espace client</span>
         <div className="ml-auto flex items-center gap-3">
           {me && <span className="text-sm font-semibold text-slate-700">{me.client.name}</span>}
           <button type="button" onClick={() => void logout()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Se déconnecter</button>
@@ -252,9 +252,9 @@ export function PortalPage() {
             const badge = key === 'devis' ? pending.length : key === 'messages' ? s?.unreadMessages ?? 0 : 0;
             return (
               <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setNotice(null); setError(null); setParams(key === 'accueil' ? {} : { tab: key }); }}
-                className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold ${tab === key ? 'border-[#0055B8] text-[#0055B8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+                className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === key ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
                 {label}
-                {badge > 0 && <span className="rounded-full bg-[#0055B8] px-1.5 text-[10px] text-white">{badge}</span>}
+                {badge > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-2xs text-white">{badge}</span>}
               </button>
             );
           })}
@@ -266,9 +266,9 @@ export function PortalPage() {
           <>
             {tab === 'accueil' && (
               <div className="space-y-5">
-                <h1 className="text-2xl font-bold text-slate-900">Bonjour, {me.client.name}</h1>
+                <h1 className="text-2xl font-semibold text-slate-900">Bonjour, {me.client.name}</h1>
                 {missing.length > 0 && (
-                  <Alert kind="info">Complétez votre fiche entreprise ({missing.length} information(s) à renseigner). <button type="button" className="font-bold underline" onClick={() => setParams({ tab: 'entreprise' })}>Compléter</button></Alert>
+                  <Alert kind="info">Complétez votre fiche entreprise ({missing.length} information(s) à renseigner). <button type="button" className="font-semibold underline" onClick={() => setParams({ tab: 'entreprise' })}>Compléter</button></Alert>
                 )}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[
@@ -277,22 +277,22 @@ export function PortalPage() {
                     ['Reste à payer', fcfa(s.balanceDue), 'factures'],
                     ['Déjà réglé', fcfa(s.totalPaid), 'paiements'],
                   ].map(([label, value, target]) => (
-                    <button key={label} type="button" onClick={() => setParams({ tab: target })} className="surface-card px-4 py-4 text-left hover:ring-1 hover:ring-[#0055B8]/30">
-                      <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</span>
-                      <span className="mt-1 block text-xl font-bold tabular-nums text-slate-900">{value}</span>
+                    <button key={label} type="button" onClick={() => setParams({ tab: target })} className="surface-card px-4 py-4 text-left hover:ring-1 hover:ring-brand-600/30">
+                      <span className="block text-2xs font-semibold uppercase tracking-wide text-slate-400">{label}</span>
+                      <span className="mt-1 block text-xl font-semibold tabular-nums text-slate-900">{value}</span>
                     </button>
                   ))}
                 </div>
                 {s.invoicesOverdue > 0 && <Alert kind="warning">{s.invoicesOverdue} facture(s) ont dépassé leur échéance.</Alert>}
                 {pending.length > 0 && (
                   <section className="surface-card p-5">
-                    <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Devis en attente de votre réponse</h2>
+                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Devis en attente de votre réponse</h2>
                     <ul className="divide-y divide-slate-100">
                       {pending.map((q) => (
                         <li key={q.id} className="flex flex-wrap items-center gap-3 py-3">
-                          <span className="font-mono text-xs font-bold text-[#0055B8]">{q.reference}</span>
+                          <span className="font-mono text-xs font-semibold text-brand-600">{q.reference}</span>
                           <span className="text-sm text-slate-700">{q.projectTitle}</span>
-                          <span className="ml-auto text-sm font-bold tabular-nums">{fcfa(q.totalTtc, q.currency)}</span>
+                          <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)}</span>
                           <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => setOpenQuote(q)}>Consulter et répondre</button>
                         </li>
                       ))}
@@ -300,7 +300,7 @@ export function PortalPage() {
                   </section>
                 )}
                 {s.unreadMessages > 0 && (
-                  <Alert kind="info">Vous avez {s.unreadMessages} nouveau(x) message(s). <button type="button" className="font-bold underline" onClick={() => setParams({ tab: 'messages' })}>Lire</button></Alert>
+                  <Alert kind="info">Vous avez {s.unreadMessages} nouveau(x) message(s). <button type="button" className="font-semibold underline" onClick={() => setParams({ tab: 'messages' })}>Lire</button></Alert>
                 )}
               </div>
             )}
@@ -319,12 +319,12 @@ export function PortalPage() {
                 {moreQuotes.visible.map((q) => (
                   <li key={q.id} className="surface-card flex flex-wrap items-center gap-3 p-4">
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold text-[#0055B8]">{q.reference} · v{q.version}</p>
+                      <p className="font-mono text-xs font-semibold text-brand-600">{q.reference} · v{q.version}</p>
                       <p className="font-semibold text-slate-800">{q.projectTitle}</p>
                       <p className="text-xs text-slate-500">Reçu le {fdatetime(q.sentAt)}{q.validUntil ? ` · valable jusqu’au ${fdate(q.validUntil)}` : ''}</p>
                     </div>
                     <span className="text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
-                    <span className="text-sm font-bold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
+                    <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
                     <QuoteStatusBadge status={q.status} />
                     <button type="button" className={q.canDecide ? 'btn-primary !py-1.5 text-xs' : 'btn-secondary !py-1.5 text-xs'} onClick={() => setOpenQuote(q)}>
                       {q.canDecide ? 'Répondre' : 'Détail'}
@@ -341,13 +341,13 @@ export function PortalPage() {
               <ExportButtons title="Mes factures" columns={PORTAL_INVOICE_COLUMNS} rows={invoices} />
               <div className="surface-card overflow-x-auto">
                 <table className="w-full min-w-[820px] text-sm">
-                  <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  <thead className="bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr><th className="px-4 py-3">Pièce</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Échéance</th><th className="px-4 py-3 text-right">Total HT</th><th className="px-4 py-3 text-right">TVA</th><th className="px-4 py-3 text-right">Total TTC</th><th className="px-4 py-3 text-right">Reste dû</th><th className="px-4 py-3">Statut</th><th className="px-4 py-3" /></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {moreInvoices.visible.map((i) => (
                       <tr key={i.id}>
-                        <td className="px-4 py-3 font-mono text-xs font-bold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}{i.status === 'CANCELLED' && <span className="block font-sans font-normal text-slate-400">Annulée par {invoices.find((c) => c.kind === 'CREDIT_NOTE' && c.originalInvoiceReference === i.reference)?.reference ?? 'un avoir'}</span>}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}{i.status === 'CANCELLED' && <span className="block font-sans font-normal text-slate-400">Annulée par {invoices.find((c) => c.kind === 'CREDIT_NOTE' && c.originalInvoiceReference === i.reference)?.reference ?? 'un avoir'}</span>}</td>
                         <td className="px-4 py-3">{fdateAt(i.issueDate, i.createdAt)}</td>
                         <td className="px-4 py-3">{i.kind === 'INVOICE' ? fdate(i.dueDate) : '—'}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalHt, i.currency)}</td>
@@ -382,10 +382,10 @@ export function PortalPage() {
                 <li className="px-5 py-3"><ExportButtons title="Mes paiements" columns={PORTAL_PAYMENT_COLUMNS} rows={payments} /></li>
                 {morePayments.visible.map((p) => (
                   <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.status === 'CANCELLED' ? 'text-slate-400' : ''}`}>
-                    <span className="font-mono text-xs font-bold">{p.reference}</span>
+                    <span className="font-mono text-xs font-semibold">{p.reference}</span>
                     <span className="text-sm">
                       {fdate(p.paidOn)} · {p.methodLabel} · facture {p.invoiceReference}
-                      <span className="block text-[11px] text-slate-400">
+                      <span className="block text-2xs text-slate-400">
                         Déclaré le {fdatetime(p.createdAt)}
                         {p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}
                         {p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}
@@ -405,7 +405,7 @@ export function PortalPage() {
                 <li className="px-5 py-3"><ExportButtons title="Mes demandes" columns={PORTAL_REQUEST_COLUMNS} rows={requests} /></li>
                 {moreRequests.visible.map((r) => (
                   <li key={r.reference} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                    <span className="font-mono text-xs font-bold">{r.reference}</span>
+                    <span className="font-mono text-xs font-semibold">{r.reference}</span>
                     <span className="text-sm text-slate-700">{r.projectTitle ?? r.objective ?? 'Demande de devis'}</span>
                     <span className="text-xs text-slate-500">{fdatetime(r.submittedAt)}</span>
                     <span className="ml-auto"><Badge label={r.statusLabel} tone="blue" /></span>
@@ -416,7 +416,7 @@ export function PortalPage() {
             ))}
 
             {tab === 'messages' && (
-              <section className="surface-card p-5">
+              <section className="rounded-lg shadow-sm animate-fade-in">
                 <MessageThread
                   messages={messages}
                   viewer="CLIENT"
@@ -524,7 +524,7 @@ export function PortalPage() {
               </div>
             ))}
             {openQuote.canDecide && !refusing && (
-              <p className="text-[11px] text-slate-400">En acceptant, vous donnez votre accord sur ce devis et ses conditions. L’acceptation est horodatée et enregistrée avec votre adresse IP.</p>
+              <p className="text-2xs text-slate-400">En acceptant, vous donnez votre accord sur ce devis et ses conditions. L’acceptation est horodatée et enregistrée avec votre adresse IP.</p>
             )}
             {openQuote.decisionReason && <p className="text-sm text-slate-600">Motif indiqué : {openQuote.decisionReason}</p>}
           </div>

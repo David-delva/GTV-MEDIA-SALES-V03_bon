@@ -75,11 +75,10 @@ export function DashboardPage() {
   return (
     <AppShell eyebrow={data?.scope.isPersonal ? 'Mes ventes' : 'Vue d’ensemble'} title="Tableau de bord">
       <main className="mx-auto max-w-7xl space-y-5 px-5 py-7 lg:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Période">
+        <div className="flex flex-wrap items-center gap-2 animate-fade-in">
+          <div className="segmented" role="group" aria-label="Période">
             {PERIODS.map(([key, label]) => (
-              <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold ${period === key ? 'bg-[#0055B8] text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+              <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}>
                 {label}
               </button>
             ))}
@@ -97,7 +96,7 @@ export function DashboardPage() {
         {!data || !k ? (loading ? <Loading label="Calcul des indicateurs…" /> : null) : (
           <div className={`space-y-5 transition-opacity ${loading ? 'opacity-60' : ''}`}>
             {/* L'essentiel : 4 chiffres, ce qui demande une action, l'évolution et les meilleurs clients. */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiTile label="Facturé net" value={fcfa(k.invoiced)} delta={k.invoicedDeltaPct} hint={`vs période précédente · HT ${fcfa(k.invoicedHt)}`} />
               <KpiTile label="Encaissé" value={fcfa(k.collected)} delta={k.collectedDeltaPct} hint={`reste à encaisser ${fcfa(k.outstanding)}`} />
               <KpiTile label="Impayés en retard" value={fcfa(k.overdueAmount)} hint={`${k.overdueCount} facture(s)`} tone={k.overdueCount > 0 ? 'alert' : 'default'} />
@@ -106,7 +105,7 @@ export function DashboardPage() {
 
             {k.visitorRequestsPending > 0 && (
               <Alert kind="info">
-                {k.visitorRequestsPending} demande(s) de visiteurs attendent d’être traitées. <Link to="/demandes-visiteurs" className="font-bold underline">Voir les demandes</Link>
+                {k.visitorRequestsPending} demande(s) de visiteurs attendent d’être traitées. <Link to="/demandes-visiteurs" className="font-semibold underline">Voir les demandes</Link>
               </Alert>
             )}
 
@@ -115,10 +114,9 @@ export function DashboardPage() {
                 title="Évolution des ventes"
                 className="lg:col-span-2"
                 action={(
-                  <div className="flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Regrouper les ventes par">
+                  <div className="segmented" role="group" aria-label="Regrouper les ventes par">
                     {GROUPS.map(([key, label]) => (
-                      <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-bold ${group === key ? 'bg-white text-[#0055B8] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                      <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
                         {label}
                       </button>
                     ))}
@@ -145,14 +143,14 @@ export function DashboardPage() {
             </div>
 
             <div className="grid gap-5 lg:grid-cols-2">
-              <Card title="Factures en retard" action={<Link to="/factures?filter=overdue" className="text-xs font-bold text-[#0055B8] hover:underline">Toutes</Link>}>
+              <Card title="Factures en retard" action={<Link to="/factures?filter=overdue" className="text-xs font-semibold text-brand-600 hover:underline">Toutes</Link>}>
                 {data.overdueInvoices.length === 0 ? <p className="text-sm text-slate-500">Aucune facture en retard.</p> : (
                   <ul className="divide-y divide-slate-100">
                     {overdue.visible.map((i) => (
                       <li key={i.id} className="flex items-center gap-3 py-2 text-sm">
-                        <Link to={`/factures/${i.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{i.reference}</Link>
+                        <Link to={`/factures/${i.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{i.reference}</Link>
                         <span className="min-w-0 flex-1 truncate text-slate-600">{i.clientName}</span>
-                        <span className="text-xs font-bold text-red-700">{i.daysOverdue} j</span>
+                        <span className="text-xs font-semibold text-red-700">{i.daysOverdue} j</span>
                         <span className="w-28 text-right font-semibold tabular-nums">{fcfa(i.balanceDue)}</span>
                       </li>
                     ))}
@@ -167,15 +165,15 @@ export function DashboardPage() {
                   <ul className="divide-y divide-slate-100 text-sm">
                     {todo.visible.map((t) => t.kind === 'quote' ? (
                       <li key={`q-${t.row.id}`} className="flex items-center gap-3 py-2">
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">Devis</span>
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-2xs font-semibold uppercase text-amber-800">Devis</span>
                         <Link to={`/devis/${t.row.id}`} className="min-w-0 flex-1 truncate hover:underline">{t.row.reference} · {t.row.clientName}</Link>
                         <span className="text-xs text-slate-500">expire le {fdate(t.row.validUntil)}</span>
                       </li>
                     ) : (
                       <li key={`f-${t.row.id}`} className="flex items-center gap-3 py-2">
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${t.row.late ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>Relance</span>
+                        <span className={`rounded px-1.5 py-0.5 text-2xs font-semibold uppercase ${t.row.late ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>Relance</span>
                         <Link to={`/projects/${t.row.projectId}`} className="min-w-0 flex-1 truncate hover:underline">{t.row.note}</Link>
-                        <span className={`text-xs ${t.row.late ? 'font-bold text-red-700' : 'text-slate-500'}`}>{t.row.late ? 'en retard · ' : ''}{fdate(t.row.dueDate)}</span>
+                        <span className={`text-xs ${t.row.late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{t.row.late ? 'en retard · ' : ''}{fdate(t.row.dueDate)}</span>
                       </li>
                     ))}
                   </ul>
@@ -188,7 +186,7 @@ export function DashboardPage() {
               <Card title={`Performance par commercial · ${periodLabel}`}>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[620px] text-sm">
-                    <thead className="text-left text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                    <thead className="text-left text-2xs font-semibold uppercase tracking-wide text-slate-400">
                       <tr><th className="py-2 pr-3">Commercial</th><th className="py-2 pr-3 text-right">Facturé</th><th className="py-2 pr-3 text-right">Encaissé</th><th className="py-2 pr-3 text-right">Devis gagnés</th><th className="py-2 pr-3 text-right">Conversion</th><th className="py-2 text-right">Commandes en cours</th></tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -212,7 +210,7 @@ export function DashboardPage() {
             {/* Le reste des analyses est replié : disponible, mais hors du chemin. */}
             <div className="text-center">
               <button type="button" aria-expanded={detail} onClick={() => setDetail(!detail)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:border-[#0055B8] hover:text-[#0055B8]">
+                className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-brand-600 hover:text-brand-600 hover:shadow-md">
                 {detail ? 'Masquer les analyses détaillées' : 'Voir les analyses détaillées'}
               </button>
             </div>

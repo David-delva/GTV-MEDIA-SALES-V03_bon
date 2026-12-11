@@ -85,11 +85,11 @@ export function VisitorRequestTrackingPage() {
         {!loading && error && (
           <div className="surface-card px-6 py-12 text-center">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-amber-50 text-xl text-amber-600">!</div>
-            <h1 className="text-xl font-bold text-slate-800">Lien de suivi indisponible</h1>
+            <h1 className="text-xl font-semibold text-slate-800">Lien de suivi indisponible</h1>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
               Ce lien peut avoir expiré ou être incorrect. Pour toute question, contactez l’équipe commerciale GTV.
             </p>
-            <Link to="/" className="mt-6 inline-flex h-10 items-center rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white">
+            <Link to="/" className="mt-6 inline-flex h-10 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white">
               Retour à l’accueil
             </Link>
           </div>
@@ -97,16 +97,16 @@ export function VisitorRequestTrackingPage() {
 
         {!loading && request && (
           <>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#009A44]">Suivi de demande</p>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green">Suivi de demande</p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
               Votre demande a bien été enregistrée
             </h1>
             <p className="mt-2 text-sm text-slate-500">
-              Référence <span className="font-mono font-bold text-slate-700">{request.reference}</span>
+              Référence <span className="font-mono font-semibold text-slate-700">{request.reference}</span>
             </p>
 
             <section className={`mt-6 rounded-xl border p-5 ${status?.tone ?? 'border-slate-200 bg-slate-50 text-slate-700'}`}>
-              <p className="text-sm font-bold">{status?.label ?? request.status}</p>
+              <p className="text-sm font-semibold">{status?.label ?? request.status}</p>
               <p className="mt-1 text-sm leading-6">{status?.description ?? 'Votre demande est enregistrée.'}</p>
               <p className="mt-3 text-xs opacity-70">
                 Envoyée le {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(request.submittedAt))}
@@ -115,8 +115,8 @@ export function VisitorRequestTrackingPage() {
             <p className="mt-3 text-xs leading-5 text-slate-500">
               Conservez l’adresse de cette page pour revenir consulter le suivi.
             </p>
-            <section className="mt-5 rounded-xl border border-[#009A44]/30 bg-[#009A44]/5 p-5">
-              <h2 className="text-sm font-bold text-slate-800">Votre espace client est ouvert</h2>
+            <section className="mt-5 rounded-xl border border-gtv-green/30 bg-gtv-green/5 p-5">
+              <h2 className="text-sm font-semibold text-slate-800">Votre espace client est ouvert</h2>
               <p className="mt-1 text-sm leading-6 text-slate-600">
                 Un e-mail contenant un lien de connexion vient d’être envoyé à l’adresse saisie dans votre demande.
                 Ensuite, connectez-vous avec un mot de passe (bouton « Générer un mot de passe ») pour suivre vos devis et factures.
@@ -125,7 +125,7 @@ export function VisitorRequestTrackingPage() {
             </section>
 
             <section className="surface-card mt-5 p-5">
-              <h2 className="text-sm font-bold text-slate-800">Résumé de votre brief</h2>
+              <h2 className="text-sm font-semibold text-slate-800">Résumé de votre brief</h2>
               <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                 <Summary label="Objectif" value={OBJECTIVE_LABELS[request.brief.objective] ?? request.brief.objective} />
                 <Summary label="Audience" value={request.brief.targetSegment || 'Non communiquée'} />
@@ -141,7 +141,7 @@ export function VisitorRequestTrackingPage() {
             {request.plan.length > 0 && (
               <section className="surface-card mt-5 overflow-hidden">
                 <div className="border-b border-slate-100 px-5 py-4">
-                  <h2 className="text-sm font-bold text-slate-800">Formats proposés à l’étude</h2>
+                  <h2 className="text-sm font-semibold text-slate-800">Formats proposés à l’étude</h2>
                 </div>
                 <div className="divide-y divide-slate-100">
                   {request.plan.map((line, index) => (
@@ -157,7 +157,7 @@ export function VisitorRequestTrackingPage() {
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 text-sm">
                   <span className="font-semibold text-slate-500">Total indicatif brut</span>
-                  <span className="font-bold text-slate-800">{money(total, currency)}</span>
+                  <span className="font-semibold text-slate-800">{money(total, currency)}</span>
                 </div>
               </section>
             )}
@@ -165,7 +165,7 @@ export function VisitorRequestTrackingPage() {
             <p className="mt-5 text-xs leading-5 text-slate-400">
               Ce suivi concerne une demande de devis uniquement. Les tarifs et disponibilités restent à confirmer par GTV; aucun espace n’est réservé.
             </p>
-            <Link to="/" className="mt-6 inline-flex text-sm font-semibold text-[#0055B8] hover:underline">
+            <Link to="/" className="mt-6 inline-flex text-sm font-semibold text-brand-600 hover:underline">
               Retour à l’accueil
             </Link>
           </>

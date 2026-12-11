@@ -93,7 +93,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-xl text-slate-400">—</div>
             <p className="font-semibold text-slate-700">Le plan média est vide</p>
             <p className="mt-1 text-sm text-slate-500">Ajoutez des lignes avant de préparer le devis.</p>
-            <button onClick={onBack} className="mt-5 rounded-lg bg-[#0055B8] px-4 py-2.5 text-sm font-bold text-white">
+            <button onClick={onBack} className="mt-5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">
               Retour au simulateur
             </button>
           </div>
@@ -114,7 +114,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
       <div className="mb-5 flex items-center print:hidden">
         <button
           onClick={onBack}
-          className="text-sm font-semibold text-slate-500 transition hover:text-[#0055B8]"
+          className="text-sm font-semibold text-slate-500 transition hover:text-brand-600"
           aria-label="Retour au simulateur"
         >
           ← Retour au simulateur
@@ -159,7 +159,7 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
         {/* Layout : tableau + radar */}
         <div className="grid gap-6 items-start lg:grid-cols-[1fr_220px]">
           <section>
-            <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Plan média détaillé</h2>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Plan média détaillé</h2>
             <QuoteSummaryTable
               lines={lines}
               totalGross={computed.totalGross}
@@ -169,11 +169,11 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
           </section>
 
           <section className="surface-card p-4">
-            <h2 className="mb-3 text-center text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+            <h2 className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
               Profil de scoring
             </h2>
             <ScoringRadarChart lines={lines} />
-            <p className="text-xs text-gray-400 text-center mt-2">
+            <p className="text-xs text-slate-400 text-center mt-2">
               Moyenne sur {lines.filter((l) => l.scoring !== null).length} ligne(s) scorée(s)
             </p>
           </section>
@@ -198,9 +198,9 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
         {/* Bloc de confirmation et soumission */}
         {isDraft && (
         <section className="surface-card p-5 space-y-4 print:hidden">
-          <h2 className="text-base font-bold text-slate-800">Créer le devis</h2>
+          <h2 className="text-base font-semibold text-slate-800">Créer le devis</h2>
 
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-slate-600">
             En créant le devis, le plan média sera figé et un devis en brouillon sera généré. Vous pourrez
             le vérifier avant de l’envoyer au client. Le gel du plan est <strong>irréversible</strong>.
           </p>
@@ -238,10 +238,10 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
               onClick={() => void submit(project)}
               disabled={!canClickSubmit}
               aria-busy={status === 'loading'}
-              className={`h-10 rounded-lg px-5 text-sm font-bold transition-colors ${
+              className={`h-10 rounded-lg px-5 text-sm font-semibold transition-colors ${
                 canClickSubmit
-                  ? 'bg-[#0055B8] text-white shadow-[0_8px_18px_rgba(0,85,184,0.14)] hover:bg-[#00338D]'
-                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  ? 'bg-brand-600 text-white shadow-md hover:bg-brand-800'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
               {status === 'loading' ? 'Création en cours…' : 'Créer le devis'}
@@ -275,14 +275,14 @@ function MetaField({
   highlight?: 'ok' | 'warning' | 'danger';
 }) {
   const colorClass =
-    highlight === 'danger'  ? 'text-red-600 font-bold' :
+    highlight === 'danger'  ? 'text-red-600 font-semibold' :
     highlight === 'warning' ? 'text-amber-600 font-semibold' :
     highlight === 'ok'      ? 'text-emerald-600' :
-    'text-gray-800';
+    'text-slate-800';
 
   return (
     <div>
-      <dt className="text-xs text-gray-500 uppercase tracking-wide">{label}</dt>
+      <dt className="text-xs text-slate-500 uppercase tracking-wide">{label}</dt>
       <dd className={`mt-0.5 font-medium ${colorClass}`}>{value}</dd>
     </div>
   );
@@ -290,7 +290,7 @@ function MetaField({
 
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center text-gray-400">
+    <div className="min-h-screen flex items-center justify-center text-slate-400">
       <div className="w-6 h-6 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin" />
     </div>
   );

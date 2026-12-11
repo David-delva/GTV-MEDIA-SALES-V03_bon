@@ -102,7 +102,7 @@ export function ProjectEditDialog({
           <button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
             Annuler
           </button>
-          <button type="submit" disabled={saving} className="h-10 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+          <button type="submit" disabled={saving} className="h-10 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </footer>

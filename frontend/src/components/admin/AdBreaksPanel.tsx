@@ -84,7 +84,7 @@ export function AdBreaksPanel({ onNotice, onError }: {
     <div className="space-y-5">
       <form onSubmit={(event) => void submit(event)} className="surface-card space-y-4 p-5">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">{editing ? 'Modifier l’écran' : 'Nouvel écran publicitaire'}</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{editing ? 'Modifier l’écran' : 'Nouvel écran publicitaire'}</h2>
           <p className="mt-1 text-sm text-slate-500">Une coupure publicitaire à une heure prévue. Seuls les formats ayant une durée (spots) peuvent s’y placer.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -105,7 +105,7 @@ export function AdBreaksPanel({ onNotice, onError }: {
           </Field>
         </div>
         <fieldset>
-          <legend className="text-xs font-bold text-slate-600">Jours de passage <span className="font-normal text-slate-400">(aucun coché : tous les jours de la tranche)</span></legend>
+          <legend className="text-xs font-semibold text-slate-600">Jours de passage <span className="font-normal text-slate-400">(aucun coché : tous les jours de la tranche)</span></legend>
           <div className="mt-2 flex flex-wrap gap-3 text-sm">
             {WEEKDAYS.map((name, day) => (
               <label key={name} className="flex items-center gap-1.5">
@@ -126,18 +126,18 @@ export function AdBreaksPanel({ onNotice, onError }: {
         {rows.length === 0 && <p className="p-5 text-sm text-slate-500">Aucun écran pour l’instant.</p>}
         {rows.map((row) => (
           <div key={row.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${row.isActive ? '' : 'opacity-60'}`}>
-            <span className="font-mono text-base font-bold text-[#0055B8]">{row.airTime}</span>
+            <span className="font-mono text-base font-semibold text-brand-600">{row.airTime}</span>
             <span className="min-w-[200px] flex-1">
-              <span className="block text-sm font-bold text-slate-800">{row.label}</span>
+              <span className="block text-sm font-semibold text-slate-800">{row.label}</span>
               <span className="text-xs text-slate-500">{row.channel} · {daypartLabel(row)} · {row.durationS} s · {daysText(row)}</span>
             </span>
             {!row.isActive && <Badge label="Désactivé" tone="slate" />}
-            <button type="button" className="text-xs font-bold text-[#0055B8] hover:underline" onClick={() => edit(row)}>Modifier</button>
-            <button type="button" className="text-xs font-bold text-slate-600 hover:underline" disabled={busy}
+            <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => edit(row)}>Modifier</button>
+            <button type="button" className="text-xs font-semibold text-slate-600 hover:underline" disabled={busy}
               onClick={() => void act(() => adBreakApi.update(row.id, { isActive: !row.isActive }), row.isActive ? 'Écran désactivé.' : 'Écran réactivé.')}>
               {row.isActive ? 'Désactiver' : 'Réactiver'}
             </button>
-            <button type="button" className="text-xs font-bold text-red-600 hover:underline" disabled={busy} onClick={() => void remove(row)}>Supprimer</button>
+            <button type="button" className="text-xs font-semibold text-red-600 hover:underline" disabled={busy} onClick={() => void remove(row)}>Supprimer</button>
           </div>
         ))}
       </section>

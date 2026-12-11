@@ -82,7 +82,7 @@ export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; can
   return (
     <section aria-labelledby="follow-ups-title" className="surface-card p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="follow-ups-title" className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+        <h2 id="follow-ups-title" className="text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500">
           Relances
         </h2>
         <span className="text-xs text-slate-400">{open} à faire · {items.length - open} faite(s)</span>
@@ -111,7 +111,7 @@ export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; can
           <button
             type="submit"
             disabled={saving}
-            className="h-[38px] rounded-lg bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+            className="h-[38px] rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
           >
             {saving ? 'Ajout…' : 'Ajouter'}
           </button>
@@ -136,16 +136,16 @@ export function FollowUpsPanel({ projectId, canWrite }: { projectId: string; can
                   disabled={!canWrite || busyId === item.id}
                   onChange={() => void toggle(item)}
                   aria-label={item.completedAt ? 'Rouvrir la relance' : 'Marquer comme faite'}
-                  className="mt-0.5 h-4 w-4 accent-[#0055B8]"
+                  className="mt-0.5 h-4 w-4 accent-brand-600"
                 />
                 <div className="min-w-0 flex-1">
                   <p className={`break-words text-sm ${item.completedAt ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
                     {item.note}
                   </p>
-                  <p className={`mt-0.5 text-[11px] ${late ? 'font-semibold text-red-600' : 'text-slate-400'}`}>
+                  <p className={`mt-0.5 text-2xs ${late ? 'font-semibold text-red-600' : 'text-slate-400'}`}>
                     Échéance {formatDate(item.dueDate)}{late ? ' · en retard' : ''} · {item.authorName}
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-2xs text-slate-400">
                     Ajoutée le {fdatetime(item.createdAt)}{item.completedAt ? ` · faite le ${fdatetime(item.completedAt)}` : ''}
                   </p>
                 </div>

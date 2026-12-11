@@ -160,7 +160,7 @@ export function CampaignAssistant({
 
       {noScore && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <p className="text-sm font-bold text-amber-800">Aucune recommandation exploitable</p>
+          <p className="text-sm font-semibold text-amber-800">Aucune recommandation exploitable</p>
           <p className="mt-1 text-xs leading-5 text-amber-700">
             Vérifiez la disponibilité tarifaire ou choisissez un autre segment. Les données absentes ne sont pas remplacées par des valeurs fictives.
           </p>
@@ -173,24 +173,24 @@ export function CampaignAssistant({
         return (
           <div
             key={opt.lineId}
-            className="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300 hover:shadow-[0_8px_24px_rgba(15,23,42,0.05)]"
+            className="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300 hover:shadow-sm"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <ScoreBadge scoring={opt.scoring} />
                 <div className="min-w-0">
-                  <div className="break-words text-sm font-bold text-slate-800">{opt.formatLabel}</div>
-                  <div className="mt-0.5 break-words text-[11px] text-slate-500">
+                  <div className="break-words text-sm font-semibold text-slate-800">{opt.formatLabel}</div>
+                  <div className="mt-0.5 break-words text-2xs text-slate-500">
                     {opt.option.channel} · {opt.option.daypart} · {fmt(opt.grossPriceUnit)} FCFA/passage
                   </div>
                   {/* Transparence algorithmique : affichage du détail des critères */}
                   {opt.scoring.mode !== 'COMPLET' && (
-                    <div className="mt-1 text-[11px] font-medium text-amber-700">
+                    <div className="mt-1 text-2xs font-medium text-amber-700">
                       Données partielles
                     </div>
                   )}
                   {opt.scoring.reasons?.[0] && (
-                    <div className="mt-1 max-w-[220px] text-[10px] leading-4 text-slate-400">
+                    <div className="mt-1 max-w-[220px] text-2xs leading-4 text-slate-400">
                       {opt.scoring.reasons[0]}
                     </div>
                   )}
@@ -202,18 +202,18 @@ export function CampaignAssistant({
                 onClick={() => handleAdd(opt)}
                 disabled={isAdded}
                 aria-label={isAdded ? `${opt.formatLabel} déjà ajouté` : `Ajouter ${opt.formatLabel} au simulateur`}
-                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
+                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                   isAdded
                     ? 'cursor-default bg-slate-100 text-slate-400'
-                    : 'bg-[#0055B8] text-white hover:bg-[#00338D]'
+                    : 'bg-brand-600 text-white hover:bg-brand-800'
                 }`}
               >
                 {isAdded ? '✓ Ajouté' : '+ Ajouter'}
               </button>
             </div>
             {canManage && (
-              <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-2 text-[11px] font-bold">
-                <button type="button" className="text-[#0055B8] hover:underline" onClick={() => edit(opt)}>Modifier</button>
+              <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-2 text-2xs font-semibold">
+                <button type="button" className="text-brand-600 hover:underline" onClick={() => edit(opt)}>Modifier</button>
                 <button type="button" className="text-red-600 hover:underline" onClick={() => void remove(opt)}>Supprimer</button>
               </div>
             )}
@@ -226,7 +226,7 @@ export function CampaignAssistant({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="w-full rounded-lg border border-slate-200 bg-white py-2 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb]"
+          className="w-full rounded-lg border border-slate-200 bg-white py-2 text-xs font-semibold text-brand-600 hover:bg-brand-50"
         >
           {expanded ? 'Moins' : `Plus (${hidden})`}
         </button>

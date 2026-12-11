@@ -5,6 +5,7 @@
 import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
+import { NotificationHost } from './components/notifications/NotificationCenter';
 
 const ProjectListPage  = lazy(() => import('./pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })));
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace').then((m) => ({ default: m.ProjectWorkspace })));
@@ -105,6 +106,7 @@ export function AppRouter() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <NotificationHost />
     </BrowserRouter>
   );
 }

@@ -84,7 +84,7 @@ export function InvoicesPage() {
         <div className="mb-5 flex gap-1 border-b border-slate-200" role="tablist">
           {[['invoices', 'Factures et avoirs'], ['payments', 'Paiements']].map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
-              className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-bold ${tab === value ? 'border-[#0055B8] text-[#0055B8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ${tab === value ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               {label}
             </button>
           ))}
@@ -95,7 +95,7 @@ export function InvoicesPage() {
             <div className="flex flex-wrap gap-1.5">
               {FILTERS.map(([value, label]) => (
                 <button key={value} type="button" onClick={() => setParams(value === 'all' ? {} : { filter: value })}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold ${filter === value ? 'bg-[#0055B8] text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-300'}`}>
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === value ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-300'}`}>
                   {label}
                 </button>
               ))}
@@ -130,7 +130,7 @@ export function InvoicesPage() {
               )}
               <div className="surface-card overflow-x-auto">
                 <table className="w-full min-w-[1040px] text-sm">
-                  <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  <thead className="bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-4 py-3">Pièce</th>
                       <th className="px-4 py-3">Client</th>
@@ -148,16 +148,16 @@ export function InvoicesPage() {
                     {moreInvoices.visible.map((inv) => (
                       <tr key={inv.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
-                          <Link to={`/factures/${inv.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{inv.reference}</Link>
+                          <Link to={`/factures/${inv.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{inv.reference}</Link>
                           {inv.kind === 'CREDIT_NOTE' && (
-                            <div className="max-w-[260px] text-[11px] text-slate-400">Avoir sur {inv.originalInvoiceReference}{inv.notes ? <span className="block break-words">{inv.notes}</span> : null}</div>
+                            <div className="max-w-[260px] text-2xs text-slate-400">Avoir sur {inv.originalInvoiceReference}{inv.notes ? <span className="block break-words">{inv.notes}</span> : null}</div>
                           )}
                         </td>
                         <td className="px-4 py-3 font-semibold text-slate-700">{inv.clientName}</td>
                         <td className="px-4 py-3 text-slate-500">{fdateAt(inv.issueDate, inv.createdAt)}</td>
                         <td className="px-4 py-3 text-slate-500">{inv.kind === 'INVOICE' ? fdate(inv.dueDate) : '—'}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(inv.totalHt, inv.currency)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(inv.totalTva, inv.currency)}<div className="text-[11px] text-slate-400">{inv.tvaRate} %</div></td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-600">{fcfa(inv.totalTva, inv.currency)}<div className="text-2xs text-slate-400">{inv.tvaRate} %</div></td>
                         <td className="px-4 py-3 text-right tabular-nums">{fcfa(inv.totalTtc, inv.currency)}</td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums">{inv.kind === 'INVOICE' ? fcfa(inv.balanceDue, inv.currency) : '—'}</td>
                         <td className="px-4 py-3">
@@ -175,7 +175,7 @@ export function InvoicesPage() {
         ) : payments.length === 0 ? <Empty title="Aucun paiement enregistré" /> : (
           <div className="surface-card overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Reçu</th>
                   <th className="px-4 py-3">Date</th>
@@ -190,17 +190,17 @@ export function InvoicesPage() {
               <tbody className="divide-y divide-slate-100">
                 {morePayments.visible.map((p) => (
                   <tr key={p.id} className={p.status === 'CANCELLED' ? 'text-slate-400 line-through decoration-slate-300' : ''}>
-                    <td className="px-4 py-3 font-mono text-xs font-bold">{p.reference}</td>
+                    <td className="px-4 py-3 font-mono text-xs font-semibold">{p.reference}</td>
                     <td className="px-4 py-3">
                       {fdate(p.paidOn)}
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-2xs text-slate-400">
                         Déclaré le {fdatetime(p.createdAt)}
                         {p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}
                       </div>
-                      {p.cancelledAt && <div className="text-[11px] text-slate-400">Annulé le {fdatetime(p.cancelledAt)}</div>}
+                      {p.cancelledAt && <div className="text-2xs text-slate-400">Annulé le {fdatetime(p.cancelledAt)}</div>}
                     </td>
                     <td className="px-4 py-3 font-semibold">{p.clientName}</td>
-                    <td className="px-4 py-3"><Link to={`/factures/${p.invoiceId}`} className="text-[#0055B8] hover:underline">{p.invoiceReference}</Link></td>
+                    <td className="px-4 py-3"><Link to={`/factures/${p.invoiceId}`} className="text-brand-600 hover:underline">{p.invoiceReference}</Link></td>
                     <td className="px-4 py-3">{p.methodLabel}{p.transactionRef ? ` · ${p.transactionRef}` : ''}</td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{fcfa(p.amount)}</td>
                     <td className="px-4 py-3"><PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} /></td>

@@ -49,7 +49,7 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
       {/* Format / Daypart / Channel */}
       <td className="px-3 py-2">
         <div className="font-medium">{line.formatLabel}</div>
-        <div className="text-xs text-gray-500">{line.channel} · {line.daypart}</div>
+        <div className="text-xs text-slate-500">{line.channel} · {line.daypart}</div>
       </td>
 
       {/* Score */}
@@ -86,7 +86,7 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
             className="form-control !min-h-[34px] w-14 !px-1 !py-1 text-center disabled:bg-slate-100"
             aria-label={`Remise pour ${line.formatLabel}`}
           />
-          <span className="text-gray-400 text-xs">/ {line.discountMaxPct}%</span>
+          <span className="text-slate-400 text-xs">/ {line.discountMaxPct}%</span>
         </div>
       </td>
 
@@ -108,7 +108,7 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
       </td>
 
       {/* Prix brut (lecture seule) */}
-      <td className="px-3 py-2 text-right text-gray-500 font-mono text-xs">
+      <td className="px-3 py-2 text-right text-slate-500 font-mono text-xs">
         {fmt(gross)}
       </td>
 

@@ -39,14 +39,14 @@ export function ConfirmHost() {
 
   if (!pending) return null;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-navy/50 p-4 animate-fade-only">
       <section role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <h2 id="confirm-title" className="text-lg font-bold text-slate-900">{pending.title ?? 'Confirmer la suppression'}</h2>
+        className="w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl animate-fade-in-scale">
+        <h2 id="confirm-title" className="text-base font-semibold text-slate-900">{pending.title ?? 'Confirmer la suppression'}</h2>
         <p id="confirm-message" className="mt-2 text-sm leading-6 text-slate-600">{pending.message}</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" autoFocus className="btn-secondary" onClick={() => answer(false)}>Annuler</button>
-          <button type="button" className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700" onClick={() => answer(true)}>
+          <button type="button" className="btn-danger" onClick={() => answer(true)}>
             {pending.confirmLabel ?? 'Supprimer'}
           </button>
         </div>

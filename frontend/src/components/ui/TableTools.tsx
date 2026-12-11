@@ -16,8 +16,8 @@ export interface TableImport {
   template: { title: string; columns: string[] };
 }
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-[#0055B8] hover:text-[#0055B8] disabled:cursor-not-allowed disabled:opacity-40';
-const ITEM = 'block w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#0055B8] focus:bg-slate-50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
+const BUTTON = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-brand-600 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-40';
+const ITEM = 'block w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-brand-600 focus:bg-slate-50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 export function ExportButtons<T>({ title, columns, rows, importer, className = '' }: {
   title: string;
@@ -134,13 +134,13 @@ export function ExportButtons<T>({ title, columns, rows, importer, className = '
       {error && <p role="alert" className="max-w-md text-right text-xs text-red-600">{error}</p>}
       {report && (
         <div role="status" className="max-w-md rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs text-slate-700">
-          <p className="font-bold">{report.created} ajout(s), {report.updated} mise(s) à jour, {report.errorCount} ligne(s) refusée(s).</p>
+          <p className="font-semibold">{report.created} ajout(s), {report.updated} mise(s) à jour, {report.errorCount} ligne(s) refusée(s).</p>
           {report.errors.length > 0 && (
             <ul className="mt-1 max-h-32 overflow-y-auto text-red-700">
               {report.errors.map((e) => <li key={e.row}>Ligne {e.row} : {e.message}</li>)}
             </ul>
           )}
-          <button type="button" className="mt-1 font-bold text-[#0055B8] hover:underline" onClick={() => setReport(null)}>Fermer</button>
+          <button type="button" className="mt-1 font-semibold text-brand-600 hover:underline" onClick={() => setReport(null)}>Fermer</button>
         </div>
       )}
     </div>

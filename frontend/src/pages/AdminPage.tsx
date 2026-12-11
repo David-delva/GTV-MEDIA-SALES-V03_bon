@@ -65,7 +65,7 @@ export function AdminPage() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-5 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-500">Réglez les tarifs, les formats, la facturation et les comptes.</p>
-          <button type="button" onClick={() => void loadData()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" onClick={() => void loadData()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
             Actualiser
           </button>
         </div>
@@ -80,8 +80,8 @@ export function AdminPage() {
               aria-selected={tab === item.id}
               aria-controls={`admin-panel-${item.id}`}
               onClick={() => { setTab(item.id); setNotice(null); }}
-              className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm ${
-                tab === item.id ? 'bg-[#0055B8] text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+              className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+                tab === item.id ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
               }`}
             >
               {item.label}
@@ -301,20 +301,20 @@ function RateCardsPanel({
   return (
     <section className="space-y-5">
       <form onSubmit={(event) => void createCard(event)} className="surface-card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_auto] lg:items-end">
-        <label className="block text-xs font-bold text-slate-600">
+        <label className="block text-xs font-semibold text-slate-600">
           Nom de la nouvelle grille
           <input required maxLength={150} value={name} onChange={(event) => setName(event.target.value)} className="form-control mt-1.5" placeholder="Ex. Grille commerciale 2026" />
         </label>
-        <label className="block text-xs font-bold text-slate-600">
+        <label className="block text-xs font-semibold text-slate-600">
           Valide à partir du
           <input required type="date" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} className="form-control mt-1.5" />
         </label>
-        <label className="block text-xs font-bold text-slate-600">
+        <label className="block text-xs font-semibold text-slate-600">
           Valide jusqu’au (facultatif)
           <input type="date" min={nextDate(validFrom)} value={validTo} onChange={(event) => setValidTo(event.target.value)} className="form-control mt-1.5" />
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={creating} className="h-11 rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+          <button type="submit" disabled={creating} className="h-11 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
             {creating ? 'Enregistrement…' : editingCardId ? 'Enregistrer la grille' : 'Créer une grille'}
           </button>
           {editingCardId && (
@@ -329,10 +329,10 @@ function RateCardsPanel({
         <div className="space-y-3">
           {cards.length === 0 && <div className="surface-card p-8 text-center text-sm text-slate-500">Aucune grille n’a encore été créée.</div>}
           {cards.map((card) => (
-            <article key={card.id} className={`surface-card min-w-0 p-4 sm:p-5 ${selectedId === card.id ? 'border-[#0055B8]/40 ring-1 ring-[#0055B8]/10' : ''}`}>
+            <article key={card.id} className={`surface-card min-w-0 p-4 sm:p-5 ${selectedId === card.id ? 'border-brand-600/40 ring-1 ring-brand-600/10' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <button type="button" onClick={() => { setEditingLineId(null); setSelectedId(card.id); }} className="min-w-0 text-left">
-                  <span className="block break-words font-bold text-slate-900">{card.name}</span>
+                  <span className="block break-words font-semibold text-slate-900">{card.name}</span>
                   <span className="mt-1 block text-xs text-slate-500">
                     Du {formatDate(card.validFrom)}{card.validTo ? ` au ${formatDate(card.validTo)}` : ' · sans date de fin'} · {card.lines.length} ligne(s)
                   </span>
@@ -345,7 +345,7 @@ function RateCardsPanel({
                     type="button"
                     disabled={!card.lines.length || activatingId !== null}
                     onClick={() => void activate(card)}
-                    className="h-9 rounded-lg border border-[#0055B8]/25 px-3 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 rounded-lg border border-brand-600/25 px-3 text-xs font-semibold text-brand-600 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {activatingId === card.id ? 'Activation…' : card.lines.length ? 'Activer cette grille' : 'Ajoutez une ligne pour activer'}
                   </button>
@@ -373,8 +373,8 @@ function RateCardsPanel({
         <section className="surface-card min-w-0 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Détail tarifaire</p>
-              <h2 className="mt-1 break-words text-base font-bold text-slate-900">{selectedCard?.name ?? 'Sélectionnez une grille'}</h2>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Détail tarifaire</p>
+              <h2 className="mt-1 break-words text-base font-semibold text-slate-900">{selectedCard?.name ?? 'Sélectionnez une grille'}</h2>
             </div>
             {selectedCard && <StatusBadge status={selectedCard.status} />}
           </div>
@@ -393,43 +393,43 @@ function RateCardsPanel({
               </div>
               {selectedCard.status === 'DRAFT' && (
                 <form onSubmit={(event) => void addLine(event)} className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-bold text-slate-600 sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
                     Format
                     <select required disabled={Boolean(editingLineId)} value={lineFormatId} onChange={(event) => setLineFormatId(event.target.value)} className="form-control mt-1.5 disabled:bg-slate-100">
                       <option value="" disabled>Choisir un format</option>
                       {formats.map((format) => <option key={format.id} value={format.id}>{format.label} · {format.category}</option>)}
                     </select>
                   </label>
-                  <label className="text-xs font-bold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600">
                     Période
                     <select value={daypart} onChange={(event) => setDaypart(event.target.value)} className="form-control mt-1.5">
                       <option value="DAY">Journée</option><option value="PRIME">Prime time</option><option value="NUIT">Nuit</option><option value="WEEKEND">Week-end</option>
                     </select>
                   </label>
-                  <label className="text-xs font-bold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600">
                     Chaîne / support
                     <input required maxLength={50} value={channel} onChange={(event) => setChannel(event.target.value)} className="form-control mt-1.5" />
                   </label>
-                  <label className="text-xs font-bold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600">
                     Tarif brut
                     <Fcfa className="mt-1.5">
                       <input required type="number" min="0" step="0.01" value={grossPrice} onChange={(event) => setGrossPrice(event.target.value)} className="form-control !pr-14" />
                     </Fcfa>
                   </label>
-                  <label className="text-xs font-bold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600">
                     Remise max. (%)
                     <input required type="number" min="0" max="100" step="0.01" value={discountMaxPct} onChange={(event) => setDiscountMaxPct(event.target.value)} className="form-control mt-1.5" />
                   </label>
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 sm:col-span-2">
-                    <input type="checkbox" checked={isNegotiable} onChange={(event) => setIsNegotiable(event.target.checked)} className="rounded border-slate-300 text-[#0055B8] focus:ring-[#0055B8]" />
+                    <input type="checkbox" checked={isNegotiable} onChange={(event) => setIsNegotiable(event.target.checked)} className="rounded border-slate-300 text-brand-600 focus:ring-brand-600" />
                     Tarif négociable
                   </label>
                   <div className="flex flex-wrap gap-2 sm:col-span-2">
-                    <button type="submit" disabled={savingLine || !formats.length} className="h-10 flex-1 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50">
+                    <button type="submit" disabled={savingLine || !formats.length} className="h-10 flex-1 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
                       {savingLine ? 'Enregistrement…' : editingLineId ? 'Enregistrer la modification' : 'Ajouter à la grille'}
                     </button>
                     {editingLineId && (
-                      <button type="button" disabled={savingLine} onClick={() => setEditingLineId(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-bold text-slate-600 hover:bg-slate-50">
+                      <button type="button" disabled={savingLine} onClick={() => setEditingLineId(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                         Annuler
                       </button>
                     )}
@@ -447,13 +447,13 @@ function RateCardsPanel({
                           <p className="text-xs text-slate-500">{line.channel} · {daypartLabel(line.daypart)} · remise max. {line.discountMaxPct}%</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="shrink-0 font-bold text-slate-800">{money(line.grossPrice, line.currency)}</span>
+                          <span className="shrink-0 font-semibold text-slate-800">{money(line.grossPrice, line.currency)}</span>
                           {selectedCard.status === 'DRAFT' && (
                             <>
-                              <button type="button" onClick={() => editLine(line)} className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-bold text-[#0055B8] hover:bg-[#eef3fb]">
+                              <button type="button" onClick={() => editLine(line)} className="rounded-md border border-slate-200 px-2 py-1 text-2xs font-semibold text-brand-600 hover:bg-brand-50">
                                 Modifier
                               </button>
-                              <button type="button" disabled={deletingLineId === line.id} onClick={() => void deleteLine(line.id)} className="rounded-md border border-red-100 px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 disabled:opacity-50">
+                              <button type="button" disabled={deletingLineId === line.id} onClick={() => void deleteLine(line.id)} className="rounded-md border border-red-100 px-2 py-1 text-2xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">
                                 {deletingLineId === line.id ? '…' : 'Supprimer'}
                               </button>
                             </>
@@ -535,28 +535,28 @@ function UsersPanel({
     <section className="grid items-start gap-5 xl:grid-cols-[0.8fr_1.2fr]">
       <form onSubmit={(event) => void createUser(event)} className="surface-card space-y-4 p-5 sm:p-6">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#0055B8]">Nouvel accès</p>
-          <h2 className="mt-1 text-lg font-bold text-slate-900">Créer un compte</h2>
+          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Nouvel accès</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Créer un compte</h2>
         </div>
-        <label className="block text-xs font-bold text-slate-600">Nom complet
+        <label className="block text-xs font-semibold text-slate-600">Nom complet
           <input required data-kind="fullname" minLength={8} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="form-control mt-1.5" autoComplete="name" />
         </label>
-        <label className="block text-xs font-bold text-slate-600">Adresse e-mail
+        <label className="block text-xs font-semibold text-slate-600">Adresse e-mail
           <input required type="email" maxLength={150} value={email} onChange={(event) => setEmail(event.target.value)} className="form-control mt-1.5" autoComplete="email" />
         </label>
-        <label className="block text-xs font-bold text-slate-600">Rôle
+        <label className="block text-xs font-semibold text-slate-600">Rôle
           <select value={role} onChange={(event) => setRole(event.target.value as AdminUserDto['role'])} className="form-control mt-1.5">
             <option value="COMMERCIAL">Commercial</option><option value="DG">Directeur général (lecture seule)</option><option value="ADMIN">Administrateur</option>
           </select>
         </label>
-        <label className="block text-xs font-bold text-slate-600">Mot de passe initial
+        <label className="block text-xs font-semibold text-slate-600">Mot de passe initial
           <input required type="password" minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
           <span className="mt-1 block font-normal text-slate-400">10 caractères minimum, ni trop courant ni uniquement numérique. Transmettez-le à la personne de façon sécurisée.</span>
         </label>
-        <label className="block text-xs font-bold text-slate-600">Confirmer le mot de passe
+        <label className="block text-xs font-semibold text-slate-600">Confirmer le mot de passe
           <input required type="password" minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
         </label>
-        <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+        <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
           {saving ? 'Création…' : 'Créer le compte'}
         </button>
       </form>
@@ -564,8 +564,8 @@ function UsersPanel({
       <section className="surface-card min-w-0 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Accès enregistrés</p>
-            <h2 className="mt-1 text-lg font-bold text-slate-900">{users.length} compte(s)</h2>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Accès enregistrés</p>
+            <h2 className="mt-1 text-lg font-semibold text-slate-900">{users.length} compte(s)</h2>
           </div>
         </div>
         <ExportButtons title="Comptes" rows={users} className="mt-3" columns={[
@@ -579,16 +579,16 @@ function UsersPanel({
             {users.map((user) => (
               <li key={user.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-bold text-slate-800">{user.name}</p>
+                  <p className="break-words text-sm font-semibold text-slate-800">{user.name}</p>
                   <p className="break-all text-xs text-slate-500">{user.email} · {roleLabel(user.role)}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">Créé le {fdatetime(user.createdAt)}</p>
+                  <p className="mt-1 text-2xs text-slate-400">Créé le {fdatetime(user.createdAt)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={user.isActive ? 'ACTIVE' : 'INACTIVE'} />
                   <button
                     type="button"
                     onClick={() => setEditing(user)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#0055B8] hover:bg-[#eef3fb]"
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-brand-600 hover:bg-brand-50"
                   >
                     Modifier
                   </button>
@@ -596,7 +596,7 @@ function UsersPanel({
                     type="button"
                     disabled={updatingId === user.id || user.id === currentUserId}
                     onClick={() => void toggleActive(user)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                     title={user.id === currentUserId ? 'Vous ne pouvez pas désactiver votre propre compte.' : undefined}
                   >
                     {updatingId === user.id ? '…' : user.isActive ? 'Désactiver' : 'Réactiver'}
@@ -639,7 +639,7 @@ function StatusBadge({ status }: { status: string }) {
       : status === 'ARCHIVED' || status === 'INACTIVE'
         ? 'bg-slate-100 text-slate-500'
         : 'bg-slate-100 text-slate-600';
-  return <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${color}`}>{labels[status] ?? status}</span>;
+  return <span className={`shrink-0 rounded-full px-2.5 py-1 text-2xs font-semibold ${color}`}>{labels[status] ?? status}</span>;
 }
 
 function roleLabel(role: AdminUserDto['role']): string {

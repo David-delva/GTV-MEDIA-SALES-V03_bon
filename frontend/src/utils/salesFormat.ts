@@ -64,11 +64,11 @@ export function todayIso(): string {
 type Tone = 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'violet';
 
 export const TONE_CLASSES: Record<Tone, string> = {
-  slate: 'bg-slate-100 text-slate-700 ring-slate-200',
-  blue: 'bg-blue-50 text-blue-800 ring-blue-200',
-  green: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-  red: 'bg-red-50 text-red-800 ring-red-200',
+  slate: 'bg-ink-50 text-ink-700 ring-ink-200',
+  blue: 'bg-brand-50 text-brand-800 ring-brand-200',
+  green: 'bg-success-50 text-success-800 ring-success-200',
+  amber: 'bg-warning-50 text-warning-800 ring-warning-200',
+  red: 'bg-danger-50 text-danger-800 ring-danger-200',
   violet: 'bg-violet-50 text-violet-800 ring-violet-200',
 };
 

@@ -44,7 +44,7 @@ export function PortalPasswordForm({ hasPassword, onChanged }: { hasPassword: bo
 
   return (
     <form onSubmit={(e) => void submit(e)} className="surface-card max-w-md space-y-4 p-5">
-      <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">{hasPassword ? 'Changer mon mot de passe' : 'Créer mon mot de passe'}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{hasPassword ? 'Changer mon mot de passe' : 'Créer mon mot de passe'}</h2>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
       {hasPassword && <Field label="Mot de passe actuel">{input(current, setCurrent, 'current-password')}</Field>}

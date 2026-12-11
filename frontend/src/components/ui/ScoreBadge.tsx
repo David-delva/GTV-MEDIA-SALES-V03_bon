@@ -13,12 +13,12 @@ interface ScoreBadgeProps {
 
 export function ScoreBadge({ scoring, isLoading }: ScoreBadgeProps) {
   if (isLoading) {
-    return <span className="inline-block w-12 h-5 bg-gray-200 animate-pulse rounded" />;
+    return <span className="inline-block w-12 h-5 bg-slate-200 animate-pulse rounded" />;
   }
 
   if (!scoring || scoring.mode === 'INDISPONIBLE') {
     return (
-      <span className="inline-flex h-6 items-center rounded-full bg-slate-100 px-2 text-[11px] font-semibold text-slate-400">N/D</span>
+      <span className="inline-flex h-6 items-center rounded-full bg-slate-100 px-2 text-2xs font-semibold text-slate-400">N/D</span>
     );
   }
 
@@ -30,7 +30,7 @@ export function ScoreBadge({ scoring, isLoading }: ScoreBadgeProps) {
 
   return (
     <span
-      className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold ${colorClass}`}
+      className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-2xs font-semibold ${colorClass}`}
       title={scoring.mode !== 'COMPLET' ? `Score partiel — données manquantes : ${scoring.missingCriteria.join(', ')}` : undefined}
     >
       {score.toFixed(1)}

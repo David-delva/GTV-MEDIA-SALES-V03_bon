@@ -32,7 +32,7 @@ export function ShowMore({ more, colSpan, className = '' }: { more: More; colSpa
   if (!more.overflow) return null;
   const button = (
     <button type="button" onClick={more.toggle} aria-expanded={more.expanded}
-      className="text-sm font-bold text-[#0055B8] hover:underline">
+      className="text-sm font-semibold text-brand-600 hover:underline">
       {more.expanded ? 'Réduire' : `Plus (${more.hidden} autre${more.hidden > 1 ? 's' : ''})`}
     </button>
   );

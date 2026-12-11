@@ -8,12 +8,12 @@ export function OrderFateChoice({ cancel, onChange }: { cancel: boolean; onChang
   ];
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1 text-xs font-bold text-slate-600">Que devient la commande ?</legend>
+      <legend className="mb-1 text-xs font-semibold text-slate-600">Que devient la commande ?</legend>
       {options.map(([value, title, detail]) => (
-        <label key={title} className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${cancel === value ? 'border-[#0055B8] bg-blue-50/50' : 'border-slate-200'}`}>
+        <label key={title} className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${cancel === value ? 'border-brand-600 bg-blue-50/50' : 'border-slate-200'}`}>
           <input type="radio" name="order-fate" checked={cancel === value} onChange={() => onChange(value)} className="mt-0.5" />
           <span>
-            <span className="block text-sm font-bold text-slate-800">{title}</span>
+            <span className="block text-sm font-semibold text-slate-800">{title}</span>
             <span className="block text-xs text-slate-500">{detail}</span>
           </span>
         </label>

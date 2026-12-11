@@ -254,16 +254,13 @@ export function VisitorCampaignPage() {
   return (
     <VisitorShell>
       <main className="mx-auto max-w-5xl px-5 py-8 lg:px-8">
-        <Link to="/" className="text-xs font-semibold text-slate-400 transition hover:text-[#0055B8]">
+        <Link to="/" className="text-xs font-semibold text-slate-400 transition hover:text-brand-600">
           ← Accueil
         </Link>
-        <section className="relative mt-5 overflow-hidden rounded-2xl bg-[#00338D] px-6 py-7 text-white shadow-[0_20px_50px_rgba(7,27,58,0.16)] sm:px-9 sm:py-9">
-          <div className="pointer-events-none absolute -right-14 -top-20 h-64 w-64 rounded-full border-[34px] border-white/[0.05]" />
-          <div className="pointer-events-none absolute right-0 top-10 h-2 w-24 rounded-l-full bg-[#FCD116]" />
-          <div className="pointer-events-none absolute right-0 top-16 h-2 w-36 rounded-l-full bg-[#009A44]" />
+        <section className="relative mt-5 overflow-hidden rounded-xl bg-navy px-6 py-7 text-white shadow-md sm:px-9 sm:py-9">
           <div className="relative max-w-3xl">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#FCD116]">Gabon Télévisions · Espace annonceurs</p>
-            <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-gtv-yellow">Gabon Télévisions · Espace annonceurs</p>
+            <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
               Construisons votre prochaine campagne.
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/80 sm:text-base">
@@ -285,8 +282,8 @@ export function VisitorCampaignPage() {
           <div className="grid grid-cols-4 gap-2">
             {['Découvrir', 'Brief', 'Coordonnées', 'Récapitulatif'].map((label, index) => (
               <div key={label}>
-                <div className={`h-1.5 rounded-full ${index + 1 <= step ? 'bg-[#0055B8]' : 'bg-slate-200'}`} />
-                <p className={`mt-2 hidden text-[11px] font-semibold sm:block ${index + 1 === step ? 'text-[#0055B8]' : 'text-slate-400'}`}>
+                <div className={`h-1.5 rounded-full ${index + 1 <= step ? 'bg-brand-600' : 'bg-slate-200'}`} />
+                <p className={`mt-2 hidden text-2xs font-semibold sm:block ${index + 1 === step ? 'text-brand-600' : 'text-slate-400'}`}>
                   {label}
                 </p>
               </div>
@@ -403,7 +400,7 @@ export function VisitorCampaignPage() {
                 type="button"
                 disabled={loadingCatalog || !brief.objective || missingPeriod || scoring}
                 onClick={() => { setError(null); setStep(3); }}
-                className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Continuer vers mes coordonnées
               </button>
@@ -415,8 +412,8 @@ export function VisitorCampaignPage() {
           <section className="mt-6">
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#009A44]">Boutique publicitaire</p>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Choisissez vos espaces média</h2>
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green">Boutique publicitaire</p>
+                <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Choisissez vos espaces média</h2>
                 <p className="mt-2 text-sm text-slate-500">Comparez les formats, les périodes et les tarifs avant de composer votre demande.</p>
               </div>
               {catalog?.rateCard?.name.includes('DEMO_FICTIF') && (
@@ -438,7 +435,7 @@ export function VisitorCampaignPage() {
                 <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
                   La grille tarifaire n’est pas disponible pour le moment. L’équipe GTV pourra vous présenter les options adaptées à votre projet.
                 </div>
-                <button type="button" onClick={() => setStep(2)} className="mt-5 h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D]">
+                <button type="button" onClick={() => setStep(2)} className="mt-5 h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800">
                   Continuer sans sélection
                 </button>
               </div>
@@ -447,7 +444,7 @@ export function VisitorCampaignPage() {
                 <div className="surface-card min-w-0 p-5 sm:p-7">
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-sm text-slate-500">
-                      <span className="font-bold text-slate-800">{catalog.lines.length} offres</span>
+                      <span className="font-semibold text-slate-800">{catalog.lines.length} offres</span>
                       {' · '}Grille valide depuis le {formatDate(catalog.rateCard.validFrom)}
                     </p>
                     <label className="relative w-full sm:w-64">
@@ -473,7 +470,7 @@ export function VisitorCampaignPage() {
                           type="button"
                           aria-pressed={activeCategory === category}
                           onClick={() => setActiveCategory(category)}
-                          className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${activeCategory === category ? 'bg-[#0055B8] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-[#0055B8]/30 hover:text-[#0055B8]'}`}
+                          className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${activeCategory === category ? 'bg-brand-600 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-brand-600/30 hover:text-brand-600'}`}
                         >
                           {label}
                         </button>
@@ -483,7 +480,7 @@ export function VisitorCampaignPage() {
                   {visibleLines.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center">
                       <p className="font-semibold text-slate-700">Aucune offre ne correspond à votre recherche.</p>
-                      <button type="button" onClick={() => { setProductSearch(''); setActiveCategory('TOUT'); }} className="mt-2 text-sm font-bold text-[#0055B8]">
+                      <button type="button" onClick={() => { setProductSearch(''); setActiveCategory('TOUT'); }} className="mt-2 text-sm font-semibold text-brand-600">
                         Effacer les filtres
                       </button>
                     </div>
@@ -494,13 +491,11 @@ export function VisitorCampaignPage() {
                         const quantity = selected[key] ?? 0;
                         const formatImage = mediaImageForFormat(line);
                         return (
-                          <article key={key} className={`group overflow-hidden rounded-2xl border bg-white transition ${quantity ? 'border-[#0055B8]/40 shadow-[0_12px_30px_rgba(0,85,184,0.12)]' : 'border-slate-200 shadow-[0_8px_24px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:shadow-lg'}`}>
-                            <div className="relative flex h-28 items-end justify-between overflow-hidden bg-[#00338D] p-4 text-white">
-                              <img src={formatImage.src} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                              <div className="absolute inset-0 bg-gradient-to-br from-[#00338D]/80 via-[#0055B8]/30 to-[#00338D]/65" />
-                              <div className="absolute right-8 top-5 h-2 w-16 rounded-full bg-[#FCD116]" />
-                              <div className="absolute right-8 top-9 h-2 w-24 rounded-full bg-[#009A44]" />
-                              <span className="relative z-10 rounded-full bg-black/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur">
+                          <article key={key} className={`group overflow-hidden rounded-2xl border bg-white transition ${quantity ? 'border-brand-600/40 shadow-lg' : 'border-slate-200 shadow-sm hover:border-slate-300 hover:shadow-md'}`}>
+                            <div className="relative flex h-28 items-end justify-between overflow-hidden bg-navy p-4 text-white">
+                              <img src={formatImage.src} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
+                              <div className="absolute inset-0 bg-navy/55" />
+                              <span className="relative z-10 rounded-full bg-navy/70 px-2.5 py-1 text-2xs font-semibold uppercase tracking-wider">
                                 {CATEGORY_LABELS[line.category] ?? line.category}
                               </span>
                               <span className="relative z-10 text-xs font-semibold text-white/75">GTV · MEDIA</span>
@@ -508,25 +503,25 @@ export function VisitorCampaignPage() {
                             <div className="p-4">
                               <div className="flex min-h-[72px] items-start justify-between gap-3">
                                 <div>
-                                  <h3 className="font-bold leading-5 text-slate-900">{catalogProductName(line.formatLabel)}</h3>
+                                  <h3 className="font-semibold leading-5 text-slate-900">{catalogProductName(line.formatLabel)}</h3>
                                   <p className="mt-1.5 text-xs leading-5 text-slate-500">
                                     {catalogChannelName(line.channel)} · {catalogDaypartName(line.daypart)}
                                     {line.durationSec ? ` · ${line.durationSec} s` : ''}
                                   </p>
                                 </div>
-                                {quantity > 0 && <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">Dans le panier</span>}
+                                {quantity > 0 && <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-2xs font-semibold text-emerald-700">Dans le panier</span>}
                               </div>
                               <div className="mt-3 flex items-end justify-between gap-2 border-t border-slate-100 pt-3">
                                 <div>
-                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tarif indicatif</p>
-                                  <p className="mt-0.5 text-lg font-extrabold tracking-tight text-[#0055B8]">{formatMoney(line.grossPrice, line.currency)}</p>
-                                  <p className="text-[11px] text-slate-400">par diffusion</p>
+                                  <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Tarif indicatif</p>
+                                  <p className="mt-0.5 text-lg font-semibold tracking-tight text-brand-600">{formatMoney(line.grossPrice, line.currency)}</p>
+                                  <p className="text-2xs text-slate-400">par diffusion</p>
                                 </div>
                                 <button
                                   type="button"
                                   aria-pressed={quantity > 0}
                                   onClick={() => { if (quantity) void removeLine(line); else updateQuantity(line, '1'); }}
-                                  className={`min-h-10 rounded-lg px-3 text-xs font-bold transition ${quantity ? 'border border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:text-red-600' : 'bg-[#0055B8] text-white hover:bg-[#00338D]'}`}
+                                  className={`min-h-10 rounded-lg px-3 text-xs font-semibold transition ${quantity ? 'border border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:text-red-600' : 'bg-brand-600 text-white hover:bg-brand-800'}`}
                                 >
                                   {quantity ? 'Retirer' : 'Ajouter au panier'}
                                 </button>
@@ -559,10 +554,10 @@ export function VisitorCampaignPage() {
                 <aside className="surface-card min-w-0 p-5 lg:sticky lg:top-4" aria-label="Votre panier de sélection">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#009A44]">Votre sélection</p>
-                      <h3 className="mt-1 text-lg font-bold text-slate-900">Panier de devis</h3>
+                      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green">Votre sélection</p>
+                      <h3 className="mt-1 text-lg font-semibold text-slate-900">Panier de devis</h3>
                     </div>
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#eef3fb] text-sm font-extrabold text-[#0055B8]">{selectedLines.length}</span>
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-sm font-semibold text-brand-600">{selectedLines.length}</span>
                   </div>
 
                   {selectedLines.length === 0 ? (
@@ -576,7 +571,7 @@ export function VisitorCampaignPage() {
                         {selectedLines.map(({ line, quantity }) => (
                           <div key={optionKey(line)} className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold text-slate-800">{catalogProductName(line.formatLabel)}</p>
+                              <p className="truncate text-sm font-semibold text-slate-800">{catalogProductName(line.formatLabel)}</p>
                               <p className="mt-1 text-xs text-slate-500">{quantity} × {formatMoney(line.grossPrice, line.currency)}</p>
                             </div>
                             <button type="button" onClick={() => void removeLine(line)} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600" aria-label={`Retirer ${catalogProductName(line.formatLabel)} du panier`}>
@@ -587,7 +582,7 @@ export function VisitorCampaignPage() {
                       </div>
                       <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-4">
                         <span className="text-sm font-semibold text-slate-600">Total indicatif</span>
-                        <span className="text-lg font-extrabold text-slate-900">{formatMoney(indicativeTotal, selectedLines[0].line.currency)}</span>
+                        <span className="text-lg font-semibold text-slate-900">{formatMoney(indicativeTotal, selectedLines[0].line.currency)}</span>
                       </div>
                     </>
                   )}
@@ -596,11 +591,11 @@ export function VisitorCampaignPage() {
                     type="button"
                     disabled={loadingCatalog}
                     onClick={() => setStep(2)}
-                    className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0055B8] px-4 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-50"
+                    className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-wait disabled:opacity-50"
                   >
                     Continuer vers mon brief <span aria-hidden="true">→</span>
                   </button>
-                  <p className="mt-3 text-center text-[11px] leading-5 text-slate-400">Devis sans engagement · aucun paiement en ligne</p>
+                  <p className="mt-3 text-center text-2xs leading-5 text-slate-400">Devis sans engagement · aucun paiement en ligne</p>
                 </aside>
               </div>
             )}
@@ -646,7 +641,7 @@ export function VisitorCampaignPage() {
                 type="checkbox"
                 checked={contact.consentMarketing}
                 onChange={(event) => setContact({ ...contact, consentMarketing: event.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-[#0055B8]"
+                className="mt-0.5 h-4 w-4 accent-brand-600"
               />
               <span>J’accepte de recevoir des informations et actualités commerciales de Gabon Télévisions. Cette autorisation est facultative.</span>
             </label>
@@ -655,7 +650,7 @@ export function VisitorCampaignPage() {
               <button type="button" onClick={() => setStep(2)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                 Retour au brief
               </button>
-              <button type="submit" disabled={scoring} className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-60">
+              <button type="submit" disabled={scoring} className="h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-wait disabled:opacity-60">
                 {scoring ? 'Analyse de votre sélection…' : 'Voir le récapitulatif'}
               </button>
             </div>
@@ -696,8 +691,8 @@ export function VisitorCampaignPage() {
             ]} />
 
             <div className="mt-6 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">Votre sélection</h3>
-              <button type="button" onClick={() => setStep(1)} className="text-xs font-bold text-[#0055B8] hover:underline">Modifier</button>
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Votre sélection</h3>
+              <button type="button" onClick={() => setStep(1)} className="text-xs font-semibold text-brand-600 hover:underline">Modifier</button>
             </div>
             {selectedLines.length === 0 ? (
               <div className="mt-3 rounded-xl border border-gtv-blue-light/20 bg-gtv-blue-light/10 p-4 text-sm leading-6 text-gtv-blue-dark">
@@ -711,7 +706,7 @@ export function VisitorCampaignPage() {
                   return (
                     <article key={optionKey(line)} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
                       <div className="min-w-0 flex-1">
-                        <h4 className="font-bold text-slate-800">{catalogProductName(line.formatLabel)}</h4>
+                        <h4 className="font-semibold text-slate-800">{catalogProductName(line.formatLabel)}</h4>
                         <p className="mt-1 text-xs text-slate-500">
                           {catalogChannelName(line.channel)} · {catalogDaypartName(line.daypart)}
                           {line.durationSec ? ` · ${line.durationSec} s` : ''}
@@ -720,11 +715,11 @@ export function VisitorCampaignPage() {
                       </div>
                       <div className="flex items-center justify-between gap-4 sm:justify-end">
                         <div className="text-right">
-                          <p className="text-sm font-bold text-slate-800">{formatMoney(lineTotal, line.currency)}</p>
-                          <p className="text-[11px] text-slate-400">{formatMoney(line.grossPrice, line.currency)} / passage</p>
+                          <p className="text-sm font-semibold text-slate-800">{formatMoney(lineTotal, line.currency)}</p>
+                          <p className="text-2xs text-slate-400">{formatMoney(line.grossPrice, line.currency)} / passage</p>
                         </div>
                         <div className="text-right">
-                          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Score indicatif</span>
+                          <span className="block text-2xs font-semibold uppercase tracking-wide text-slate-400">Score indicatif</span>
                           <ScoreBadge scoring={score ?? null} />
                         </div>
                       </div>
@@ -735,7 +730,7 @@ export function VisitorCampaignPage() {
                   <span className="text-sm font-semibold text-slate-600">
                     Total brut indicatif · {selectedLines.length} option{selectedLines.length > 1 ? 's' : ''}
                   </span>
-                  <span className="text-base font-bold text-slate-900">
+                  <span className="text-base font-semibold text-slate-900">
                     {formatMoney(indicativeTotal, selectedLines[0].line.currency)}
                   </span>
                 </div>
@@ -750,7 +745,7 @@ export function VisitorCampaignPage() {
               <button type="button" onClick={() => setStep(3)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                 Retour aux coordonnées
               </button>
-              <button type="button" disabled={submitting} onClick={() => void submitRequest()} className="h-11 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white transition hover:bg-[#00338D] disabled:cursor-wait disabled:opacity-60">
+              <button type="button" disabled={submitting} onClick={() => void submitRequest()} className="h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-wait disabled:opacity-60">
                 {submitting ? 'Envoi en cours…' : 'Envoyer ma demande de devis'}
               </button>
             </div>
@@ -764,9 +759,9 @@ export function VisitorCampaignPage() {
 function SectionHeading({ number, title, description }: { number: string; title: string; description: string }) {
   return (
     <div className="flex gap-4">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#eef3fb] text-xs font-bold text-[#0055B8]">{number}</span>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-semibold text-brand-600">{number}</span>
       <div>
-        <h2 className="text-lg font-bold text-slate-800">{title}</h2>
+        <h2 className="text-lg font-semibold text-slate-800">{title}</h2>
         <p className="mt-1 text-sm leading-5 text-slate-500">{description}</p>
       </div>
     </div>
@@ -780,7 +775,7 @@ function Field({ label, required, optional, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <label className="block text-xs font-bold text-slate-600">
+    <label className="block text-xs font-semibold text-slate-600">
       <span className="mb-2 flex items-center gap-2">
         {label}
         {required && <span className="text-red-500">*</span>}
@@ -795,13 +790,13 @@ function RecapBlock({ title, rows, onEdit }: { title: string; rows: [string, str
   return (
     <div className="mt-6 rounded-xl border border-slate-200 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">{title}</h3>
-        <button type="button" onClick={onEdit} className="text-xs font-bold text-[#0055B8] hover:underline">Modifier</button>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+        <button type="button" onClick={onEdit} className="text-xs font-semibold text-brand-600 hover:underline">Modifier</button>
       </div>
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-[11px] font-semibold text-slate-400">{label}</dt>
+            <dt className="text-2xs font-semibold text-slate-400">{label}</dt>
             <dd className="whitespace-pre-wrap break-words text-sm font-semibold text-slate-800">{value.trim() || 'Non communiqué'}</dd>
           </div>
         ))}

@@ -103,7 +103,7 @@ export function VisitorRequestInboxContent() {
     <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <p className="text-sm text-slate-500">Demandes de devis envoyées depuis le site public et l’espace client.</p>
-          <button type="button" onClick={() => void loadRequests()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" onClick={() => void loadRequests()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
             Actualiser
           </button>
         </div>
@@ -137,9 +137,9 @@ export function VisitorRequestInboxContent() {
                 <article key={item.reference} className="surface-card p-5">
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                     <div className="min-w-0">
-                      <p className="font-mono text-xs font-bold text-[#0055B8]">{item.reference}</p>
-                      <h2 className="mt-1 text-base font-bold text-slate-800">{item.companyName}</h2>
-                      <p className="mt-1 break-words text-sm text-slate-500">{item.fullName} · <a className="break-all text-[#0055B8] hover:underline" href={`mailto:${encodeURIComponent(item.email)}`}>{item.email}</a></p>
+                      <p className="font-mono text-xs font-semibold text-brand-600">{item.reference}</p>
+                      <h2 className="mt-1 text-base font-semibold text-slate-800">{item.companyName}</h2>
+                      <p className="mt-1 break-words text-sm text-slate-500">{item.fullName} · <a className="break-all text-brand-600 hover:underline" href={`mailto:${encodeURIComponent(item.email)}`}>{item.email}</a></p>
                       <p className="mt-2 text-xs text-slate-400">
                         {item.objective ?? item.brief.objective}
                         {item.brief.targetSegment ? ` · ${item.brief.targetSegment}` : ''}
@@ -148,22 +148,22 @@ export function VisitorRequestInboxContent() {
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       {item.plan.length > 0 && (
-                        <span className="text-sm font-bold text-slate-700">{money(total, currency)}</span>
+                        <span className="text-sm font-semibold text-slate-700">{money(total, currency)}</span>
                       )}
                       <Badge label={statusLabel(item.status)} tone="blue" />
                       {item.projectId ? (
-                        <Link to={`/projects/${item.projectId}`} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:underline">
+                        <Link to={`/projects/${item.projectId}`} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:underline">
                           Dossier {item.projectReference}
                         </Link>
                       ) : canWrite && !['REFUSE', 'CLOS', 'EXPIRE'].includes(item.status) && (
                         <button type="button" onClick={() => openConversion(item)}
-                          className="rounded-lg bg-[#0055B8] px-3 py-2 text-xs font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+                          className="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
                           Transformer en devis
                         </button>
                       )}
                       {canWrite && (
                         <button type="button" onClick={() => void removeRequest(item)} aria-label={`Supprimer la demande ${item.reference}`}
-                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50">
+                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
                           Supprimer
                         </button>
                       )}
@@ -172,7 +172,7 @@ export function VisitorRequestInboxContent() {
 
                   {item.plan.length > 0 && (
                     <div className="mt-4 border-t border-slate-100 pt-3">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Formats demandés</p>
+                      <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Formats demandés</p>
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {item.plan.map((line, index) => (
                           <li key={`${line.formatId}-${index}`} className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">

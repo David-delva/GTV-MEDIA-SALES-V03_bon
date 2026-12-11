@@ -72,12 +72,12 @@ export function ProjectQuotesPanel({ projectId, projectStatus, canWrite }: {
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
         {STEPS.map((label, index) => (
           <li key={label} className="flex items-center gap-2" aria-current={index === step ? 'step' : undefined}>
-            <span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold ${
-              index < step ? 'bg-[#009A44] text-white' : index === step ? 'bg-[#0055B8] text-white' : 'bg-slate-100 text-slate-400'
+            <span className={`grid h-6 w-6 place-items-center rounded-full text-2xs font-semibold ${
+              index < step ? 'bg-gtv-green text-white' : index === step ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-400'
             }`}>
               {index < step ? '✓' : index + 1}
             </span>
-            <span className={`text-xs font-bold ${index === step ? 'text-[#0055B8]' : 'text-slate-500'}`}>{label}</span>
+            <span className={`text-xs font-semibold ${index === step ? 'text-brand-600' : 'text-slate-500'}`}>{label}</span>
             {index < STEPS.length - 1 && <span className="text-slate-300" aria-hidden="true">→</span>}
           </li>
         ))}
@@ -107,12 +107,12 @@ export function ProjectQuotesPanel({ projectId, projectStatus, canWrite }: {
         <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
           {quotes.map((q) => (
             <li key={q.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <Link to={`/devis/${q.id}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{q.reference}</Link>
+              <Link to={`/devis/${q.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{q.reference}</Link>
               <span className="text-xs text-slate-500">v{q.version} · {fdatetime(q.createdAt)}</span>
               <span className="ml-auto text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
               <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
               <QuoteStatusBadge status={q.status} />
-              {q.invoice && <Link to={`/factures/${q.invoice.id}`} className="text-[11px] font-bold text-[#009A44] hover:underline">{q.invoice.reference}</Link>}
+              {q.invoice && <Link to={`/factures/${q.invoice.id}`} className="text-2xs font-semibold text-gtv-green hover:underline">{q.invoice.reference}</Link>}
             </li>
           ))}
         </ul>

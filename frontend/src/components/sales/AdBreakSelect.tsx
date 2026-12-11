@@ -34,7 +34,7 @@ export function AdBreakSelect({ channel, daypart, formatId, quantity, start, end
   const chosen = options.find((o) => o.id === value);
 
   return (
-    <label className={`block text-xs font-bold text-slate-600 ${className}`}>
+    <label className={`block text-xs font-semibold text-slate-600 ${className}`}>
       {title && <span className="mb-1 block text-sm text-slate-800">{title}</span>}
       Heure de passage (facultatif)
       <select value={value} onChange={(e) => onChange(e.target.value)} className="form-control mt-1">
@@ -45,7 +45,7 @@ export function AdBreakSelect({ channel, daypart, formatId, quantity, start, end
           </option>
         ))}
       </select>
-      <span className={`mt-1 block text-[11px] font-normal ${chosen?.fits === false ? 'text-red-600' : 'text-slate-400'}`}>
+      <span className={`mt-1 block text-2xs font-normal ${chosen?.fits === false ? 'text-red-600' : 'text-slate-400'}`}>
         {chosen?.fits === false ? 'Veuillez s’il vous plaît choisir un autre créneau.'
           : !start ? 'Choisissez les dates pour voir les horaires libres.' : 'Horaire indicatif.'}
       </span>

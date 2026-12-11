@@ -154,11 +154,11 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
       <div className="flex min-h-[calc(100vh-147px)] flex-col">
       <header className="border-b border-slate-200/80 bg-white px-5 py-3 lg:px-8">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3">
-        <Link to="/projects" className="mr-1 text-slate-400 transition hover:text-[#0055B8]" aria-label="Retour aux commandes">
+        <Link to="/projects" className="mr-1 text-slate-400 transition hover:text-brand-600" aria-label="Retour aux commandes">
           ←
         </Link>
         <div className="min-w-[150px]">
-          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{project.reference}</span>
+          <span className="text-2xs font-semibold uppercase tracking-[0.08em] text-slate-400">{project.reference}</span>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span>{project.clientName}</span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">
@@ -177,7 +177,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
               </select>
             )}
             {canEdit && (
-              <button type="button" onClick={() => setEditOpen(true)} className="font-semibold text-[#0055B8] hover:underline">
+              <button type="button" onClick={() => setEditOpen(true)} className="font-semibold text-brand-600 hover:underline">
                 Modifier
               </button>
             )}
@@ -186,7 +186,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
 
         {/* Sélecteur de segment */}
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto lg:ml-4">
-          <label htmlFor="segment-select" className="text-xs font-bold uppercase tracking-wide text-slate-500 sm:whitespace-nowrap">
+          <label htmlFor="segment-select" className="text-xs font-semibold uppercase tracking-wide text-slate-500 sm:whitespace-nowrap">
             Segment cible :
           </label>
           <select
@@ -212,22 +212,22 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
           {project.budgetTarget ? (
             <div className="text-sm text-right">
               <div className="font-semibold">{fmt(computed.totalNet)} FCFA HT</div>
-              {tvaRate !== null && <div className="text-xs font-semibold text-[#0055B8]">{fmt(vatTotals(computed.totalNet, tvaRate).ttc)} FCFA TTC (TVA {tvaRate} %)</div>}
-              <div className="text-xs text-gray-500">
+              {tvaRate !== null && <div className="text-xs font-semibold text-brand-600">{fmt(vatTotals(computed.totalNet, tvaRate).ttc)} FCFA TTC (TVA {tvaRate} %)</div>}
+              <div className="text-xs text-slate-500">
                 sur {fmt(project.budgetTarget)} FCFA cible
               </div>
             </div>
           ) : null}
           {canEdit && (
             <div className="flex items-center gap-2">
-              <span className={`text-[11px] ${isDirty ? 'font-semibold text-amber-600' : 'text-slate-400'}`} aria-live="polite">
+              <span className={`text-2xs ${isDirty ? 'font-semibold text-amber-600' : 'text-slate-400'}`} aria-live="polite">
                 {isDirty ? 'Modifications non enregistrées' : lastSavedAt ? `Enregistré ${formatTime(lastSavedAt)}` : 'Aucun enregistrement'}
               </span>
               <button
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={isSaving || !isDirty}
-                className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSaving ? 'Enregistrement…' : 'Enregistrer'}
               </button>
@@ -237,10 +237,10 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
             type="button"
             onClick={() => (canSubmit ? void handlePrepareQuote() : navigate(`/projects/${projectId}/submit`))}
             disabled={(!canSubmit && isDraft) || isSaving}
-            className={`flex h-10 items-center rounded-lg px-4 text-sm font-bold transition-colors ${
+            className={`flex h-10 items-center rounded-lg px-4 text-sm font-semibold transition-colors ${
               canSubmit || !isDraft
-                ? 'bg-[#0055B8] text-white shadow-[0_8px_18px_rgba(0,85,184,0.14)] hover:bg-[#00338D]'
-                : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                ? 'bg-brand-600 text-white shadow-md hover:bg-brand-800'
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >
             {isDraft ? 'Créer le devis' : 'Voir le récapitulatif'}
@@ -280,7 +280,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
 
         {/* Panneau gauche : Assistant */}
         <aside className="w-full shrink-0 border-b border-slate-200 bg-white p-5 lg:w-[390px] lg:overflow-y-auto lg:border-b-0 lg:border-r">
-          <h2 className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+          <h2 className="mb-4 text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500">
             Assistant de Campagne
           </h2>
           <CampaignAssistant
@@ -298,7 +298,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
         {/* Panneau droit : Simulateur + relances */}
         <div className="flex-1 space-y-6 overflow-y-auto p-5 lg:p-6">
           <div>
-            <h2 className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+            <h2 className="mb-4 text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500">
               Simulateur Budgétaire
             </h2>
             <SimulatorPanel />
@@ -341,7 +341,7 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
 
 function WorkspaceLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center text-gray-400">
+    <div className="min-h-screen flex items-center justify-center text-slate-400">
       <div className="text-center space-y-2">
         <div className="w-8 h-8 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin mx-auto" />
         <p className="text-sm">Chargement du projet…</p>
@@ -356,7 +356,7 @@ function WorkspaceError({ message }: { message: string }) {
       <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md text-center">
         <p className="text-red-700 font-medium">Erreur de chargement</p>
         <p className="text-red-600 text-sm mt-1">{message}</p>
-        <Link to="/projects" className="mt-4 inline-block text-sm font-semibold text-[#0055B8] hover:underline">
+        <Link to="/projects" className="mt-4 inline-block text-sm font-semibold text-brand-600 hover:underline">
           ← Retour aux commandes
         </Link>
       </div>

@@ -84,7 +84,7 @@ export function ScoringRadarChart({ lines }: ScoringRadarChartProps) {
               key={level}
               d={toPath(pts)}
               fill="none"
-              stroke="#e5e7eb"
+              stroke="#DFE3EA"
               strokeWidth="1"
             />
           );
@@ -96,7 +96,7 @@ export function ScoringRadarChart({ lines }: ScoringRadarChartProps) {
             key={i}
             x1={CENTER} y1={CENTER}
             x2={pt.x}   y2={pt.y}
-            stroke="#e5e7eb"
+            stroke="#DFE3EA"
             strokeWidth="1"
           />
         ))}
@@ -128,7 +128,7 @@ export function ScoringRadarChart({ lines }: ScoringRadarChartProps) {
               textAnchor="middle"
               dominantBaseline="middle"
               fontSize="9"
-              fill={score === null ? '#9ca3af' : '#374151'}
+              fill={score === null ? '#8C95A6' : '#363E4E'}
             >
               {c.label}
               {score === null && ' *'}
@@ -139,7 +139,7 @@ export function ScoringRadarChart({ lines }: ScoringRadarChartProps) {
 
       {/* Légende mode dégradé */}
       {Object.values(averages).some((v) => v === null) && (
-        <p className="text-xs text-gray-400 mt-1">* Données non disponibles</p>
+        <p className="text-xs text-slate-400 mt-1">* Données non disponibles</p>
       )}
     </figure>
   );

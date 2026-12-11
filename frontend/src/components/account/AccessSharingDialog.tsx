@@ -100,7 +100,7 @@ export function AccessSharingDialog({ onClose }: { onClose: () => void }) {
         </form>
 
         <section>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Accès que j'ai donnés</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Accès que j'ai donnés</h3>
           {given.length === 0 ? <p className="mt-1 text-sm text-slate-400">Aucun accès partagé.</p> : (
             <ul className="mt-1 divide-y divide-slate-100">
               {given.map((row) => (
@@ -108,7 +108,7 @@ export function AccessSharingDialog({ onClose }: { onClose: () => void }) {
                   <span className="font-semibold text-slate-800">{row.delegateName}</span>
                   <Badge label={row.canWrite ? 'Modification' : 'Lecture seule'} tone={row.canWrite ? 'amber' : 'slate'} />
                   <span className="text-xs text-slate-500">jusqu'au {fdatetime(row.expiresAt)}</span>
-                  <button type="button" onClick={() => void revoke(row)} className="ml-auto text-xs font-bold text-red-700 hover:underline">Retirer</button>
+                  <button type="button" onClick={() => void revoke(row)} className="ml-auto text-xs font-semibold text-red-700 hover:underline">Retirer</button>
                 </li>
               ))}
             </ul>
@@ -116,7 +116,7 @@ export function AccessSharingDialog({ onClose }: { onClose: () => void }) {
         </section>
 
         <section>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Accès qu'on m'a donnés</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Accès qu'on m'a donnés</h3>
           {received.length === 0 ? <p className="mt-1 text-sm text-slate-400">Aucun.</p> : (
             <ul className="mt-1 divide-y divide-slate-100">
               {received.map((row) => (
@@ -124,7 +124,7 @@ export function AccessSharingDialog({ onClose }: { onClose: () => void }) {
                   <span className="font-semibold text-slate-800">Dossiers de {row.grantorName}</span>
                   <Badge label={row.canWrite ? 'Modification' : 'Lecture seule'} tone={row.canWrite ? 'amber' : 'slate'} />
                   <span className="text-xs text-slate-500">jusqu'au {fdatetime(row.expiresAt)}</span>
-                  <button type="button" onClick={() => void revoke(row)} className="ml-auto text-xs font-bold text-slate-600 hover:underline">Renoncer</button>
+                  <button type="button" onClick={() => void revoke(row)} className="ml-auto text-xs font-semibold text-slate-600 hover:underline">Renoncer</button>
                 </li>
               ))}
             </ul>

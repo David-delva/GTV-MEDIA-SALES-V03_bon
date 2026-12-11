@@ -37,7 +37,7 @@ export function QuoteSummaryTable({
           <article key={line.id} className="surface-card min-w-0 p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="break-words font-bold text-slate-800">{line.formatLabel}</h3>
+                <h3 className="break-words font-semibold text-slate-800">{line.formatLabel}</h3>
                 <p className="mt-1 break-words text-xs text-slate-500">{line.channel} · {line.daypart}</p>
               </div>
               <ScoreBadge scoring={line.scoring} />
@@ -62,7 +62,7 @@ export function QuoteSummaryTable({
 
       <div className="surface-card hidden overflow-x-auto print:border-0 lg:block">
       <table className="w-full text-sm">
-        <thead className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-[0.07em] text-slate-500">
+        <thead className="bg-slate-50/80 text-2xs font-semibold uppercase tracking-[0.07em] text-slate-500">
           <tr>
             <th className="px-4 py-2 text-left">Format / Écran</th>
             <th className="px-4 py-2 text-center">Score</th>
@@ -74,13 +74,13 @@ export function QuoteSummaryTable({
         </thead>
         <tbody>
           {lines.map((line) => (
-            <tr key={line.id} className="border-t hover:bg-gray-50">
+            <tr key={line.id} className="border-t hover:bg-slate-50">
               <td className="px-4 py-2">
                 <div className="font-medium">{line.formatLabel}</div>
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-slate-500">
                   {line.channel} · {line.daypart}
                   {line.isLocked && (
-                    <span className="ml-1 text-gray-400" title="Ligne verrouillée">🔒</span>
+                    <span className="ml-1 text-slate-400" title="Ligne verrouillée">🔒</span>
                   )}
                 </div>
               </td>
@@ -95,7 +95,7 @@ export function QuoteSummaryTable({
                 {line.discountPct > 0 ? (
                   <span className="text-emerald-600 font-medium">-{line.discountPct}%</span>
                 ) : (
-                  <span className="text-gray-400">—</span>
+                  <span className="text-slate-400">—</span>
                 )}
               </td>
               <td className="px-4 py-2 text-right font-mono font-semibold">
@@ -104,10 +104,10 @@ export function QuoteSummaryTable({
             </tr>
           ))}
         </tbody>
-        <tfoot className="border-t-2 bg-gray-50 text-sm">
+        <tfoot className="border-t-2 bg-slate-50 text-sm">
           <tr>
-            <td colSpan={5} className="px-4 py-2 text-right text-gray-500">Total brut</td>
-            <td className="px-4 py-2 text-right font-mono text-gray-500">{fmt(totalGross)}</td>
+            <td colSpan={5} className="px-4 py-2 text-right text-slate-500">Total brut</td>
+            <td className="px-4 py-2 text-right font-mono text-slate-500">{fmt(totalGross)}</td>
           </tr>
           {savings > 0 && (
             <tr>
@@ -115,28 +115,28 @@ export function QuoteSummaryTable({
               <td className="px-4 py-2 text-right font-mono text-emerald-600">-{fmt(savings)}</td>
             </tr>
           )}
-          <tr className="font-bold text-base">
+          <tr className="font-semibold text-base">
             <td colSpan={5} className="px-4 py-2 text-right">Total net HT</td>
             <td className="px-4 py-2 text-right font-mono">{fmt(totalNet)}</td>
           </tr>
           {vat && (
             <>
               <tr>
-                <td colSpan={5} className="px-4 py-2 text-right text-gray-500">TVA ({tvaRate} %)</td>
-                <td className="px-4 py-2 text-right font-mono text-gray-500">{fmt(vat.tva)}</td>
+                <td colSpan={5} className="px-4 py-2 text-right text-slate-500">TVA ({tvaRate} %)</td>
+                <td className="px-4 py-2 text-right font-mono text-slate-500">{fmt(vat.tva)}</td>
               </tr>
-              <tr className="font-bold text-base">
-                <td colSpan={5} className="px-4 py-2 text-right text-[#0055B8]">Total TTC</td>
-                <td className="px-4 py-2 text-right font-mono text-[#0055B8]">{fmt(vat.ttc)}</td>
+              <tr className="font-semibold text-base">
+                <td colSpan={5} className="px-4 py-2 text-right text-brand-600">Total TTC</td>
+                <td className="px-4 py-2 text-right font-mono text-brand-600">{fmt(vat.ttc)}</td>
               </tr>
             </>
           )}
           {budgetTarget > 0 && (
             <tr>
-              <td colSpan={5} className="px-4 py-2 text-right text-gray-500 text-xs">
+              <td colSpan={5} className="px-4 py-2 text-right text-slate-500 text-xs">
                 Budget cible client
               </td>
-              <td className="px-4 py-2 text-right font-mono text-xs text-gray-500">
+              <td className="px-4 py-2 text-right font-mono text-xs text-slate-500">
                 {fmt(budgetTarget)}
               </td>
             </tr>
@@ -151,8 +151,8 @@ export function QuoteSummaryTable({
 function SummaryItem({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
-      <dd className={`mt-1 break-words ${strong ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>{value}</dd>
+      <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className={`mt-1 break-words ${strong ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'}`}>{value}</dd>
     </div>
   );
 }
@@ -164,7 +164,7 @@ function SummaryTotal({ label, value, tone = 'text-slate-700', strong = false }:
   strong?: boolean;
 }) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-2 ${strong ? 'border-t border-slate-100 pt-2 text-base font-bold' : ''} ${tone}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-2 ${strong ? 'border-t border-slate-100 pt-2 text-base font-semibold' : ''} ${tone}`}>
       <span>{label}</span>
       <span className="font-mono">{fmt(value)} FCFA</span>
     </div>

@@ -18,7 +18,7 @@ export function PhoneInput({ value, onChange, disabled, required }: {
 
   return (
     <span className="flex items-stretch">
-      <span className="grid place-items-center rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-600">
+      <span className="grid place-items-center rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">
         {PHONE_PREFIX}
       </span>
       <input
@@ -54,7 +54,7 @@ export function Fcfa({ children, className = '' }: { children: React.ReactNode; 
   return (
     <span className={`relative block ${className}`}>
       {children}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center font-sans text-[11px] font-bold text-slate-400">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center font-sans text-2xs font-semibold text-slate-400">
         FCFA
       </span>
     </span>

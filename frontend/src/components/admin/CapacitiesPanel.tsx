@@ -45,7 +45,7 @@ export function CapacitiesPanel({ onNotice, onError }: {
   if (!rows) return <Loading />;
   return (
     <section className="surface-card p-5">
-      <h2 className="text-lg font-bold text-slate-900">Capacités des créneaux</h2>
+      <h2 className="text-lg font-semibold text-slate-900">Capacités des créneaux</h2>
       <p className="mt-1 text-sm text-slate-500">
         Passages vendables par jour. Laissez vide pour un créneau illimité (digital, par exemple). Quand une capacité est fixée,
         les lignes de devis de ce créneau doivent avoir une période de diffusion.
@@ -58,7 +58,7 @@ export function CapacitiesPanel({ onNotice, onError }: {
             <li key={keyOf(row)}>
               <form onSubmit={(event) => void save(event, row)} className="flex flex-wrap items-center gap-3 py-2.5">
                 <span className="min-w-[220px] flex-1 text-sm">
-                  <span className="font-bold text-slate-800">{row.channel}</span>
+                  <span className="font-semibold text-slate-800">{row.channel}</span>
                   <span className="ml-2 text-slate-500">{row.daypartLabel}</span>
                 </span>
                 <input type="number" min={1} max={10000} step={1} value={value} placeholder="Illimité"

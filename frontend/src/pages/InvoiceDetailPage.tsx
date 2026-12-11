@@ -2,31 +2,19 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { Modal } from '../components/ui/Modal';
-import { Alert, Badge, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, SectionTitle, Totals } from '../components/sales/SalesUi';
+import { Alert, Badge, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, SectionTitle } from '../components/sales/SalesUi';
 import { OrderFateChoice } from '../components/sales/OrderFateChoice';
 import { ExportButtons } from '../components/ui/TableTools';
+import { InvoiceDocument } from '../components/billing/InvoiceDocument';
 import { invoiceLineColumns, PAYMENT_COLUMNS } from '../utils/exportColumns';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useAuthStore } from '../store/authStore';
 import { invoicesApi, PAYMENT_METHODS, paymentsApi } from '../services/salesApi';
-import type { InvoiceDetailDto, PartySnapshot, PaymentMethod } from '../services/salesApi';
+import type { InvoiceDetailDto, PaymentMethod } from '../services/salesApi';
 import { errorMessage, fcfa, fdate, fdatetime, todayIso, fdateAt } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
 const NEEDS_REF: PaymentMethod[] = ['TRANSFER', 'CHEQUE', 'AIRTEL_MONEY', 'MOOV_MONEY'];
-
-function Party({ title, info }: { title: string; info: PartySnapshot }) {
-  return (
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{title}</p>
-      <p className="font-bold text-slate-800">{info.legalName || info.name}</p>
-      {info.address && <p className="text-xs text-slate-600">{info.address}</p>}
-      <p className="text-xs text-slate-600">{[info.city, info.country].filter(Boolean).join(', ')}</p>
-      {(info.taxId || info.rccm) && <p className="text-xs text-slate-500">{[info.taxId && `NIF ${info.taxId}`, info.rccm && `RCCM ${info.rccm}`].filter(Boolean).join(' · ')}</p>}
-      {info.email && <p className="text-xs text-slate-500">{info.email}</p>}
-    </div>
-  );
-}
 
 export function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -140,77 +128,30 @@ export function InvoiceDetailPage() {
   const payable = !isCredit && (invoice.status === 'ISSUED' || invoice.status === 'PARTIALLY_PAID');
   const activePayments = invoice.payments.filter((p) => !p.cancelledAt);
   const cancelTarget = invoice.payments.find((p) => p.id === cancelId);
+  const paidPct = invoice.totalTtc > 0 ? Math.min(100, Math.round((invoice.amountPaid / invoice.totalTtc) * 100)) : 0;
 
   return (
     <AppShell eyebrow={isCredit ? 'Avoir' : 'Facture'} title={invoice.reference}>
-      <main className="mx-auto max-w-5xl space-y-5 px-5 py-7 lg:px-8">
+      <main className="mx-auto max-w-7xl space-y-5 px-5 py-7 lg:px-8">
         <div className="flex flex-wrap items-center gap-3">
-          <Link to="/factures" className="text-sm font-semibold text-slate-500 hover:text-slate-800">← Factures</Link>
+          <Link to="/factures" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900">
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10 3L5 8l5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            Factures
+          </Link>
           <span className="ml-auto" />
           {isCredit ? <Badge label="Avoir" tone="violet" /> : <InvoiceStatusBadge status={invoice.status} overdueDays={invoice.daysOverdue} />}
-          <PdfLink href={invoicesApi.pdfUrl(invoice.id)} label="Voir le PDF" />
+          <PdfLink href={invoicesApi.pdfUrl(invoice.id)} label="Télécharger le PDF" />
         </div>
         {error && !payOpen && !creditOpen && !cancelId && <Alert>{error}</Alert>}
         {notice && <Alert kind="success">{notice}</Alert>}
 
-        {canWrite && invoice.status !== 'CANCELLED' && (
-          <section className="surface-card flex flex-wrap items-center gap-3 p-5">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-800">{isCredit ? (invoice.sentAt ? 'Avoir envoyé au client' : 'Avoir prêt à être envoyé') : (invoice.sentAt ? 'Facture envoyée au client' : 'Facture prête à être envoyée')}</p>
-              <p className="text-xs text-slate-500">
-                {invoice.sentAt
-                  ? `Dernier envoi le ${fdatetime(invoice.sentAt)}${invoice.billingSnapshot.email ? ` à ${invoice.billingSnapshot.email}` : ''}.`
-                  : invoice.billingSnapshot.email
-                    ? `Envoi à ${invoice.billingSnapshot.email} avec le PDF en pièce jointe.`
-                    : "Aucune adresse e-mail sur la fiche client : l'envoi marquera la pièce comme remise en main propre."}
-              </p>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0 space-y-5">
+            <InvoiceDocument invoice={invoice} />
+
+            <div className="flex justify-end">
+              <ExportButtons title={`Détail ${invoice.reference}`} columns={invoiceLineColumns(invoice)} rows={invoice.lines} />
             </div>
-            <button type="button" className={invoice.sentAt ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void sendToClient()}>
-              {busy ? 'Envoi…' : invoice.sentAt ? 'Renvoyer au client' : 'Envoyer au client'}
-            </button>
-          </section>
-        )}
-
-        <section className="surface-card grid gap-5 p-5 sm:grid-cols-3">
-          <Party title="Émetteur" info={invoice.sellerSnapshot} />
-          <Party title="Client facturé" info={invoice.billingSnapshot} />
-          <div className="text-xs text-slate-600">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Références</p>
-            <p>Émise le {fdateAt(invoice.issueDate, invoice.createdAt)} par {invoice.createdByName}</p>
-            {!isCredit && <p>Échéance : <strong>{fdate(invoice.dueDate)}</strong></p>}
-            {invoice.quoteId && <p>Devis : <Link to={`/devis/${invoice.quoteId}`} className="text-[#0055B8] hover:underline">{invoice.quoteReference}</Link></p>}
-            {invoice.originalInvoiceId && <p>Annule la facture <Link to={`/factures/${invoice.originalInvoiceId}`} className="text-[#0055B8] hover:underline">{invoice.originalInvoiceReference}</Link></p>}
-            {invoice.creditNotes.map((c) => <p key={c.id}>Annulée par l’avoir <Link to={`/factures/${c.id}`} className="text-[#0055B8] hover:underline">{c.reference}</Link></p>)}
-            {invoice.notes && <p className="mt-1 italic">{invoice.notes}</p>}
-          </div>
-        </section>
-
-        <section className="surface-card p-5">
-          <SectionTitle action={<ExportButtons title={`Détail ${invoice.reference}`} columns={invoiceLineColumns(invoice)} rows={invoice.lines} />}>Détail</SectionTitle>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-sm">
-              <thead className="text-left text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                <tr><th className="py-2 pr-3">Désignation</th><th className="py-2 pr-3 text-right">Qté</th><th className="py-2 pr-3 text-right">P.U. HT</th><th className="py-2 pr-3 text-right">Remise</th><th className="py-2 text-right">Total HT</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {invoice.lines.map((l) => (
-                  <tr key={l.id}>
-                    <td className="py-2.5 pr-3 text-slate-800">{l.label}</td>
-                    <td className="py-2.5 pr-3 text-right">{l.quantity}</td>
-                    <td className="py-2.5 pr-3 text-right tabular-nums">{fcfa(l.unitPriceHt, invoice.currency)}</td>
-                    <td className="py-2.5 pr-3 text-right">{l.discountPct ? `${l.discountPct} %` : '—'}</td>
-                    <td className="py-2.5 text-right font-semibold tabular-nums">{fcfa(l.totalHt, invoice.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-4">
-            <Totals ht={invoice.totalHt} tvaRate={invoice.tvaRate} tva={invoice.totalTva} ttc={invoice.totalTtc} currency={invoice.currency}
-              extra={isCredit ? [] : [['Déjà réglé', fcfa(invoice.amountPaid, invoice.currency)], ['Reste à payer', fcfa(invoice.balanceDue, invoice.currency), true]]} />
-          </div>
-        </section>
-
         {!isCredit && (
           <section className="surface-card p-5">
             <SectionTitle action={isAdmin && payable ? <button type="button" className="btn-primary" onClick={openPayment}>Régulariser un paiement</button> : undefined}>
@@ -242,7 +183,7 @@ export function InvoiceDetailPage() {
                       </button>
                     )}
                     {isAdmin && !p.cancelledAt && (
-                      <button type="button" onClick={() => { setReason(''); setError(null); setCancelId(p.id); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
+                      <button type="button" onClick={() => { setReason(''); setError(null); setCancelId(p.id); }} className="text-xs font-semibold text-slate-500 hover:text-red-600">
                         {p.status === 'PENDING' ? 'Rejeter' : 'Annuler'}
                       </button>
                     )}
@@ -252,13 +193,66 @@ export function InvoiceDetailPage() {
             )}
             {isAdmin && invoice.status !== 'CANCELLED' && !isCredit && (
               <div className="mt-4 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => { setReason(''); setError(null); setCancelOrder(false); setCreditAmount(''); setCreditOpen(true); }} className="text-xs font-bold text-slate-500 hover:text-red-600">
+                <button type="button" onClick={() => { setReason(''); setError(null); setCancelOrder(false); setCreditAmount(''); setCreditOpen(true); }} className="text-xs font-semibold text-slate-500 hover:text-red-600">
                   Émettre un avoir sur cette facture…
                 </button>
               </div>
             )}
           </section>
         )}
+          </div>
+
+          {/* ── Panneau de suivi ── */}
+          <aside className="space-y-4 lg:sticky lg:top-[72px]">
+            {!isCredit && (
+              <section className="surface-card p-5">
+                <p className="text-xs font-medium text-slate-500">{invoice.status === 'PAID' ? 'Facture réglée' : invoice.status === 'CANCELLED' ? 'Facture annulée' : 'Reste à encaisser'}</p>
+                <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-slate-900">{fcfa(invoice.balanceDue, invoice.currency)}</p>
+                {invoice.status !== 'CANCELLED' && (
+                  <>
+                    <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Part réglée"
+                      aria-valuemin={0} aria-valuemax={100} aria-valuenow={paidPct}>
+                      <div className="h-full rounded-full bg-success-600 transition-[width] duration-700 ease-out-soft" style={{ width: `${paidPct}%` }} />
+                    </div>
+                    <div className="mt-2 flex justify-between text-xs text-slate-500">
+                      <span>Réglé <span className="font-mono text-slate-700">{fcfa(invoice.amountPaid, invoice.currency)}</span></span>
+                      <span className="font-mono">{paidPct} %</span>
+                    </div>
+                  </>
+                )}
+                <dl className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Émise le</dt><dd className="text-right text-slate-800">{fdateAt(invoice.issueDate, invoice.createdAt)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Par</dt><dd className="text-right text-slate-800">{invoice.createdByName}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Échéance</dt>
+                    <dd className={`text-right ${invoice.isOverdue ? 'font-medium text-danger-700' : 'text-slate-800'}`}>{fdate(invoice.dueDate)}{invoice.isOverdue ? ` · ${invoice.daysOverdue} j de retard` : ''}</dd>
+                  </div>
+                  {invoice.creditNotes.map((c) => (
+                    <div key={c.id} className="flex justify-between gap-3"><dt className="text-slate-500">Avoir</dt><dd><Link to={`/factures/${c.id}`} className="text-brand-600 hover:underline">{c.reference}</Link></dd></div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            {canWrite && invoice.status !== 'CANCELLED' && (
+              <section className="surface-card p-5">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2 w-2 rounded-full ${invoice.sentAt ? 'bg-success-600' : 'bg-warning-500'}`} aria-hidden="true" />
+                  <p className="text-sm font-semibold text-slate-900">{isCredit ? (invoice.sentAt ? 'Avoir envoyé' : 'Avoir à envoyer') : (invoice.sentAt ? 'Facture envoyée' : 'Facture à envoyer')}</p>
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-slate-500">
+                  {invoice.sentAt
+                    ? `Dernier envoi le ${fdatetime(invoice.sentAt)}${invoice.billingSnapshot.email ? ` à ${invoice.billingSnapshot.email}` : ''}.`
+                    : invoice.billingSnapshot.email
+                      ? `Envoi à ${invoice.billingSnapshot.email} avec le PDF en pièce jointe.`
+                      : "Aucune adresse e-mail sur la fiche client : l'envoi marquera la pièce comme remise en main propre."}
+                </p>
+                <button type="button" className={`${invoice.sentAt ? 'btn-secondary' : 'btn-primary'} mt-4 w-full`} disabled={busy} onClick={() => void sendToClient()}>
+                  {busy ? 'Envoi…' : invoice.sentAt ? 'Renvoyer au client' : 'Envoyer au client'}
+                </button>
+              </section>
+            )}
+          </aside>
+        </div>
       </main>
 
       {payOpen && (

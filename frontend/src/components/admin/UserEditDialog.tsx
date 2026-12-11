@@ -65,7 +65,7 @@ export function UserEditDialog({
           {isSelf && <span className="mt-1 block text-xs font-normal text-slate-400">Vous ne pouvez pas modifier votre propre rôle.</span>}
         </label>
         <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
-          <legend className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500">Réinitialiser le mot de passe (facultatif)</legend>
+          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Réinitialiser le mot de passe (facultatif)</legend>
           <input type="password" aria-label="Nouveau mot de passe" autoComplete="new-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="form-control" placeholder="Nouveau mot de passe" />
           <input type="password" aria-label="Confirmer le mot de passe" autoComplete="new-password" maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="form-control" placeholder="Confirmer" />
           <p className="text-xs text-slate-400">Toutes les sessions ouvertes de ce compte seront fermées.</p>
@@ -75,7 +75,7 @@ export function UserEditDialog({
           <button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
             Annuler
           </button>
-          <button type="submit" disabled={saving} className="h-10 rounded-lg bg-[#0055B8] px-5 text-sm font-bold text-white hover:bg-[#00338D] disabled:opacity-50">
+          <button type="submit" disabled={saving} className="h-10 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </footer>

@@ -5,9 +5,9 @@
 
 import React, { useState } from 'react';
 import { compactFcfa, fcfa } from '../../utils/salesFormat';
-import { AXIS_TEXT, barPath, GRID, niceMax, useWidth } from './Charts';
+import { AXIS_TEXT, barPath, GRID, HOVER_FILL, niceMax, useWidth } from './Charts';
 
-export const CATEGORICAL = ['#257de0', '#f47230', '#00b894', '#8e6bd8', '#e0a800', '#e0527a', '#64748b'] as const;
+export const CATEGORICAL = ['#0055B8', '#B47B07', '#008A3D', '#7A5DB0', '#C0532F', '#2F7A8C', '#8C95A6'] as const;
 
 export interface TrendSeries { key: string; label: string; color: string }
 
@@ -66,7 +66,7 @@ export function TrendChart<T extends { key: string }>({ data, series, label, for
             return (
               <button key={s.key} type="button" aria-pressed={!off} onClick={() => toggle(s.key)}
                 className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition ${off ? 'text-slate-400 ring-slate-200' : 'text-slate-700 ring-slate-300 hover:bg-slate-50'}`}>
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: off ? '#cbd5e1' : s.color }} />{s.label}
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: off ? '#C5CBD6' : s.color }} />{s.label}
               </button>
             );
           })}
@@ -74,7 +74,7 @@ export function TrendChart<T extends { key: string }>({ data, series, label, for
         <div className="ml-auto flex rounded-md bg-slate-100 p-0.5" role="group" aria-label="Type de graphique">
           {(['bars', 'lines'] as const).map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-              className={`rounded px-2.5 py-1 text-xs font-bold ${mode === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+              className={`rounded px-2.5 py-1 text-xs font-semibold ${mode === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
               {m === 'bars' ? 'Barres' : 'Courbes'}
             </button>
           ))}
@@ -88,7 +88,7 @@ export function TrendChart<T extends { key: string }>({ data, series, label, for
               <text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11" fill={AXIS_TEXT}>{formatValue(t)}</text>
             </g>
           ))}
-          {hover !== null && <rect x={pad.left + hover * band} y={pad.top} width={band} height={innerH} fill="#f1f5f9" />}
+          {hover !== null && <rect x={pad.left + hover * band} y={pad.top} width={band} height={innerH} fill={HOVER_FILL} />}
           {mode === 'bars' && data.map((d, i) => (
             <g key={d.key}>
               {visible.map((s, j) => {
@@ -118,7 +118,7 @@ export function TrendChart<T extends { key: string }>({ data, series, label, for
         {hover !== null && data[hover] && (
           <div className="pointer-events-none absolute top-1 z-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
             style={{ left: Math.min(Math.max(xc(hover) - 95, 0), width - 200), width: 190 }}>
-            <p className="mb-1 font-bold text-slate-800">{label(data[hover])}</p>
+            <p className="mb-1 font-semibold text-slate-800">{label(data[hover])}</p>
             {visible.map((s) => (
               <p key={s.key} className="flex items-center justify-between gap-2 text-slate-600">
                 <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />{s.label}</span>
@@ -165,7 +165,7 @@ export function DonutChart({ items, format = (v) => fcfa(v), empty = 'Aucune don
             onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} tabIndex={0} style={{ cursor: 'pointer', transition: 'opacity .15s' }} />
         ))}
         <text x={C} y={C - 6} textAnchor="middle" fontSize="10" fill={AXIS_TEXT}>{shown ? `${Math.round((shown.value / total) * 100)} %` : centerLabel}</text>
-        <text x={C} y={C + 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#0f172a">{compactFcfa(shown ? shown.value : total)}</text>
+        <text x={C} y={C + 10} textAnchor="middle" fontSize="12" fontWeight="700" fill="#151A24">{compactFcfa(shown ? shown.value : total)}</text>
       </svg>
       <ul className="min-w-[150px] flex-1 space-y-1.5 text-xs">
         {items.map((item, i) => (
@@ -195,8 +195,8 @@ export function FunnelChart({ steps }: { steps: Array<{ key: string; label: stri
             <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
               <span className="font-semibold text-slate-700">{s.label}</span>
               <span className="tabular-nums text-slate-500">
-                {rate !== null && <span className="mr-2 text-[11px] text-slate-400">{rate} % de l’étape précédente</span>}
-                <span className="font-bold text-slate-800">{s.count}</span>
+                {rate !== null && <span className="mr-2 text-2xs text-slate-400">{rate} % de l’étape précédente</span>}
+                <span className="font-semibold text-slate-800">{s.count}</span>
                 {s.amount > 0 && <span className="ml-2">{compactFcfa(s.amount)}</span>}
               </span>
             </div>

@@ -195,26 +195,26 @@ export function QuoteDetailPage() {
 
         <section className="surface-card grid gap-4 p-5 sm:grid-cols-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Client</p>
-            <Link to={`/clients/${quote.clientId}`} className="font-bold text-slate-800 hover:underline">{quote.clientName}</Link>
+            <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Client</p>
+            <Link to={`/clients/${quote.clientId}`} className="font-semibold text-slate-800 hover:underline">{quote.clientName}</Link>
             <p className="text-xs text-slate-500">{quote.clientEmail ?? 'Pas d’e-mail de facturation'}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{quote.projectId ? 'Commande / dossier' : 'Objet'}</p>
+            <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{quote.projectId ? 'Commande / dossier' : 'Objet'}</p>
             {quote.projectId ? (
               <>
-                <Link to={`/projects/${quote.projectId}`} className="font-bold text-slate-800 hover:underline">{quote.projectTitle}</Link>
+                <Link to={`/projects/${quote.projectId}`} className="font-semibold text-slate-800 hover:underline">{quote.projectTitle}</Link>
                 <p className="text-xs text-slate-500">{quote.projectReference} · {PROJECT_STATUS[quote.projectStatus ?? ''] ?? quote.projectStatus}</p>
               </>
             ) : (
               <>
-                <p className="font-bold text-slate-800">{quote.projectTitle}</p>
+                <p className="font-semibold text-slate-800">{quote.projectTitle}</p>
                 <p className="text-xs text-slate-500">Devis sans projet</p>
               </>
             )}
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Suivi</p>
+            <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Suivi</p>
             <p className="text-xs text-slate-600">Créé le {fdatetime(quote.createdAt)} · {quote.ownerName}</p>
             {quote.sentAt && <p className="text-xs text-slate-600">Envoyé le {fdatetime(quote.sentAt)}</p>}
             {quote.validUntil && <p className="text-xs text-slate-600">Valable jusqu’au {fdate(quote.validUntil)}</p>}
@@ -232,7 +232,7 @@ export function QuoteDetailPage() {
           <SectionTitle action={<ExportButtons title={`Lignes du devis ${quote.reference}`} columns={quoteLineColumns(quote)} rows={quote.lines} />}>Lignes du devis</SectionTitle>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
-              <thead className="text-left text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              <thead className="text-left text-2xs font-semibold uppercase tracking-wide text-slate-400">
                 <tr>
                   <th className="py-2 pr-3">Format</th>
                   <th className="py-2 pr-3 text-right">Qté</th>
@@ -249,9 +249,9 @@ export function QuoteDetailPage() {
                     <tr key={l.id} className={e && !e.keep ? 'opacity-40' : ''}>
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-800">{l.label}</div>
-                        <div className="text-[11px] text-slate-400">{[DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · ')}</div>
+                        <div className="text-2xs text-slate-400">{[DAYPARTS[l.daypart ?? ''] ?? l.daypart, l.channel].filter(Boolean).join(' · ')}</div>
                         {planning && e?.keep && l.channel ? (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs text-slate-500">
                             Diffusion du
                             <input type="date" value={e.startDate} aria-label={`Début de diffusion ${l.label}`}
                               onChange={(ev) => setEdit({ ...edit, [l.id]: { ...e, startDate: ev.target.value, endDate: e.endDate || ev.target.value } })}
@@ -261,18 +261,18 @@ export function QuoteDetailPage() {
                               onChange={(ev) => setEdit({ ...edit, [l.id]: { ...e, endDate: ev.target.value } })}
                               className="form-control !min-h-[32px] !w-36 !py-1 !text-xs" />
                             {quote.lines.length > 1 && e.startDate && e.endDate && (
-                              <button type="button" className="font-bold text-[#0055B8] hover:underline"
+                              <button type="button" className="font-semibold text-brand-600 hover:underline"
                                 onClick={() => setEdit(Object.fromEntries(Object.entries(edit).map(([key, v]) => [key, { ...v, startDate: e.startDate, endDate: e.endDate }])))}>
                                 Appliquer à toutes les lignes
                               </button>
                             )}
                           </div>
-                        ) : l.startDate && <div className="text-[11px] text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
+                        ) : l.startDate && <div className="text-2xs text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
                         {planning && e?.keep && l.channel && l.formatId ? (
                           <AdBreakSelect staff excludeQuote={quote.id} className="mt-2 max-w-sm" channel={l.channel} daypart={l.daypart ?? ''}
                             formatId={l.formatId} quantity={e.quantity} start={e.startDate} end={e.endDate} value={e.adBreakId}
                             onChange={(adBreakId) => setEdit((current) => ({ ...current, [l.id]: { ...current[l.id], adBreakId } }))} />
-                        ) : l.airTime && <div className="text-[11px] font-semibold text-slate-600">{airTimeLabel(l.airTime, l.adBreakLabel)}</div>}
+                        ) : l.airTime && <div className="text-2xs font-semibold text-slate-600">{airTimeLabel(l.airTime, l.adBreakLabel)}</div>}
                       </td>
                       <td className="py-2.5 pr-3 text-right">
                         {editable && e?.keep ? (
@@ -288,7 +288,7 @@ export function QuoteDetailPage() {
                             <input type="number" min={0} max={l.discountMaxPct} step={0.5} value={e.discountPct} aria-label={`Remise ${l.label}`}
                               onChange={(ev) => setEdit({ ...edit, [l.id]: { ...e, discountPct: Math.min(l.discountMaxPct, Math.max(0, Number(ev.target.value) || 0)) } })}
                               className="form-control !min-h-[34px] !w-20 !py-1 text-right" />
-                            <span className="text-[11px] text-slate-400">≤ {l.discountMaxPct} %</span>
+                            <span className="text-2xs text-slate-400">≤ {l.discountMaxPct} %</span>
                           </span>
                         ) : l.discountPct ? `${l.discountPct} %` : '—'}
                       </td>
@@ -299,7 +299,7 @@ export function QuoteDetailPage() {
                               if (e.keep && !(await confirmAction({ message: `Voulez-vous vraiment retirer « ${l.label} » du devis ? La suppression sera effective à l’enregistrement.`, confirmLabel: 'Retirer' }))) return;
                               setEdit((current) => ({ ...current, [l.id]: { ...current[l.id], keep: !e.keep } }));
                             }}
-                            className="text-xs font-bold text-slate-500 hover:text-red-600">{e?.keep ? 'Retirer' : 'Rétablir'}</button>
+                            className="text-xs font-semibold text-slate-500 hover:text-red-600">{e?.keep ? 'Retirer' : 'Rétablir'}</button>
                         </td>
                       )}
                     </tr>
@@ -313,7 +313,7 @@ export function QuoteDetailPage() {
               <p className="text-xs text-amber-700">Aperçu après enregistrement : {fcfa(preview.ttc, quote.currency)} TTC</p>
             )}
             {editable && (
-              <label className="block text-xs font-bold text-slate-600">TVA (%)
+              <label className="block text-xs font-semibold text-slate-600">TVA (%)
                 <input type="number" min={0} max={100} step="0.01" value={tvaRate} onChange={(e) => setTvaRate(e.target.value)} className="form-control mt-1 !w-28" />
               </label>
             )}
@@ -385,13 +385,13 @@ export function QuoteDetailPage() {
               </button>
             )}
             {isAdmin && quote.status === 'ACCEPTED' && !quote.invoice && !scheduling && (
-              <button type="button" className="ml-auto text-sm font-bold text-red-600 hover:underline" disabled={busy !== null}
+              <button type="button" className="ml-auto text-sm font-semibold text-red-600 hover:underline" disabled={busy !== null}
                 onClick={() => { setReason(''); setCancelOpen(true); }}>
                 Annuler la commande
               </button>
             )}
             {!['ACCEPTED', 'REPLACED', 'CANCELLED'].includes(quote.status) && (
-              <button type="button" className="ml-auto text-sm font-bold text-red-600 hover:underline" disabled={busy !== null} onClick={() => void remove()}>
+              <button type="button" className="ml-auto text-sm font-semibold text-red-600 hover:underline" disabled={busy !== null} onClick={() => void remove()}>
                 Supprimer le devis
               </button>
             )}

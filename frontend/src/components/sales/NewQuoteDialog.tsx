@@ -135,7 +135,7 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
             const rate = rateOf(line);
             return (
               <fieldset key={line.key} className="space-y-3 rounded-xl border border-slate-200 p-3">
-                <legend className="px-1 text-xs font-bold text-slate-500">Ligne {index + 1}</legend>
+                <legend className="px-1 text-xs font-semibold text-slate-500">Ligne {index + 1}</legend>
                 <Field label="Prestation">
                   <select value={line.rateId} onChange={(e) => update(line.key, { rateId: e.target.value, discount: '0', adBreakId: '' })} className="form-control">
                     <option value="">Ligne libre (désignation et prix saisis)</option>
@@ -153,7 +153,7 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
                   <Field label={rate ? `Remise % (≤ ${rate.discountMaxPct})` : 'Remise %'}>
                     <input type="number" min={0} max={rate ? rate.discountMaxPct : 100} step="0.01" value={line.discount} onChange={(e) => update(line.key, { discount: e.target.value })} className="form-control" />
                   </Field>
-                  <p className="pb-2 text-right text-sm font-bold tabular-nums text-slate-800">{fcfa(lineTotal(line))} HT</p>
+                  <p className="pb-2 text-right text-sm font-semibold tabular-nums text-slate-800">{fcfa(lineTotal(line))} HT</p>
                 </div>
                 {rate && (
                   <div className="grid grid-cols-2 gap-3">
@@ -170,12 +170,12 @@ export function NewQuoteDialog({ initialClientId, onClose, onCreated }: {
                     start={line.startDate} end={line.endDate} value={line.adBreakId} onChange={(adBreakId) => update(line.key, { adBreakId })} />
                 )}
                 {lines.length > 1 && (
-                  <button type="button" className="text-xs font-bold text-slate-500 hover:text-red-600" onClick={() => void removeLine(line.key)}>Retirer la ligne</button>
+                  <button type="button" className="text-xs font-semibold text-slate-500 hover:text-red-600" onClick={() => void removeLine(line.key)}>Retirer la ligne</button>
                 )}
               </fieldset>
             );
           })}
-          <button type="button" className="text-sm font-bold text-[#0055B8] hover:underline" onClick={() => setLines((c) => [...c, emptyLine()])}>+ Ajouter une ligne</button>
+          <button type="button" className="text-sm font-semibold text-brand-600 hover:underline" onClick={() => setLines((c) => [...c, emptyLine()])}>+ Ajouter une ligne</button>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">

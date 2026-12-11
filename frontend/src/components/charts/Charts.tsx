@@ -4,16 +4,17 @@
 // posés sur la ligne de base, 2 px d'écart entre barres voisines, grille discrète,
 // valeurs et libellés en encre de texte (jamais dans la couleur de la série),
 // légende dès 2 séries, infobulle au survol, vue tableau.
-// Palette catégorielle validée (validate_palette.js, mode clair) : bleu, orange.
+// Palette catégorielle dérivée de la marque GTV : bleu, ocre (jaune GTV assombri), vert.
 // =============================================================================
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ExportButtons, type ExportColumn } from '../ui/TableTools';
 import { compactFcfa, fcfa } from '../../utils/salesFormat';
 
-export const SERIES = ['#257de0', '#f47230', '#00b894'] as const;
-export const GRID = '#e2e8f0';
-export const AXIS_TEXT = '#64748b';
+export const SERIES = ['#0055B8', '#B47B07', '#008A3D'] as const;
+export const GRID = '#E8EBF0';
+export const AXIS_TEXT = '#636D80';
+export const HOVER_FILL = '#F6F7F9';
 
 export function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
   const ref = useRef<T>(null);
@@ -86,7 +87,7 @@ export function GroupedBarChart<T extends Record<string, number | string>>({
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
-        <button type="button" onClick={() => setTable(!table)} className="text-xs font-bold text-[#0055B8] hover:underline">
+        <button type="button" onClick={() => setTable(!table)} className="text-xs font-semibold text-brand-600 hover:underline">
           {table ? 'Voir le graphique' : 'Voir le tableau'}
         </button>
       </div>
@@ -121,7 +122,7 @@ export function GroupedBarChart<T extends Record<string, number | string>>({
               const x0 = pad.left + i * band + (band - groupW) / 2;
               return (
                 <g key={String(d[categoryKey])}>
-                  {hover === i && <rect x={pad.left + i * band} y={pad.top} width={band} height={innerH} fill="#f1f5f9" />}
+                  {hover === i && <rect x={pad.left + i * band} y={pad.top} width={band} height={innerH} fill={HOVER_FILL} />}
                   {series.map((s, j) => {
                     const v = Number(d[s.key]) || 0;
                     return <path key={s.key} d={barPath(x0 + j * (barW + 2), y(v), barW, pad.top + innerH - y(v))} fill={s.color} />;
@@ -141,7 +142,7 @@ export function GroupedBarChart<T extends Record<string, number | string>>({
           {hover !== null && data[hover] && (
             <div className="pointer-events-none absolute top-1 z-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
               style={{ left: Math.min(Math.max(pad.left + hover * band + band / 2 - 90, 0), width - 190), width: 180 }}>
-              <p className="mb-1 font-bold text-slate-800">{categoryLabel(String(data[hover][categoryKey]))}</p>
+              <p className="mb-1 font-semibold text-slate-800">{categoryLabel(String(data[hover][categoryKey]))}</p>
               {series.map((s) => (
                 <p key={s.key} className="flex items-center justify-between gap-2 text-slate-600">
                   <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />{s.label}</span>
@@ -191,13 +192,17 @@ export function KpiTile({ label, value, hint, delta, tone = 'default' }: {
   tone?: 'default' | 'alert';
 }) {
   return (
-    <div className={`surface-card px-4 py-4 ${tone === 'alert' ? 'ring-1 ring-red-200' : ''}`}>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
-      <p className={`mt-1 text-xl font-bold tabular-nums ${tone === 'alert' ? 'text-red-700' : 'text-slate-900'}`}>{value}</p>
-      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+    <div className={`kpi-card py-4 pl-5 pr-4 ${tone === 'alert' ? 'alert' : ''}`}>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className={`mt-1.5 font-mono text-[1.375rem] font-semibold leading-tight tracking-tight stat-value ${tone === 'alert' ? 'text-danger-700' : 'text-slate-900'}`}>
+        {value}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         {delta !== undefined && delta !== null && (
-          <span className={`font-bold ${delta >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-            {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toLocaleString('fr-FR')} %
+          <span className={`inline-flex items-center gap-1 font-mono text-2xs font-medium ${
+            delta >= 0 ? 'text-success-700' : 'text-danger-700'
+          }`}>
+            <span aria-hidden="true">{delta >= 0 ? '▲' : '▼'}</span>{Math.abs(delta).toLocaleString('fr-FR')} %
           </span>
         )}
         {hint && <span>{hint}</span>}

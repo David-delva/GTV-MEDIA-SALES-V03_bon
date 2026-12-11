@@ -22,11 +22,11 @@ function ZoneSection({ zone, canWrite, busyId, onRestore, onPurge, onEmpty }: {
   return (
     <section className="surface-card">
       <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
-        <h2 className="text-sm font-bold text-slate-800">{zone.label}</h2>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{zone.items.length}</span>
+        <h2 className="text-sm font-semibold text-slate-800">{zone.label}</h2>
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-semibold text-slate-600">{zone.items.length}</span>
         {canWrite && (
           <button type="button" disabled={busyId !== null} onClick={() => onEmpty(zone)}
-            className="ml-auto text-xs font-bold text-red-700 hover:underline disabled:opacity-40">
+            className="ml-auto text-xs font-semibold text-red-700 hover:underline disabled:opacity-40">
             Vider cette zone
           </button>
         )}
@@ -35,7 +35,7 @@ function ZoneSection({ zone, canWrite, busyId, onRestore, onPurge, onEmpty }: {
         {more.visible.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
             <div className="min-w-0 flex-1">
-              <p className="break-words text-sm font-bold text-slate-800">{item.label}</p>
+              <p className="break-words text-sm font-semibold text-slate-800">{item.label}</p>
               <p className="mt-0.5 text-xs text-slate-500">
                 Supprimé le {fdatetime(item.deletedAt)}{item.deletedByName ? ` par ${item.deletedByName}` : ''}
               </p>
@@ -47,7 +47,7 @@ function ZoneSection({ zone, canWrite, busyId, onRestore, onPurge, onEmpty }: {
                   {busyId === item.id ? 'En cours…' : 'Restaurer'}
                 </button>
                 <button type="button" disabled={busyId !== null} onClick={() => onPurge(item)}
-                  className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-40">
+                  className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
                   Supprimer définitivement
                 </button>
               </>
@@ -142,7 +142,7 @@ export function TrashPage() {
               <p className="text-sm text-slate-500">{items.length} élément(s) dans {zones.length} zone(s).</p>
               {canWrite && (
                 <button type="button" disabled={busyId !== null} onClick={() => void empty()}
-                  className="ml-auto rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-40">
+                  className="ml-auto rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
                   Vider toute la corbeille
                 </button>
               )}

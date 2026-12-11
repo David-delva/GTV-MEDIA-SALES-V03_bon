@@ -108,7 +108,7 @@ export function ClientsPanel({
         ) : (
           <div className="max-h-[65vh] overflow-auto">
             <table className="w-full min-w-[1900px] text-sm">
-              <thead className="sticky top-0 z-20 bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <thead className="sticky top-0 z-20 bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3">Nom du client</th>
                   {CLIENT_COLUMNS.map(([key, label]) => <th key={key} className="px-3 py-3">{label}</th>)}
@@ -121,7 +121,7 @@ export function ClientsPanel({
                 {shown.map((client) => (
                   <tr key={client.id} className="hover:bg-slate-50/70">
                     <td className="sticky left-0 max-w-[220px] bg-white px-4 py-2.5">
-                      <Link to={`/clients/${client.id}`} className="font-bold text-[#0055B8] hover:underline" title="Ouvrir la fiche entreprise">{client.name}</Link>
+                      <Link to={`/clients/${client.id}`} className="font-semibold text-brand-600 hover:underline" title="Ouvrir la fiche entreprise">{client.name}</Link>
                     </td>
                     {CLIENT_COLUMNS.map(([key]) => (
                       <td key={key} className="max-w-[220px] truncate px-3 py-2.5 text-slate-700" title={client[key] ?? undefined}>
@@ -129,14 +129,14 @@ export function ClientsPanel({
                       </td>
                     ))}
                     <td className="px-3 py-2.5">
-                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${client.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                      <span className={`rounded-full px-2.5 py-1 text-2xs font-semibold ${client.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                         {client.isActive ? 'Actif' : 'Inactif'}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-500">{fdatetime(client.createdAt)}</td>
                     {canWrite && (
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs font-bold">
-                        <button type="button" onClick={() => { onError(null); setEditing(client); }} className="text-[#0055B8] hover:underline">Modifier</button>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs font-semibold">
+                        <button type="button" onClick={() => { onError(null); setEditing(client); }} className="text-brand-600 hover:underline">Modifier</button>
                         {isAdmin && (
                           <button type="button" disabled={busyId === client.id} onClick={() => void toggle(client)} className="ml-3 text-slate-600 hover:underline disabled:opacity-40">
                             {busyId === client.id ? '…' : client.isActive ? 'Désactiver' : 'Réactiver'}

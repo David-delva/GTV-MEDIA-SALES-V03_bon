@@ -121,13 +121,13 @@ export function AvailabilityPage() {
         <p className="text-sm text-slate-500">
           Chaque case indique ce qui reste <strong>libre</strong> : des passages par tranche, des secondes pour chaque horaire (écran publicitaire). Un devis envoyé retient ses places (option) jusqu’à sa date de validité ;
           accepté, il les réserve fermement. Refusé, expiré ou supprimé, il les rend.
-          {isAdmin && <> Les capacités se règlent dans <Link to="/admin" className="font-bold text-[#0055B8] hover:underline">Administration › Capacités</Link>.</>}
+          {isAdmin && <> Les capacités se règlent dans <Link to="/admin" className="font-semibold text-brand-600 hover:underline">Administration › Capacités</Link>.</>}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn-secondary" onClick={() => setStart(shift(start, -SPAN))}>← Précédent</button>
           <input type="date" aria-label="Premier jour affiché" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} className="form-control !w-44" />
           <button type="button" className="btn-secondary" onClick={() => setStart(shift(start, SPAN))}>Suivant →</button>
-          <button type="button" className="text-sm font-bold text-[#0055B8] hover:underline" onClick={() => setStart(todayIso())}>Aujourd’hui</button>
+          <button type="button" className="text-sm font-semibold text-brand-600 hover:underline" onClick={() => setStart(todayIso())}>Aujourd’hui</button>
           <span className="ml-auto" />
           <ExportButtons title="Disponibilités" rows={rows} columns={[
             ['Date', (r) => fdate(r.cell.date)], ['Chaîne', (r) => r.row.slot.channel], ['Tranche', (r) => r.row.slot.daypartLabel],
@@ -138,11 +138,11 @@ export function AvailabilityPage() {
           ]} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-slate-600">Tranche horaire</span>
+          <span className="text-xs font-semibold text-slate-600">Tranche horaire</span>
           <div role="group" aria-label="Tranche horaire" className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm font-semibold">
             {[['', 'Toutes'] as const, ...dayparts].map(([key, label]) => (
               <button key={key} type="button" aria-pressed={daypart === key} onClick={() => setDaypart(key)}
-                className={`rounded-md px-3 py-1.5 transition ${daypart === key ? 'bg-white text-[#0055B8] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                className={`rounded-md px-3 py-1.5 transition ${daypart === key ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                 {label}
               </button>
             ))}
@@ -160,11 +160,11 @@ export function AvailabilityPage() {
           {STATUSES.map((item) => (
             <button key={item.id} type="button" aria-pressed={status === item.id}
               onClick={() => setStatus(status === item.id ? null : item.id)}
-              className={`rounded px-2.5 py-1.5 font-semibold transition ${item.chip} ${status === item.id ? 'ring-2 ring-[#0055B8]' : status ? 'opacity-50 hover:opacity-100' : 'hover:ring-1 hover:ring-slate-300'}`}>
+              className={`rounded px-2.5 py-1.5 font-semibold transition ${item.chip} ${status === item.id ? 'ring-2 ring-brand-600' : status ? 'opacity-50 hover:opacity-100' : 'hover:ring-1 hover:ring-slate-300'}`}>
               {item.label} · {cells.filter((c) => c.status === item.id).length}
             </button>
           ))}
-          {status && <button type="button" className="font-bold text-[#0055B8] hover:underline" onClick={() => setStatus(null)}>Tout afficher</button>}
+          {status && <button type="button" className="font-semibold text-brand-600 hover:underline" onClick={() => setStatus(null)}>Tout afficher</button>}
         </div>
         {error && <Alert>{error}</Alert>}
         {!data ? (!error && <Loading />) : data.slots.length === 0 ? (
@@ -176,7 +176,7 @@ export function AvailabilityPage() {
         ) : (
           <div className="surface-card overflow-x-auto">
             <table className={`border-collapse text-sm ${status ? 'w-auto' : 'w-full min-w-[1000px]'}`}>
-              <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+              <thead className="bg-slate-50 text-2xs font-semibold uppercase text-slate-500">
                 <tr>
                   <th className="sticky left-0 bg-slate-50 px-4 py-3 text-left">Chaîne · tranche</th>
                   {dates.map((d) => <th key={d} className="min-w-[72px] px-1 py-3 text-center">{dayHeader(d)}</th>)}
@@ -188,16 +188,16 @@ export function AvailabilityPage() {
                     <th className={`sticky left-0 whitespace-nowrap py-2 pr-4 text-left ${row.screen ? 'bg-slate-50 pl-9' : 'bg-white pl-4'}`}>
                       {row.screen ? (
                         <>
-                          <span className="block font-mono font-bold text-[#0055B8]">{row.screen.airTime}</span>
+                          <span className="block font-mono font-semibold text-brand-600">{row.screen.airTime}</span>
                           <span className="text-xs font-normal text-slate-500">{row.screen.label} · {row.screen.durationS} s{status ? ` · ${row.slot.channel}` : ''}</span>
                         </>
                       ) : (
                         <>
-                          <span className="block font-bold text-slate-800">{row.slot.channel}</span>
+                          <span className="block font-semibold text-slate-800">{row.slot.channel}</span>
                           <span className="text-xs font-normal text-slate-500">{row.slot.daypartLabel} · {row.capacity === null ? 'illimité' : `${row.capacity} / jour`}</span>
                           {row.slot.breaks.length > 0 && !allTimes && (
                             <button type="button" aria-expanded={isOpen(row.slot)} onClick={() => setExpanded((c) => ({ ...c, [row.key]: !c[row.key] }))}
-                              className="mt-0.5 block text-xs font-bold text-[#0055B8] hover:underline">
+                              className="mt-0.5 block text-xs font-semibold text-brand-600 hover:underline">
                               {isOpen(row.slot) ? '▾ Masquer les horaires' : `▸ ${row.slot.breaks.length} horaire(s)`}
                             </button>
                           )}
@@ -212,7 +212,7 @@ export function AvailabilityPage() {
                             : cell.closed ? <span className={`block rounded py-2 ${look(state).cell}`}>—</span> : (
                               <button type="button" onClick={() => void show(row, cell)}
                                 aria-label={`${rowName(row)} le ${fdate(cell.date)} : ${freeText(row, cell)} libre(s)`}
-                                className={`block w-full rounded py-2 font-bold tabular-nums ${look(state).cell}`}>
+                                className={`block w-full rounded py-2 font-semibold tabular-nums ${look(state).cell}`}>
                                 {freeText(row, cell)}
                               </button>
                             )}
@@ -235,7 +235,7 @@ export function AvailabilityPage() {
                   <li key={row.quoteId ?? `autre-${index}`} className="flex flex-wrap items-center gap-3 py-2.5">
                     {row.quoteId ? (
                       <span>
-                        <Link to={`/devis/${row.quoteId}`} className="font-mono text-xs font-bold text-[#0055B8] hover:underline">{row.reference}</Link>
+                        <Link to={`/devis/${row.quoteId}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{row.reference}</Link>
                         <span className="ml-2 font-semibold text-slate-800">{row.clientName}</span>
                       </span>
                     ) : <span className="text-slate-500">Dossier d’un autre commercial</span>}
