@@ -3,7 +3,7 @@
 // calcul HT / TVA / TTC en direct. Le serveur recalcule et fait foi.
 // =============================================================================
 
-import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { clientsApi, formatsApi, rateCardsApi, type ClientDto, type FormatDto, type RateCardLineDto } from '../../services/api';
 import { quotesApi } from '../../services/salesApi';
 import { useTva, vatTotals } from '../../hooks/useTva';

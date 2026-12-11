@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MessageDto } from '../../services/salesApi';
 import { errorMessage } from '../../utils/salesFormat';
 import { Alert } from './SalesUi';

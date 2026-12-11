@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AppShell } from '../components/ui/AppShell';
 import { useAuthStore } from '../store/authStore';
 import { ExportButtons } from '../components/ui/TableTools';
@@ -447,7 +447,7 @@ function RateCardsPanel({
                           <p className="text-xs text-slate-500">{line.channel} · {daypartLabel(line.daypart)} · remise max. {line.discountMaxPct}%</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="shrink-0 font-semibold text-slate-800">{money(line.grossPrice, line.currency)}</span>
+                          <span className="shrink-0 font-semibold text-slate-800">{fcfa(line.grossPrice, line.currency)}</span>
                           {selectedCard.status === 'DRAFT' && (
                             <>
                               <button type="button" onClick={() => editLine(line)} className="rounded-md border border-slate-200 px-2 py-1 text-2xs font-semibold text-brand-600 hover:bg-brand-50">
@@ -648,10 +648,6 @@ function roleLabel(role: AdminUserDto['role']): string {
 
 function daypartLabel(daypart: string): string {
   return daypart === 'PRIME' ? 'Prime time' : daypart === 'DAY' ? 'Journée' : daypart === 'NUIT' ? 'Nuit' : 'Week-end';
-}
-
-function money(value: number, currency: string): string {
-  return fcfa(value, currency);
 }
 
 function formatDate(value: string): string {

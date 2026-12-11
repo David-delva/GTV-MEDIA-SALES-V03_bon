@@ -4,37 +4,9 @@
 
 export type Daypart = 'PRIME' | 'DAY' | 'NUIT' | 'WEEKEND';
 export type FormatCategory = 'SPOT' | 'PARRAINAGE' | 'HABILLAGE' | 'AUTRE';
-export type RateCardStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
-export type ProjectStatus = 'DRAFT' | 'SUBMITTED' | 'NEGOTIATION' | 'CLOSED_WON' | 'CLOSED_LOST';
 
 // Mode de calcul du scoring selon la disponibilité des données
 export type ScoringMode = 'COMPLET' | 'DÉGRADÉ_PARTIEL' | 'DÉGRADÉ_TOTAL' | 'INDISPONIBLE';
-
-export interface RateCardLine {
-  id: string;
-  rateCardId: string;
-  formatId: string;
-  daypart: Daypart;
-  channel: string;
-  grossPrice: number;
-  discountMaxPct: number;
-  currency: string;
-  isNegotiable: boolean;
-}
-
-export interface AudienceDataset {
-  id: string;
-  formatId: string;
-  daypart: Daypart;
-  channel: string;
-  periodStart: string;
-  periodEnd: string;
-  source: string;
-  targetSegment: string;
-  grp: number | null;
-  reachPct: number | null;
-  affinityIndex: number | null;
-}
 
 // Entrée du moteur de scoring
 export interface ScoringInput {

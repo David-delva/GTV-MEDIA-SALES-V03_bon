@@ -11,6 +11,11 @@ export function fcfa(value: number | null | undefined, currency = 'FCFA'): strin
   return `${Number.isInteger(amount) ? NUMBER.format(amount) : NUMBER_2.format(amount)} ${unit}`;
 }
 
+/** Nombre entier au format français, sans unité (ex. 1 250 000). */
+export function fnum(value: number): string {
+  return NUMBER.format(value);
+}
+
 /** Montant compact pour les axes et tuiles : 1,2 M ; 850 k. */
 export function compactFcfa(value: number): string {
   const abs = Math.abs(value);

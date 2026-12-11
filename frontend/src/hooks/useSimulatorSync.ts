@@ -16,7 +16,7 @@ import type { SimulatorLine } from '../types/simulator';
 type RestoredLine = Omit<SimulatorLine, 'id'>;
 
 /** Lignes du plan figé à la soumission (format produit par useQuoteSubmit). */
-export function snapshotLines(snapshot: unknown): RestoredLine[] {
+function snapshotLines(snapshot: unknown): RestoredLine[] {
   const lines = (snapshot as { lines?: unknown } | null)?.lines;
   if (!Array.isArray(lines)) return [];
   return lines
@@ -36,7 +36,7 @@ export function snapshotLines(snapshot: unknown): RestoredLine[] {
     }));
 }
 
-export function simulationLines(lines: SimulationLineDto[]): RestoredLine[] {
+function simulationLines(lines: SimulationLineDto[]): RestoredLine[] {
   return lines.map(({ grossTotal: _g, netTotal: _n, ...line }) => line);
 }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { NewQuoteDialog } from '../components/sales/NewQuoteDialog';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';

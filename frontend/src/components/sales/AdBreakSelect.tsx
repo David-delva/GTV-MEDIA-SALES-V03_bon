@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adBreakApi, type AdBreakOptionDto } from '../../services/salesApi';
 
 /** Choix de l'heure de passage (écran publicitaire) d'une offre. N'affiche rien si l'offre n'a

@@ -4,7 +4,7 @@
 //   <NotificationBell />  : cloche + panneau dans la barre du haut
 // =============================================================================
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { selectUnreadCount, useNotificationStore, type AppNotification, type NotificationKind } from '../../store/notificationStore';
@@ -15,7 +15,7 @@ const SOUND_URL = '/notifications/notification.mp3';
 const POPUP_MS = 8000;
 const BASE_TITLE = 'GTV Media Sales';
 
-export const canReceiveNotifications = (role?: string | null) => role === 'COMMERCIAL' || role === 'ADMIN';
+const canReceiveNotifications = (role?: string | null) => role === 'COMMERCIAL' || role === 'ADMIN';
 
 // ── Apparence par type ───────────────────────────────────────────────────────
 

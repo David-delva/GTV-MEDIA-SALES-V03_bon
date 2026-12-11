@@ -4,7 +4,7 @@
 // supprimé (des lignes tarifaires y font référence) : on le désactive.
 // =============================================================================
 
-import React, { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExportButtons } from '../ui/TableTools';
 import { mediaImageForFormat } from '../../utils/mediaAssets';
 import { apiUrl, formatsApi, type AdminFormatDto, type FormatCategory, type FormatPayload } from '../../services/api';

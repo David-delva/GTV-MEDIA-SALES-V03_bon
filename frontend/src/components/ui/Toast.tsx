@@ -5,7 +5,7 @@
 //         toast.success('Facture envoyée.');
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 
 type ToastKind = 'success' | 'error' | 'info' | 'warning';

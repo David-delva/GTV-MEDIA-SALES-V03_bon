@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { VisitorShell } from '../components/ui/AppShell';
 import { visitorApi, type VisitorCatalogDto, type VisitorCatalogLine } from '../services/api';

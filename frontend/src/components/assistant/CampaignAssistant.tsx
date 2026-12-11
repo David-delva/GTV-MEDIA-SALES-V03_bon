@@ -4,13 +4,13 @@
 // au simulateur budgétaire en un clic.
 // =============================================================================
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScoreBadge } from '../ui/ScoreBadge';
 import { lineKey, useSimulatorStore } from '../../store/simulatorStore';
 import { confirmAction } from '../ui/ConfirmDialog';
 import { OfferDialog, type OfferDraft } from './OfferDialog';
 import { rateCardsApi, type FormatDto } from '../../services/api';
-import { errorMessage } from '../../utils/salesFormat';
+import { errorMessage, fnum } from '../../utils/salesFormat';
 import type { ScoringResult, ScoringInput } from '../../types';
 
 /** Nombre d'assistants affichés avant le bouton « Plus ». */
@@ -181,7 +181,7 @@ export function CampaignAssistant({
                 <div className="min-w-0">
                   <div className="break-words text-sm font-semibold text-slate-800">{opt.formatLabel}</div>
                   <div className="mt-0.5 break-words text-2xs text-slate-500">
-                    {opt.option.channel} · {opt.option.daypart} · {fmt(opt.grossPriceUnit)} FCFA/passage
+                    {opt.option.channel} · {opt.option.daypart} · {fnum(opt.grossPriceUnit)} FCFA/passage
                   </div>
                   {/* Transparence algorithmique : affichage du détail des critères */}
                   {opt.scoring.mode !== 'COMPLET' && (
@@ -244,6 +244,3 @@ export function CampaignAssistant({
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

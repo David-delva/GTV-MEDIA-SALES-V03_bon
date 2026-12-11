@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { delegationApi, type DelegationDto } from '../../services/api';
 import { Modal } from '../ui/Modal';
 import { Alert, Badge } from '../sales/SalesUi';

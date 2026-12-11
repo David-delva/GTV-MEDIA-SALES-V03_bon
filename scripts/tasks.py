@@ -18,7 +18,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
-LEGACY = ROOT / "legacy-express"
 VENV = BACKEND / ".venv"
 IS_WINDOWS = os.name == "nt"
 VENV_PY = VENV / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
@@ -193,13 +192,6 @@ def db_restore(file: str) -> None:
     run(["psql", *pg_args(env), "-d", env.get("DB_NAME", "gtv_media_sales"), "-f", file], env=penv)
 
 
-def legacy_db_apply() -> None:
-    need("psql")
-    env, penv = pg_env()
-    for sql in sorted((LEGACY / "db").glob("*.sql")):
-        run(["psql", *pg_args(env), "-d", env.get("DB_NAME", "gtv_media_sales"), "-f", str(sql)], env=penv)
-
-
 # --- Divers ------------------------------------------------------------------
 def startapp(app: str) -> None:
     if not app:
@@ -237,7 +229,6 @@ def clean_all() -> None:
     clean_frontend()
     rmtree(VENV)
     rmtree(ROOT / "node_modules")
-    rmtree(LEGACY / "node_modules")
 
 
 TASKS = {
@@ -254,7 +245,6 @@ TASKS = {
     "db-drop": lambda a: db_drop(),
     "db-backup": lambda a: db_backup(),
     "db-restore": lambda a: db_restore(a[0] if a else ""),
-    "legacy-db-apply": lambda a: legacy_db_apply(),
     "startapp": lambda a: startapp(a[0] if a else ""),
     "clean-py": lambda a: clean_py(),
     "clean-frontend": lambda a: clean_frontend(),

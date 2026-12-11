@@ -4,7 +4,7 @@
 // Orchestre : tableau des lignes, jauge budget, avertissements.
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSimulatorStore } from '../../store/simulatorStore';
 import { SimulatorLineRow } from './SimulatorLineRow';
 import { BudgetGauge } from '../ui/BudgetGauge';
@@ -16,6 +16,7 @@ import { ExportButtons } from '../ui/TableTools';
 import { planColumns } from '../../utils/planColumns';
 import { Fcfa } from '../ui/FormInputs';
 import { confirmRemoval } from './confirmRemoval';
+import { fnum } from '../../utils/salesFormat';
 
 export function SimulatorPanel() {
   const { lines, budgetTarget, computed, setBudgetTarget } = useSimulatorStore();
@@ -121,10 +122,10 @@ export function SimulatorPanel() {
               <tr>
                 <td colSpan={4} className="px-3 py-2 text-right">Total HT</td>
                 <td className="px-3 py-2 text-right font-mono">
-                  {fmt(computed.totalNet)}
+                  {fnum(computed.totalNet)}
                 </td>
                 <td className="px-3 py-2 text-right font-mono text-slate-500">
-                  {fmt(computed.totalGross)}
+                  {fnum(computed.totalGross)}
                 </td>
                 <td />
               </tr>
@@ -132,12 +133,12 @@ export function SimulatorPanel() {
                 <>
                   <tr className="text-slate-500">
                     <td colSpan={4} className="px-3 py-1 text-right">TVA ({tvaRate} %)</td>
-                    <td className="px-3 py-1 text-right font-mono">{fmt(vat.tva)}</td>
+                    <td className="px-3 py-1 text-right font-mono">{fnum(vat.tva)}</td>
                     <td colSpan={2} />
                   </tr>
                   <tr className="text-brand-600">
                     <td colSpan={4} className="px-3 py-2 text-right">Total TTC</td>
-                    <td className="px-3 py-2 text-right font-mono">{fmt(vat.ttc)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{fnum(vat.ttc)}</td>
                     <td colSpan={2} />
                   </tr>
                 </>
@@ -154,23 +155,23 @@ export function SimulatorPanel() {
           <div className="surface-card space-y-2 p-4 text-sm">
             <div className="flex justify-between gap-3 font-semibold">
               <span>Total net HT</span>
-              <span className="font-mono">{fmt(computed.totalNet)} FCFA</span>
+              <span className="font-mono">{fnum(computed.totalNet)} FCFA</span>
             </div>
             {vat && (
               <>
                 <div className="flex justify-between gap-3 text-slate-500">
                   <span>TVA ({tvaRate} %)</span>
-                  <span className="font-mono">{fmt(vat.tva)} FCFA</span>
+                  <span className="font-mono">{fnum(vat.tva)} FCFA</span>
                 </div>
                 <div className="flex justify-between gap-3 font-semibold text-brand-600">
                   <span>Total TTC</span>
-                  <span className="font-mono">{fmt(vat.ttc)} FCFA</span>
+                  <span className="font-mono">{fnum(vat.ttc)} FCFA</span>
                 </div>
               </>
             )}
             <div className="flex justify-between gap-3 text-slate-500">
               <span>Total brut</span>
-              <span className="font-mono">{fmt(computed.totalGross)} FCFA</span>
+              <span className="font-mono">{fnum(computed.totalGross)} FCFA</span>
             </div>
           </div>
         </div>
@@ -276,12 +277,9 @@ function SimulatorLineCard({ line, onRebalanceError }: {
         </label>
         <div className="text-2xs font-semibold text-slate-500">
           Budget brut (FCFA)
-          <p className="mt-1 flex min-h-[38px] items-center justify-end font-mono text-sm text-slate-700">{fmt(gross)}</p>
+          <p className="mt-1 flex min-h-[38px] items-center justify-end font-mono text-sm text-slate-700">{fnum(gross)}</p>
         </div>
       </div>
     </article>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

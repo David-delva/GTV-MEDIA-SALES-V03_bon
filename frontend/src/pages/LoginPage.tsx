@@ -92,12 +92,7 @@ export function LoginPage() {
             </ol>
           </div>
 
-          <div className="relative z-10 flex items-center justify-between text-xs text-white/45">
-            <span>Gabon Télévisions — GTV Media Sales</span>
-            <a className="text-white/60 transition-colors hover:text-white" href="/images/credits.html">
-              Crédits photos
-            </a>
-          </div>
+          <p className="relative z-10 text-xs text-white/45">Gabon Télévisions — GTV Media Sales</p>
         </aside>
 
         {/* ── Formulaire ────────────────────────────────────────────────── */}

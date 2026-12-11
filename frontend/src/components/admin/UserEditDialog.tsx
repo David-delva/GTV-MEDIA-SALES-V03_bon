@@ -3,7 +3,7 @@
 // PATCH /admin/users/:id (nom, rôle, réinitialisation du mot de passe).
 // =============================================================================
 
-import React, { useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { adminUsersApi, type AdminUserDto } from '../../services/api';
 import { Modal } from '../ui/Modal';
 

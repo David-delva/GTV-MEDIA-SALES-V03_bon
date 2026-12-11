@@ -1,6 +1,6 @@
 // Demande de confirmation avant toute suppression : `if (!(await confirmAction({ … }))) return;`
 
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { create } from 'zustand';
 
 interface ConfirmRequest {

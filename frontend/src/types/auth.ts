@@ -9,8 +9,3 @@ export interface AuthUser {
   name: string;
   role: UserRole;
 }
-
-/** Réponse de POST /auth/login et GET /auth/me */
-export interface AuthResponse {
-  user: AuthUser;
-}

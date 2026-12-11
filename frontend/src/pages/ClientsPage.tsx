@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AppShell } from '../components/ui/AppShell';
 import { ClientsPanel } from '../components/admin/ClientsPanel';
 import { Alert } from '../components/sales/SalesUi';

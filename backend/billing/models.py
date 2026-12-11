@@ -200,10 +200,6 @@ class Payment(UUIDModel):
     def received_by_label(self) -> str:
         return self.received_by.name if self.received_by_id else "Client (espace client)"
 
-    @property
-    def is_cancelled(self) -> bool:
-        return self.cancelled_at is not None
-
     def save(self, *args, **kwargs):
         if not self._state.adding:
             fields = kwargs.get("update_fields")

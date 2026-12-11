@@ -5,7 +5,7 @@
 // plan, modification du projet et de son statut, relances, création du devis.
 // =============================================================================
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CampaignAssistant } from '../components/assistant/CampaignAssistant';
 import { SimulatorPanel } from '../components/simulator/SimulatorPanel';
@@ -22,6 +22,7 @@ import { useAuthStore } from '../store/authStore';
 import { projectsApi } from '../services/api';
 import type { ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
+import { fnum } from '../utils/salesFormat';
 
 const STATUS_TRANSITIONS: Record<string, string[]> = {
   SUBMITTED: ['NEGOTIATION', 'CLOSED_WON', 'CLOSED_LOST'],
@@ -211,10 +212,10 @@ export function ProjectWorkspace({ projectId, onSubmitSuccess }: ProjectWorkspac
         <div className="ml-auto flex flex-wrap items-center justify-end gap-3 sm:gap-4">
           {project.budgetTarget ? (
             <div className="text-sm text-right">
-              <div className="font-semibold">{fmt(computed.totalNet)} FCFA HT</div>
-              {tvaRate !== null && <div className="text-xs font-semibold text-brand-600">{fmt(vatTotals(computed.totalNet, tvaRate).ttc)} FCFA TTC (TVA {tvaRate} %)</div>}
+              <div className="font-semibold">{fnum(computed.totalNet)} FCFA HT</div>
+              {tvaRate !== null && <div className="text-xs font-semibold text-brand-600">{fnum(vatTotals(computed.totalNet, tvaRate).ttc)} FCFA TTC (TVA {tvaRate} %)</div>}
               <div className="text-xs text-slate-500">
-                sur {fmt(project.budgetTarget)} FCFA cible
+                sur {fnum(project.budgetTarget)} FCFA cible
               </div>
             </div>
           ) : null}
@@ -363,9 +364,6 @@ function WorkspaceError({ message }: { message: string }) {
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);
 
 function formatTime(iso: string): string {
   const date = new Date(iso);

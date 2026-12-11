@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { availabilityApi, type CapacityDto } from '../../services/salesApi';
 import { errorMessage } from '../../utils/salesFormat';
 import { confirmAction } from '../ui/ConfirmDialog';

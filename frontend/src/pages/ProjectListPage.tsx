@@ -3,7 +3,7 @@
 // Liste des projets du commercial connecté (ou tous pour ADMIN).
 // =============================================================================
 
-import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { clientsApi, projectsApi, type ClientDto, type ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,7 +13,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ExportButtons } from '../components/ui/TableTools';
 import { PROJECT_COLUMNS } from '../utils/exportColumns';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
-import { errorMessage, fcfa, fdatetime } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdatetime, fnum } from '../utils/salesFormat';
 import { Fcfa } from '../components/ui/FormInputs';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -286,7 +286,7 @@ export function ProjectListPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs">
-                        {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fmt(p.budgetTarget)} FCFA` : '—'}
+                        {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fnum(p.budgetTarget)} FCFA` : '—'}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-500">
                         {p.order ? <InvoiceCell p={p} /> : (p.campaignStart ?? '—')}
@@ -340,7 +340,7 @@ export function ProjectListPage() {
                   <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
                     <div>
                       <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{project.order ? 'Montant TTC' : 'Budget cible'}</dt>
-                      <dd className="mt-1 text-sm font-semibold text-slate-700">{project.order ? fcfa(project.order.totalTtc, project.order.currency) : project.budgetTarget ? `${fmt(project.budgetTarget)} FCFA` : '—'}</dd>
+                      <dd className="mt-1 text-sm font-semibold text-slate-700">{project.order ? fcfa(project.order.totalTtc, project.order.currency) : project.budgetTarget ? `${fnum(project.budgetTarget)} FCFA` : '—'}</dd>
                     </div>
                     <div>
                       <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Début de campagne</dt>
@@ -575,6 +575,3 @@ function InvoiceCell({ p }: { p: ProjectDto }) {
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

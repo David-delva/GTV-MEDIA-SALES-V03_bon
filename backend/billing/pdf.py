@@ -15,12 +15,22 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.formats import date_format
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as pdfcanvas
-from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    Flowable,
+    Image,
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from core import settings_store
 
@@ -28,11 +38,9 @@ from .words import amount_to_words
 
 # ── Palette GTV (alignée sur le design system de l'application) ──────────────
 BLUE       = colors.HexColor("#0055B8")
-BLUE_DARK  = colors.HexColor("#00387D")
 NAVY       = colors.HexColor("#071B3A")
 GREEN      = colors.HexColor("#009A44")
 YELLOW     = colors.HexColor("#FCD116")
-RED        = colors.HexColor("#B03126")
 INK        = colors.HexColor("#151A24")
 INK_2      = colors.HexColor("#363E4E")
 GREY       = colors.HexColor("#636D80")
@@ -44,7 +52,7 @@ WHITE      = colors.white
 
 DAYPARTS = {"PRIME": "Prime time", "DAY": "Journée", "NUIT": "Nuit", "WEEKEND": "Week-end"}
 
-PAGE_W, PAGE_H = A4
+PAGE_W = A4[0]
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN  # 178 mm
 
@@ -56,14 +64,11 @@ SMALL      = ParagraphStyle("small",     parent=BODY,  fontSize=7.4, leading=10,
 BOLD       = ParagraphStyle("bold",      parent=BODY,  fontName="Helvetica-Bold", textColor=INK)
 RIGHT      = ParagraphStyle("right",     parent=BODY,  alignment=TA_RIGHT)
 RIGHT_BOLD = ParagraphStyle("rightbold", parent=BOLD,  alignment=TA_RIGHT)
-CENTER     = ParagraphStyle("center",    parent=BODY,  alignment=TA_CENTER)
 LABEL      = ParagraphStyle("label",     parent=BODY,  fontName="Helvetica-Bold", fontSize=6.4, leading=8.5,
                             textColor=GREY)
 LABEL_R    = ParagraphStyle("labelr",    parent=LABEL, alignment=TA_RIGHT)
-H_SECTION  = ParagraphStyle("hsection",  parent=BOLD,  fontSize=8.2, leading=11, textColor=NAVY)
 TH         = ParagraphStyle("th",        parent=LABEL, textColor=NAVY)
 TH_R       = ParagraphStyle("thr",       parent=TH,    alignment=TA_RIGHT)
-WHITE_BOLD = ParagraphStyle("whitebold", parent=BOLD,  textColor=WHITE)
 WHITE_R    = ParagraphStyle("whiter",    parent=RIGHT, textColor=WHITE, fontName="Helvetica-Bold", fontSize=10.5,
                             leading=14)
 WHITE_L    = ParagraphStyle("whitel",    parent=BODY,  textColor=WHITE, fontName="Helvetica-Bold", fontSize=9,
@@ -419,9 +424,10 @@ def _info_box(title: str, lines: list[str]) -> Table:
 
 # ── Mise en page (pied, numérotation, tampon) ─────────────────────────────────
 
-STAMP_GREEN = ("#008A3D", "#008A3D")
-STAMP_RED   = ("#B03126", "#B03126")
-STAMP_GREY  = ("#8C95A6", "#8C95A6")
+# Couleurs des tampons de statut
+STAMP_GREEN = "#008A3D"
+STAMP_RED   = "#B03126"
+STAMP_GREY  = "#8C95A6"
 
 
 class Stamp(Flowable):
@@ -430,8 +436,7 @@ class Stamp(Flowable):
     def __init__(self, text: str, color: str, sub: str = ""):
         super().__init__()
         self.text, self.color, self.sub = text, colors.HexColor(color), sub
-        self.w = max(pdfcanvas.Canvas(BytesIO()).stringWidth(text, "Helvetica-Bold", 15), 
-                     pdfcanvas.Canvas(BytesIO()).stringWidth(sub, "Helvetica", 7)) + 14 * mm
+        self.w = max(stringWidth(text, "Helvetica-Bold", 15), stringWidth(sub, "Helvetica", 7)) + 14 * mm
         self.h = 15 * mm if sub else 11 * mm
 
     def wrap(self, avail_w, avail_h):
@@ -564,11 +569,11 @@ def quote_pdf(quote) -> bytes:
 
     stamp = None
     status_stamp = {
-        quote.Status.ACCEPTED:  ("ACCEPTÉ", STAMP_GREEN[0]),
-        quote.Status.REFUSED:   ("REFUSÉ", STAMP_RED[0]),
-        quote.Status.EXPIRED:   ("EXPIRÉ", STAMP_GREY[0]),
-        quote.Status.REPLACED:  ("REMPLACÉ", STAMP_GREY[0]),
-        quote.Status.CANCELLED: ("ANNULÉ", STAMP_RED[0]),
+        quote.Status.ACCEPTED:  ("ACCEPTÉ", STAMP_GREEN),
+        quote.Status.REFUSED:   ("REFUSÉ", STAMP_RED),
+        quote.Status.EXPIRED:   ("EXPIRÉ", STAMP_GREY),
+        quote.Status.REPLACED:  ("REMPLACÉ", STAMP_GREY),
+        quote.Status.CANCELLED: ("ANNULÉ", STAMP_RED),
     }.get(quote.status)
     if status_stamp:
         decided = quote.cancelled_at or quote.client_decision_at
@@ -577,7 +582,7 @@ def quote_pdf(quote) -> bytes:
         if quote.status == quote.Status.REPLACED:
             story += [Spacer(1, 5 * mm), p("Ce devis a été remplacé par une version plus récente.", SMALL)]
     elif is_draft:
-        stamp = ("BROUILLON", STAMP_GREY[0], "document non contractuel")
+        stamp = ("BROUILLON", STAMP_GREY, "document non contractuel")
     elif quote.status == quote.Status.SENT:
         signature = Table(
             [[[_label("Bon pour accord"), Spacer(1, 1.2 * mm),
@@ -665,9 +670,9 @@ def invoice_pdf(invoice) -> bytes:
 
     stamp = None
     if cancelled:
-        stamp = ("ANNULÉE", STAMP_RED[0], "par avoir")
+        stamp = ("ANNULÉE", STAMP_RED, "par avoir")
     elif paid:
-        stamp = ("ACQUITTÉE", STAMP_GREEN[0], "réglée intégralement")
+        stamp = ("ACQUITTÉE", STAMP_GREEN, "réglée intégralement")
 
     if stamp:  # le tampon se place sous le montant en lettres, à côté des totaux
         words += [Spacer(1, 5 * mm), Stamp(*stamp)]
@@ -722,13 +727,13 @@ def receipt_pdf(payment) -> bytes:
     stamp = None
     if payment.cancelled_at:
         when = fdate(timezone.localtime(payment.cancelled_at).date())
-        stamp = ("ANNULÉ", STAMP_RED[0], f"le {when}")
+        stamp = ("ANNULÉ", STAMP_RED, f"le {when}")
         story += [p(f"Reçu annulé le {when} : {payment.cancel_reason or ''}", BOLD)]
     else:
         if payment.status == payment.Status.CONFIRMED:
-            stamp = ("PAYÉ", STAMP_GREEN[0], fdate(payment.paid_on))
+            stamp = ("PAYÉ", STAMP_GREEN, fdate(payment.paid_on))
         else:
-            stamp = ("EN ATTENTE", STAMP_GREY[0], "de validation par la régie")
+            stamp = ("EN ATTENTE", STAMP_GREY, "de validation par la régie")
         story += [p("Pour GTV Media Sales — reçu établi électroniquement, valable sans signature.", SMALL)]
 
     story += [Spacer(1, 4 * mm), Stamp(*stamp)]

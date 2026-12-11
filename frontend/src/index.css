@@ -304,7 +304,7 @@ a { color: inherit; text-decoration: none; }
   box-shadow: var(--shadow-sm);
   transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-a.surface-card:hover, button.surface-card:hover, .surface-card.is-interactive:hover {
+a.surface-card:hover, button.surface-card:hover {
   border-color: var(--ink-300);
   box-shadow: var(--shadow-md);
 }
@@ -472,59 +472,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--gtv-blue); }
   box-shadow: 0 1px 2px rgba(11,15,23,.08), 0 0 0 1px rgba(11,15,23,.04);
 }
 
-/* ── Liens de navigation (topbar) ───────────────────────────────────────── */
-.nav-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 100%;
-  padding: 0 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: rgba(255,255,255,.68);
-  white-space: nowrap;
-  transition: color var(--dur-fast);
-}
-.nav-link:hover { color: #fff; }
-.nav-link.active { color: #fff; }
-.nav-link.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0; left: 0.75rem; right: 0.75rem;
-  height: 2px;
-  background: var(--gtv-yellow);
-}
-
 /* ── Tableaux ───────────────────────────────────────────────────────────── */
-.gtv-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 0.875rem;
-}
-.gtv-table thead th {
-  position: sticky;
-  top: 0;
-  padding: 0.625rem 1rem;
-  background: var(--ink-50);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ink-500);
-  white-space: nowrap;
-}
-.gtv-table tbody td {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border-light);
-  color: var(--ink-700);
-}
-.gtv-table tbody tr { transition: background-color var(--dur-fast); }
-.gtv-table tbody tr:hover { background: var(--ink-50); }
-.gtv-table tbody tr:hover td:first-child { box-shadow: inset 2px 0 0 var(--gtv-blue); }
-.gtv-table tbody tr:last-child td { border-bottom: 0; }
-
-/* Tableaux Tailwind « nus » : même lecture de ligne au survol */
 table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
 
 /* ── Badges ─────────────────────────────────────────────────────────────── */
@@ -538,36 +486,6 @@ table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
   font-weight: 600;
   white-space: nowrap;
 }
-
-/* ── Onglets ────────────────────────────────────────────────────────────── */
-.gtv-tabs {
-  display: flex;
-  gap: 1.25rem;
-  border-bottom: 1px solid var(--border);
-}
-.gtv-tab {
-  position: relative;
-  padding: 0.625rem 0;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--ink-500);
-  background: none;
-  border: 0;
-  cursor: pointer;
-  transition: color var(--dur-fast);
-}
-.gtv-tab::after {
-  content: '';
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 2px;
-  background: var(--gtv-blue);
-  transform: scaleX(0);
-  transition: transform var(--dur) var(--ease-out);
-}
-.gtv-tab:hover { color: var(--ink-900); }
-.gtv-tab.active { color: var(--ink-900); font-weight: 600; }
-.gtv-tab.active::after { transform: scaleX(1); }
 
 /* ── Scrollbar ──────────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -590,20 +508,8 @@ table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(16px); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-12px); }
-  to   { opacity: 1; transform: none; }
-}
 @keyframes slideInDown {
   from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes slideInUp {
-  from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes shimmer {
@@ -631,15 +537,9 @@ table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
 .animate-fade-in       { animation: fadeIn var(--dur-slow) var(--ease-out) both; }
 .animate-fade-in-scale { animation: fadeInScale 260ms var(--ease-out) both; }
 .animate-fade-only     { animation: fadeOnly var(--dur) var(--ease-out) both; }
-.animate-slide-right   { animation: slideInRight 260ms var(--ease-out) both; }
-.animate-slide-left    { animation: slideInLeft 260ms var(--ease-out) both; }
 .animate-slide-down    { animation: slideInDown var(--dur) var(--ease-out) both; }
-.animate-slide-up      { animation: slideInUp 260ms var(--ease-out) both; }
 .animate-spin          { animation: spin .8s linear infinite; }
 .animate-pulse         { animation: pulse 1.8s var(--ease-io) infinite; }
-.animate-count-up      { animation: countUp var(--dur-slow) var(--ease-out) both; }
-/* Anciennes animations décoratives neutralisées volontairement */
-.animate-float, .animate-glow { animation: none; }
 
 /* Apparition en cascade : <div class="stagger"> … </div> */
 .stagger > * { animation: fadeIn var(--dur-slow) var(--ease-out) both; }
@@ -655,10 +555,7 @@ table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
 .delay-75  { animation-delay: 60ms; }
 .delay-100 { animation-delay: 80ms; }
 .delay-150 { animation-delay: 120ms; }
-.delay-200 { animation-delay: 160ms; }
-.delay-225 { animation-delay: 180ms; }
 .delay-300 { animation-delay: 220ms; }
-.delay-400 { animation-delay: 260ms; }
 
 /* Squelettes de chargement */
 .skeleton {

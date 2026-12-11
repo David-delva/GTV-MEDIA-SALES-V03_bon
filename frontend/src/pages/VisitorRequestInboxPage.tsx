@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -33,7 +33,7 @@ export function VisitorRequestInboxPage() {
   );
 }
 
-export function VisitorRequestInboxContent() {
+function VisitorRequestInboxContent() {
   const [requests, setRequests] = useState<VisitorInboxItem[]>([]);
   const more = useShowMore(requests);
   const canWrite = useAuthStore((s) => s.user?.role) !== 'DG'; // le DG consulte sans modifier
@@ -148,7 +148,7 @@ export function VisitorRequestInboxContent() {
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       {item.plan.length > 0 && (
-                        <span className="text-sm font-semibold text-slate-700">{money(total, currency)}</span>
+                        <span className="text-sm font-semibold text-slate-700">{fcfa(total, currency)}</span>
                       )}
                       <Badge label={statusLabel(item.status)} tone="blue" />
                       {item.projectId ? (
@@ -198,7 +198,7 @@ export function VisitorRequestInboxContent() {
                 {converting.phone && <div><dt className="inline font-semibold">Téléphone : </dt><dd className="inline">{converting.phone}</dd></div>}
                 <div><dt className="inline font-semibold">Objectif : </dt><dd className="inline">{converting.objective ?? converting.brief.objective}</dd></div>
                 {converting.brief.targetSegment && <div><dt className="inline font-semibold">Audience : </dt><dd className="inline">{converting.brief.targetSegment}</dd></div>}
-                {converting.brief.budgetHT != null && <div><dt className="inline font-semibold">Budget : </dt><dd className="inline">{money(Number(converting.brief.budgetHT), 'FCFA')}</dd></div>}
+                {converting.brief.budgetHT != null && <div><dt className="inline font-semibold">Budget : </dt><dd className="inline">{fcfa(Number(converting.brief.budgetHT), 'FCFA')}</dd></div>}
                 {(converting.brief.periodStart || converting.brief.periodEnd) && <div><dt className="inline font-semibold">Période : </dt><dd className="inline">{converting.brief.periodStart ?? '…'} → {converting.brief.periodEnd ?? '…'}</dd></div>}
               </dl>
               {converting.plan.length === 0 ? (
@@ -211,7 +211,7 @@ export function VisitorRequestInboxContent() {
                         <span className="font-semibold text-slate-800">{line.formatLabel}</span>
                         <span className="block text-xs text-slate-500">{line.channel} · {line.daypart} · {line.quantity} passage(s)</span>
                       </span>
-                      <span className="shrink-0 font-semibold tabular-nums">{money(line.grossTotal, line.currency)}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">{fcfa(line.grossTotal, line.currency)}</span>
                     </li>
                   ))}
                 </ul>
@@ -233,8 +233,4 @@ export function VisitorRequestInboxContent() {
 
 function statusLabel(status: string) {
   return STATUSES.find(([value]) => value === status)?.[1] ?? 'Nouvelle demande';
-}
-
-function money(value: number, currency: string) {
-  return fcfa(value, currency);
 }

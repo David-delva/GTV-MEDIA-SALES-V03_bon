@@ -9,7 +9,7 @@
 // d'afficher un récapitulatif complet sans contrainte d'espace.
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QuoteSummaryTable } from '../components/quote/QuoteSummaryTable';
 import { ScoringRadarChart } from '../components/quote/ScoringRadarChart';
 import { useSimulatorStore } from '../store/simulatorStore';
@@ -18,6 +18,7 @@ import { useSimulatorSync } from '../hooks/useSimulatorSync';
 import { projectsApi } from '../services/api';
 import type { ProjectDto } from '../services/api';
 import { AppShell } from '../components/ui/AppShell';
+import { fnum } from '../utils/salesFormat';
 
 interface QuoteSubmitPageProps {
   projectId: string;
@@ -146,11 +147,11 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
             <MetaField label="Fin campagne"   value={project.campaignEnd   ?? '[À REMPLIR]'} />
             <MetaField
               label="Budget cible"
-              value={budgetTarget ? `${fmt(budgetTarget)} FCFA` : '[À REMPLIR PAR GTV]'}
+              value={budgetTarget ? `${fnum(budgetTarget)} FCFA` : '[À REMPLIR PAR GTV]'}
             />
             <MetaField
               label="Budget net proposé"
-              value={`${fmt(computed.totalNet)} FCFA`}
+              value={`${fnum(computed.totalNet)} FCFA`}
               highlight={isOverBudget ? 'danger' : computed.budgetUsagePct >= 95 ? 'warning' : 'ok'}
             />
           </section>
@@ -182,9 +183,9 @@ export function QuoteSubmitPage({ projectId, onSuccess, onBack }: QuoteSubmitPag
         {/* Avertissements bloquants */}
         {isOverBudget && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <strong>Dépassement budgétaire</strong> — Le plan net ({fmt(computed.totalNet)} FCFA)
-            dépasse le budget cible ({fmt(budgetTarget)} FCFA) de{' '}
-            <strong>{fmt(computed.totalNet - budgetTarget)} FCFA</strong>.
+            <strong>Dépassement budgétaire</strong> — Le plan net ({fnum(computed.totalNet)} FCFA)
+            dépasse le budget cible ({fnum(budgetTarget)} FCFA) de{' '}
+            <strong>{fnum(computed.totalNet - budgetTarget)} FCFA</strong>.
             Vous pouvez soumettre quand même, mais cela sera signalé dans le devis.
           </div>
         )}
@@ -295,6 +296,3 @@ function PageLoader() {
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

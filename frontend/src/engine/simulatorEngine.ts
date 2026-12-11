@@ -7,7 +7,6 @@
 
 import type {
   SimulatorLine,
-  SimulatorState,
   SimulatorComputed,
   SimulatorWarning,
 } from '../types/simulator';

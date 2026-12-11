@@ -5,26 +5,18 @@ export type MediaCategoryImage = {
   alt: string;
 };
 
+// Visuels par défaut (formats sans image envoyée par l'administration).
+const STUDIO: MediaCategoryImage = { src: '/images/Gabon-TV.jpg', alt: 'Plateau de Gabon Télévisions.' };
+const ANTENNE: MediaCategoryImage = { src: '/images/login_page.jpg', alt: 'Diffusion à l’antenne de Gabon Télévisions.' };
+
 const CATEGORY_IMAGES: Record<string, MediaCategoryImage> = {
-  SPOT: {
-    src: '/images/broadcast-camera.jpg',
-    alt: 'Caméra de télévision professionnelle installée sur le terrain.',
-  },
-  PARRAINAGE: {
-    src: '/images/broadcast-control-room.jpg',
-    alt: 'Régie audiovisuelle avec plusieurs écrans de diffusion.',
-  },
-  HABILLAGE: {
-    src: '/images/news-studio.jpg',
-    alt: 'Plateau de journal télévisé équipé de caméras et d’éclairages.',
-  },
-  AUTRE: {
-    src: '/images/broadcast-control-room.jpg',
-    alt: 'Régie audiovisuelle avec plusieurs écrans de diffusion.',
-  },
+  SPOT: STUDIO,
+  PARRAINAGE: ANTENNE,
+  HABILLAGE: STUDIO,
+  AUTRE: ANTENNE,
 };
 
-export function mediaImageForCategory(category: string): MediaCategoryImage {
+function mediaImageForCategory(category: string): MediaCategoryImage {
   return CATEGORY_IMAGES[category] ?? CATEGORY_IMAGES.AUTRE;
 }
 

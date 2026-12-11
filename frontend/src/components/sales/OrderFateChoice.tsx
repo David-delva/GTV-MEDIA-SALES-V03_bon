@@ -1,5 +1,3 @@
-import React from 'react';
-
 /** Avoir : la facture sera refaite (commande maintenue) ou la commande est abandonnée. */
 export function OrderFateChoice({ cancel, onChange }: { cancel: boolean; onChange: (cancel: boolean) => void }) {
   const options: Array<[boolean, string, string]> = [

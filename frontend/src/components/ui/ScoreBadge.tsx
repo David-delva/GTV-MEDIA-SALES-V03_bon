@@ -3,7 +3,6 @@
 // Affiche le score de scoring avec indicateur de mode dégradé
 // =============================================================================
 
-import React from 'react';
 import type { ScoringResult } from '../../types';
 
 interface ScoreBadgeProps {

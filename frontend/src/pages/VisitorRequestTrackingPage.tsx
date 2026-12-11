@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { VisitorShell } from '../components/ui/AppShell';
 import { visitorApi } from '../services/api';
@@ -129,7 +129,7 @@ export function VisitorRequestTrackingPage() {
               <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                 <Summary label="Objectif" value={OBJECTIVE_LABELS[request.brief.objective] ?? request.brief.objective} />
                 <Summary label="Audience" value={request.brief.targetSegment || 'Non communiquée'} />
-                <Summary label="Budget indicatif" value={request.brief.budgetHT ? money(request.brief.budgetHT, 'FCFA') : 'Non communiqué'} />
+                <Summary label="Budget indicatif" value={request.brief.budgetHT ? fcfa(request.brief.budgetHT, 'FCFA') : 'Non communiqué'} />
                 <Summary label="Période souhaitée" value={
                   request.brief.periodStart || request.brief.periodEnd
                     ? `${request.brief.periodStart ?? '…'} — ${request.brief.periodEnd ?? '…'}`
@@ -151,13 +151,13 @@ export function VisitorRequestTrackingPage() {
                         {line.airTime && <p className="text-xs text-slate-500">Passage souhaité vers {line.airTime} · {line.adBreakLabel}</p>}
                         <p className="mt-0.5 break-words text-xs text-slate-400">{line.channel} · {line.daypart} · {line.quantity} passage(s)</p>
                       </div>
-                      <p className="shrink-0 font-mono text-xs font-semibold text-slate-600">{money(line.grossTotal, line.currency)}</p>
+                      <p className="shrink-0 font-mono text-xs font-semibold text-slate-600">{fcfa(line.grossTotal, line.currency)}</p>
                     </div>
                   ))}
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 text-sm">
                   <span className="font-semibold text-slate-500">Total indicatif brut</span>
-                  <span className="font-semibold text-slate-800">{money(total, currency)}</span>
+                  <span className="font-semibold text-slate-800">{fcfa(total, currency)}</span>
                 </div>
               </section>
             )}
@@ -182,8 +182,4 @@ function Summary({ label, value }: { label: string; value: string }) {
       <dd className="mt-1 font-semibold text-slate-700">{value}</dd>
     </div>
   );
-}
-
-function money(value: number, currency: string) {
-  return fcfa(value, currency);
 }

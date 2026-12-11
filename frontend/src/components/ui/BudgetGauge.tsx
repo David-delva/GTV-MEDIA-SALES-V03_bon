@@ -3,7 +3,7 @@
 // Jauge visuelle du budget — accessible (WCAG AA : aria-valuenow, role=meter)
 // =============================================================================
 
-import React from 'react';
+import { fnum } from '../../utils/salesFormat';
 
 interface BudgetGaugeProps {
   totalNet: number;
@@ -51,18 +51,15 @@ export function BudgetGauge({
       </div>
 
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span>{fmt(totalNet)} FCFA alloués</span>
-        <span>Cible : {fmt(budgetTarget)} FCFA</span>
+        <span>{fnum(totalNet)} FCFA alloués</span>
+        <span>Cible : {fnum(budgetTarget)} FCFA</span>
       </div>
 
       {isOverBudget && (
         <p role="alert" className="text-xs text-red-600 font-medium">
-          ⚠ Dépassement de {fmt(totalNet - budgetTarget)} FCFA
+          ⚠ Dépassement de {fnum(totalNet - budgetTarget)} FCFA
         </p>
       )}
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

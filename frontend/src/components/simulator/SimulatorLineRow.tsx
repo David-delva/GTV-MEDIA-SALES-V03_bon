@@ -4,13 +4,14 @@
 // Gère : quantité, remise, verrou, rééquilibrage au blur.
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSimulatorStore } from '../../store/simulatorStore';
 import { ScoreBadge } from '../ui/ScoreBadge';
 import { lineNetPrice, lineGrossPrice } from '../../engine/simulatorEngine';
 import type { SimulatorLine } from '../../types/simulator';
 import { Fcfa } from '../ui/FormInputs';
 import { confirmRemoval } from './confirmRemoval';
+import { fnum } from '../../utils/salesFormat';
 
 interface SimulatorLineRowProps {
   line: SimulatorLine;
@@ -41,7 +42,6 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
     }
   };
 
-  const net   = lineNetPrice(line);
   const gross = lineGrossPrice(line);
 
   return (
@@ -109,7 +109,7 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
 
       {/* Prix brut (lecture seule) */}
       <td className="px-3 py-2 text-right text-slate-500 font-mono text-xs">
-        {fmt(gross)}
+        {fnum(gross)}
       </td>
 
       {/* Verrou */}
@@ -136,6 +136,3 @@ export function SimulatorLineRow({ line, onRebalanceError }: SimulatorLineRowPro
     </tr>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

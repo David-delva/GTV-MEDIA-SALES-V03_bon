@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { compactFcfa, fcfa } from '../../utils/salesFormat';
 import { AXIS_TEXT, barPath, GRID, HOVER_FILL, niceMax, useWidth } from './Charts';
 
-export const CATEGORICAL = ['#0055B8', '#B47B07', '#008A3D', '#7A5DB0', '#C0532F', '#2F7A8C', '#8C95A6'] as const;
+const CATEGORICAL = ['#0055B8', '#B47B07', '#008A3D', '#7A5DB0', '#C0532F', '#2F7A8C', '#8C95A6'] as const;
 
 export interface TrendSeries { key: string; label: string; color: string }
 

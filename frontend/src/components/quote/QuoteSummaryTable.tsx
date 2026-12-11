@@ -4,13 +4,13 @@
 // Lecture seule — aucune interaction, conçu pour impression/export.
 // =============================================================================
 
-import React from 'react';
 import { ScoreBadge } from '../ui/ScoreBadge';
-import { lineNetPrice, lineGrossPrice } from '../../engine/simulatorEngine';
+import { lineNetPrice } from '../../engine/simulatorEngine';
 import type { SimulatorLine } from '../../types/simulator';
 import { useTva, vatTotals } from '../../hooks/useTva';
 import { ExportButtons } from '../ui/TableTools';
 import { planColumns } from '../../utils/planColumns';
+import { fnum } from '../../utils/salesFormat';
 
 interface QuoteSummaryTableProps {
   lines: SimulatorLine[];
@@ -44,9 +44,9 @@ export function QuoteSummaryTable({
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3 text-sm">
               <SummaryItem label="Quantité" value={String(line.quantity)} />
-              <SummaryItem label="Prix unitaire brut" value={`${fmt(line.grossPriceUnit)} FCFA`} />
+              <SummaryItem label="Prix unitaire brut" value={`${fnum(line.grossPriceUnit)} FCFA`} />
               <SummaryItem label="Remise" value={line.discountPct > 0 ? `-${line.discountPct}%` : '—'} />
-              <SummaryItem label="Montant net" value={`${fmt(lineNetPrice(line))} FCFA`} strong />
+              <SummaryItem label="Montant net" value={`${fnum(lineNetPrice(line))} FCFA`} strong />
             </dl>
           </article>
         ))}
@@ -89,7 +89,7 @@ export function QuoteSummaryTable({
               </td>
               <td className="px-4 py-2 text-center font-mono">{line.quantity}</td>
               <td className="px-4 py-2 text-right font-mono">
-                {fmt(line.grossPriceUnit)}
+                {fnum(line.grossPriceUnit)}
               </td>
               <td className="px-4 py-2 text-right">
                 {line.discountPct > 0 ? (
@@ -99,7 +99,7 @@ export function QuoteSummaryTable({
                 )}
               </td>
               <td className="px-4 py-2 text-right font-mono font-semibold">
-                {fmt(lineNetPrice(line))}
+                {fnum(lineNetPrice(line))}
               </td>
             </tr>
           ))}
@@ -107,27 +107,27 @@ export function QuoteSummaryTable({
         <tfoot className="border-t-2 bg-slate-50 text-sm">
           <tr>
             <td colSpan={5} className="px-4 py-2 text-right text-slate-500">Total brut</td>
-            <td className="px-4 py-2 text-right font-mono text-slate-500">{fmt(totalGross)}</td>
+            <td className="px-4 py-2 text-right font-mono text-slate-500">{fnum(totalGross)}</td>
           </tr>
           {savings > 0 && (
             <tr>
               <td colSpan={5} className="px-4 py-2 text-right text-emerald-600">Économies remises</td>
-              <td className="px-4 py-2 text-right font-mono text-emerald-600">-{fmt(savings)}</td>
+              <td className="px-4 py-2 text-right font-mono text-emerald-600">-{fnum(savings)}</td>
             </tr>
           )}
           <tr className="font-semibold text-base">
             <td colSpan={5} className="px-4 py-2 text-right">Total net HT</td>
-            <td className="px-4 py-2 text-right font-mono">{fmt(totalNet)}</td>
+            <td className="px-4 py-2 text-right font-mono">{fnum(totalNet)}</td>
           </tr>
           {vat && (
             <>
               <tr>
                 <td colSpan={5} className="px-4 py-2 text-right text-slate-500">TVA ({tvaRate} %)</td>
-                <td className="px-4 py-2 text-right font-mono text-slate-500">{fmt(vat.tva)}</td>
+                <td className="px-4 py-2 text-right font-mono text-slate-500">{fnum(vat.tva)}</td>
               </tr>
               <tr className="font-semibold text-base">
                 <td colSpan={5} className="px-4 py-2 text-right text-brand-600">Total TTC</td>
-                <td className="px-4 py-2 text-right font-mono text-brand-600">{fmt(vat.ttc)}</td>
+                <td className="px-4 py-2 text-right font-mono text-brand-600">{fnum(vat.ttc)}</td>
               </tr>
             </>
           )}
@@ -137,7 +137,7 @@ export function QuoteSummaryTable({
                 Budget cible client
               </td>
               <td className="px-4 py-2 text-right font-mono text-xs text-slate-500">
-                {fmt(budgetTarget)}
+                {fnum(budgetTarget)}
               </td>
             </tr>
           )}
@@ -166,10 +166,7 @@ function SummaryTotal({ label, value, tone = 'text-slate-700', strong = false }:
   return (
     <div className={`flex flex-wrap items-center justify-between gap-2 ${strong ? 'border-t border-slate-100 pt-2 text-base font-semibold' : ''} ${tone}`}>
       <span>{label}</span>
-      <span className="font-mono">{fmt(value)} FCFA</span>
+      <span className="font-mono">{fnum(value)} FCFA</span>
     </div>
   );
 }
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);

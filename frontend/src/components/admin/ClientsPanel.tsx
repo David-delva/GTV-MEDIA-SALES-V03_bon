@@ -5,7 +5,7 @@
 // espace y apparaissent sans recharger la page.
 // =============================================================================
 
-import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { clientsApi, type AdminClientDto } from '../../services/api';
 import { clientDetailApi } from '../../services/salesApi';

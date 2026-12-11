@@ -10,7 +10,6 @@
 // accessible via aria-label.
 // =============================================================================
 
-import React from 'react';
 import type { SimulatorLine } from '../../types/simulator';
 
 interface ScoringRadarChartProps {

@@ -10,7 +10,6 @@ import hashlib
 import secrets
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
 
 from django.conf import settings
 from django.db import transaction
@@ -19,7 +18,6 @@ from django.utils import timezone
 
 from core import settings_store
 from core.errors import AppError
-from core.models import Setting
 from core.references import next_reference
 from crm.models import Advertiser, Contact
 from pricing.models import RateCard, RateCardLine
@@ -31,22 +29,13 @@ SUBJECT = "quote_request"
 MAX_TOKEN_LENGTH = 200
 
 
-def get_setting(key: str, default: Any = None) -> Any:
-    row = Setting.objects.filter(pk=key).first()
-    return default if row is None else row.value
-
-
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def token_ttl_days() -> int:
-    value = get_setting("tracking_token_ttl_days", settings.TRACKING_TOKEN_TTL_DAYS)
+    value = settings_store.get_setting("tracking_token_ttl_days", settings.TRACKING_TOKEN_TTL_DAYS)
     return value if isinstance(value, int) and value > 0 else settings.TRACKING_TOKEN_TTL_DAYS
-
-
-def forbidden_sector(sector_code: str | None) -> bool:
-    return settings_store.forbidden_sector(sector_code)
 
 
 def _money(value: Decimal | str | None):
@@ -111,7 +100,7 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     ``(demande, jeton_en_clair)``.
     ``client`` : demande faite depuis l'espace client, rattachée à cette fiche (pas de nouvel accès)."""
     brief, contact_data = data["brief"], data["contact"]
-    if forbidden_sector(brief.get("sector_code")):
+    if settings_store.forbidden_sector(brief.get("sector_code")):
         raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
 
     rate_card, plan = None, []

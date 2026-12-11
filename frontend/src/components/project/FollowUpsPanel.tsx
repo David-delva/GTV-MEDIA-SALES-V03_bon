@@ -4,7 +4,7 @@
 // API : /projects/:id/follow-ups (lecture tous rôles, écriture propriétaire/ADMIN).
 // =============================================================================
 
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { projectsApi, type FollowUpDto } from '../../services/api';
 import { confirmAction } from '../ui/ConfirmDialog';
 import { fdatetime } from '../../utils/salesFormat';

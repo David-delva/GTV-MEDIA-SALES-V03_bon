@@ -159,15 +159,6 @@ module.exports = {
       transitionTimingFunction: {
         'out-soft': 'cubic-bezier(.2,.7,.2,1)',
       },
-      keyframes: {
-        'enter-up': {
-          from: { opacity: '0', transform: 'translateY(6px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-      },
-      animation: {
-        'enter-up': 'enter-up .24s cubic-bezier(.2,.7,.2,1) both',
-      },
     },
   },
   plugins: [],

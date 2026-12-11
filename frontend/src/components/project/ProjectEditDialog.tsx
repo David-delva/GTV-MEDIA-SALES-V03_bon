@@ -3,7 +3,7 @@
 // Modification d'un projet en brouillon (PATCH /projects/:id).
 // =============================================================================
 
-import React, { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { clientsApi, projectsApi, type ClientDto, type ProjectDto } from '../../services/api';
 import { Modal } from '../ui/Modal';
 import { Fcfa } from '../ui/FormInputs';

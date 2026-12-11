@@ -45,14 +45,3 @@ export interface SimulatorWarning {
   message: string;
   lineId?: string;
 }
-
-// Actions possibles sur le simulateur
-export type SimulatorAction =
-  | { type: 'SET_BUDGET_TARGET'; payload: number }
-  | { type: 'ADD_LINE'; payload: Omit<SimulatorLine, 'id'> }
-  | { type: 'REMOVE_LINE'; payload: { lineId: string } }
-  | { type: 'UPDATE_QUANTITY'; payload: { lineId: string; quantity: number } }
-  | { type: 'UPDATE_DISCOUNT'; payload: { lineId: string; discountPct: number } }
-  | { type: 'TOGGLE_LOCK'; payload: { lineId: string } }
-  | { type: 'REBALANCE'; payload: { lineId: string; targetBudget: number } }
-  | { type: 'RESET' };

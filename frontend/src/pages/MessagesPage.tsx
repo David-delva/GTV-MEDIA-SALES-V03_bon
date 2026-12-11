@@ -2,7 +2,7 @@
 // Boîte de réception : conversations clients à gauche, échange sélectionné à droite.
 // =============================================================================
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { Alert } from '../components/sales/SalesUi';

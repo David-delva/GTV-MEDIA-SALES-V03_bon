@@ -1,4 +1,3 @@
-import React from 'react';
 import { Empty, PdfLink } from '../sales/SalesUi';
 import { portalApi, type PortalInvoiceDto } from '../../services/salesApi';
 import { fcfa, fdateAt } from '../../utils/salesFormat';

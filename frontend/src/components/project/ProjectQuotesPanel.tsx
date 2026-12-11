@@ -1,10 +1,10 @@
 import { ExportButtons } from '../ui/TableTools';
 import { QUOTE_COLUMNS } from '../../utils/exportColumns';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { quotesApi } from '../../services/salesApi';
 import type { QuoteDto } from '../../services/salesApi';
-import { errorMessage, fcfa, fdate, fdatetime } from '../../utils/salesFormat';
+import { errorMessage, fcfa, fdatetime } from '../../utils/salesFormat';
 import { Alert, QuoteStatusBadge } from '../sales/SalesUi';
 
 const STEPS = ['Plan média', 'Devis', 'Envoi', 'Facture'];

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 /** Nombre de lignes montrées avant le bouton « Plus ». */
-export const VISIBLE_ROWS = 10;
+const VISIBLE_ROWS = 10;
 
 /**
  * Au-delà de ``limit`` lignes, masque la suite : ``visible`` ne contient que le début tant que

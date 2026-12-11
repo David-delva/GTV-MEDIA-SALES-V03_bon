@@ -4,7 +4,7 @@
 // courante reste ouverte ; les autres sessions du compte sont fermées.
 // =============================================================================
 
-import React, { useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { authApi } from '../../services/api';
 import { Modal } from '../ui/Modal';
 

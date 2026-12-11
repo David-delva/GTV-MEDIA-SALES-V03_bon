@@ -384,8 +384,6 @@ export function VisitorShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1">{children}</div>
       <footer className="border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-500">
         GTV Media Sales · Gabon Télévisions · Les simulations et demandes sont indicatives et sans engagement.
-        <span className="mx-2" aria-hidden="true">·</span>
-        <a className="font-medium text-brand-600 hover:underline" href="/images/credits.html">Crédits photos</a>
       </footer>
     </div>
   );

@@ -5,7 +5,6 @@ Plateforme commerciale interactive de vente d'espaces publicitaires.
 - **Backend** : Python 3.14, Django 6.1, Django REST Framework, PostgreSQL (`backend/`)
 - **Frontend** : React, Vite, Tailwind (`frontend/`)
 - **Authentification** : formulaire de connexion React → session Django (cookie `sessionid`, HttpOnly) + protection CSRF. Plus de JWT.
-- **`legacy-express/`** : ancien backend Express, conservé en lecture seule jusqu'à la recette (supprimé ensuite).
 
 ## Structure
 
@@ -148,7 +147,7 @@ make db-create && make migrate
 ```
 
 Ancienne base Express à reprendre : voir `docs/SQL_TO_MODELS.md` et la question Q1 de `TACHES_MIGRATION_DJANGO.md` (comptes bcrypt).
-Les anciens scripts SQL ne sont plus utilisés (`make legacy-db-apply` seulement pour recréer l'ancienne base).
+L'ancien backend Express a été retiré du dépôt après la recette (consultable dans l'historique git).
 
 ## Tests
 

@@ -2,7 +2,6 @@
 # GTV Media Sales — Makefile (portable Windows / Linux / macOS)
 #   Backend  : Django 6 + DRF + PostgreSQL        (backend/)
 #   Frontend : React + Vite + Tailwind (workspace) (frontend/)
-#   Legacy   : ancien backend Express (supprimé après recette, P11) (legacy-express/)
 #
 # Aucune syntaxe shell : fonctionne avec cmd.exe, PowerShell et bash.
 # Les tâches complexes sont dans scripts/tasks.py.
@@ -14,7 +13,6 @@
 # --- Variables ---------------------------------------------------------------
 BACKEND_DIR    := backend
 FRONTEND_DIR   := frontend
-LEGACY_DIR     := legacy-express
 VENV           := $(BACKEND_DIR)/.venv
 
 ifeq ($(OS),Windows_NT)
@@ -76,10 +74,6 @@ install-backend-prod: ## Installe uniquement les dépendances de production
 install-frontend: ## Installe les dépendances npm (workspaces, depuis la racine)
 	 npm install
 
-.PHONY: install-legacy
-install-legacy: ## Installe les dépendances de l'ancien backend Express
-	 npm --prefix $(LEGACY_DIR) install
-
 .PHONY: freeze
 freeze: ## Recompile requirements.txt et requirements-dev.txt depuis les .in (uv)
 	 @$(TASKS) freeze
@@ -124,10 +118,6 @@ vite: ## Serveur Vite (http://localhost:5173)
 preview: ## Prévisualise le build du frontend
 	 npm run preview -w $(FRONTEND_DIR)
 
-.PHONY: legacy-dev
-legacy-dev: ## Ancien backend Express en watch (port 3000)
-	 npm --prefix $(LEGACY_DIR) run dev
-
 .PHONY: shell
 shell: ## Shell Django
 	 $(MANAGE) shell $(DJ)
@@ -158,10 +148,6 @@ db-backup: ## Sauvegarde SQL vers backups/<DB_NAME>_<date>.sql
 .PHONY: db-restore
 db-restore: ## Restaure un dump : make db-restore FILE=backups/xxx.sql
 	 @$(TASKS) db-restore $(FILE)
-
-.PHONY: legacy-db-apply
-legacy-db-apply: ## Applique les anciennes migrations SQL 001→010 (legacy-express/db)
-	 @$(TASKS) legacy-db-apply
 
 .PHONY: makemigrations
 makemigrations: ## Génère les migrations (APP=quotes NAME=ma_migration optionnels)
@@ -230,10 +216,6 @@ startapp: ## Nouvelle app Django : make startapp APP=monapp
 clearsessions: ## Purge les sessions expirées
 	 $(MANAGE) clearsessions $(DJ)
 
-.PHONY: legacy-create-user
-legacy-create-user: ## (Express) make legacy-create-user ARGS="--email a@b.ga --name X --role ADMIN"
-	 npm --prefix $(LEGACY_DIR) run create-user -- $(ARGS)
-
 # =============================================================================
 ##@ Qualité : tests, lint, typage
 # =============================================================================
@@ -259,10 +241,6 @@ test-app: ## Tests d'une seule app : make test-app APP=quotes
 
 .PHONY: test-frontend
 test-frontend: typecheck-frontend ## Frontend : aucun script de test, exécute le typecheck
-
-.PHONY: test-legacy
-test-legacy: ## Tests Jest de l'ancien backend Express (avec couverture)
-	 npm --prefix $(LEGACY_DIR) test
 
 .PHONY: lint
 lint: lint-backend ## Lint (ruff)
@@ -302,10 +280,6 @@ typecheck: typecheck-frontend ## Vérification TypeScript
 typecheck-frontend: ## tsc --noEmit (frontend)
 	 npm run typecheck
 
-.PHONY: typecheck-legacy
-typecheck-legacy: ## tsc --noEmit (Express)
-	 npm --prefix $(LEGACY_DIR) run typecheck
-
 .PHONY: ci
 ci: lint format-check check migrate-check test typecheck build ## Pipeline complète (lint, checks, tests, typage, build)
 
@@ -319,14 +293,6 @@ build: build-frontend ## Build de production
 .PHONY: build-frontend
 build-frontend: ## vite build -> frontend/dist
 	 npm run build
-
-.PHONY: build-legacy
-build-legacy: ## Compile l'ancien backend Express (tsc -> dist/)
-	 npm --prefix $(LEGACY_DIR) run build
-
-.PHONY: start-legacy
-start-legacy: ## Lance l'ancien backend Express compilé
-	 npm --prefix $(LEGACY_DIR) start
 
 .PHONY: collectstatic
 collectstatic: ## Collecte les fichiers statiques Django (STATIC_ROOT)
