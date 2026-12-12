@@ -11,7 +11,7 @@ from billing.tests.helpers import make_quote, sales_context
 from core.errors import AppError
 from core.models import TrashItem
 from core.tests.factories import client_for, create_user
-from portal.access import new_login_token
+from portal.tests.helpers import portal_api
 from quotes import booking, sales
 from quotes.models import AdBreak, Quote, QuoteLine, QuoteRequest, SlotCapacity
 
@@ -170,9 +170,7 @@ def _request_body(ctx, quantity, start, end):
 
 def test_demande_refusee_sur_creneau_complet_site_public_et_espace_client(ctx):
     _send(ctx["api"], _direct(ctx, 4, ctx["start"], ctx["end"]))  # il reste 1 passage par jour
-    portal = APIClient()
-    token = new_login_token(ctx["client"])
-    assert portal.post("/api/portal/login", {"token": token}, format="json").status_code == 200
+    portal = portal_api(ctx["client"], "acheteur@banque.ga")
     for api, url in ((APIClient(), "/api/public/quote-requests"), (portal, "/api/portal/requests")):
         before = QuoteRequest.objects.count()
         r = api.post(url, _request_body(ctx, 4, ctx["start"], ctx["end"]), format="json")

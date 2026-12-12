@@ -708,9 +708,15 @@ export interface VisitorRequestPayload {
     message: string | null;
 }
 
+/** Résultat de l'invitation du demandeur à la transformation d'une demande
+ *  (une entreprise = un compte ; une adresse e-mail = une entreprise). */
+export type RequesterAccess = 'invited' | 'member' | 'disabled' | 'none' | 'company_has_account' | 'email_elsewhere';
+
 export interface VisitorTrackedRequest {
     reference: string;
     status: string;
+    /** Espace client du demandeur : à ouvrir par GTV, invitation envoyée, ou compte activé. */
+    portalAccess?: 'none' | 'invited' | 'active';
     submittedAt: string;
     brief: VisitorRequestPayload['brief'];
     plan: Array<VisitorRequestPayload['selections'][number] & {
@@ -756,12 +762,12 @@ export const visitorApi = {
     remove: (reference: string) =>
       request<void>(`/visitor/quote-requests/${encodeURIComponent(reference)}`, { method: 'DELETE' }),
     convert: (reference: string, payload: { clientId?: string | null; title?: string }) =>
-      request<{ projectId: string; projectReference: string; clientId: string; skippedLines: number }>(
+      request<{ projectId: string; projectReference: string; clientId: string; skippedLines: number; requesterAccess: RequesterAccess; requesterWarning: string | null }>(
         `/visitor/quote-requests/${encodeURIComponent(reference)}/convert`,
         { method: 'POST', body: JSON.stringify(payload) }
       ),
     toQuote: (reference: string, payload: { clientId?: string | null; title?: string } = {}) =>
-      request<{ quoteId: string; quoteReference: string; projectId: string; clientId: string; skippedLines: number }>(
+      request<{ quoteId: string; quoteReference: string; projectId: string; clientId: string; skippedLines: number; requesterAccess: RequesterAccess; requesterWarning: string | null }>(
         `/visitor/quote-requests/${encodeURIComponent(reference)}/quote`,
         { method: 'POST', body: JSON.stringify(payload) }
       ),

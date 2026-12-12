@@ -7,6 +7,7 @@ import { MessageThread } from '../components/sales/MessageThread';
 import { Alert, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { ClientManagerCard } from '../components/clients/AccountManager';
+import { ClientPortalUsers } from '../components/clients/ClientPortalUsers';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS, QUOTE_COLUMNS } from '../utils/exportColumns';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -16,7 +17,7 @@ import { appendMessage, clientDetailApi, invoicesApi, messagesApi, paymentsApi, 
 import type { ClientDetailDto, InvoiceDto, MessageDto, PaymentDto, QuoteDto } from '../services/salesApi';
 import { errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
 
-const TABS = [['fiche', 'Fiche entreprise'], ['devis', 'Devis'], ['factures', 'Factures'], ['paiements', 'Paiements'], ['messages', 'Messages']] as const;
+const TABS = [['fiche', 'Fiche entreprise'], ['devis', 'Devis'], ['factures', 'Factures'], ['paiements', 'Paiements'], ['messages', 'Messages'], ['acces', 'Accès espace client']] as const;
 
 export function ClientDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -143,12 +144,15 @@ export function ClientDetailPage() {
             </Field>
             <BillingFieldsForm value={form} onChange={setForm} disabled={!canWrite} />
             <p className="text-xs text-slate-500">
-              Espace client : le client se connecte sur <strong>/espace-client</strong> avec l’e-mail de facturation (ou celui d’un contact rattaché) et reçoit un lien de connexion.
+              Espace client : l’entreprise dispose d’un compte unique (une adresse e-mail), géré dans l’onglet{' '}
+              <button type="button" className="font-semibold text-brand-600 hover:underline" onClick={() => setParams({ tab: 'acces' })}>Accès espace client</button>.
               {client.consentMarketing ? ' Il accepte les communications commerciales.' : ''}
             </p>
             {canWrite && <div className="flex justify-end"><button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button></div>}
           </form>
         )}
+
+        {tab === 'acces' && <ClientPortalUsers clientId={client.id} clientEmail={client.email ?? null} canWrite={canWrite} />}
 
         {tab === 'devis' && (
           <div className="space-y-3">

@@ -30,9 +30,14 @@ logger = logging.getLogger("gtvmediasales.notifications")
 RECEIVED = "visitor_request_received"
 EXPIRY_REMINDER = "tracking_expiry_reminder"
 # Vente et espace client (partie R)
-PORTAL_LOGIN = "portal_login_link"
-PORTAL_WELCOME = "portal_welcome"
-PORTAL_PASSWORD = "portal_password"
+# Comptes de l'espace client (portal.accounts)
+PORTAL_INVITE = "portal_invite"
+PORTAL_ACCESS_GRANTED = "portal_access_granted"
+PORTAL_OTP = "portal_otp"
+PORTAL_RESET = "portal_reset"
+PORTAL_PASSWORD_CHANGED = "portal_password_changed"
+PORTAL_NEW_DEVICE = "portal_new_device"
+PORTAL_LOCKED = "portal_locked"
 QUOTE_SENT = "quote_sent"
 INVOICE_ISSUED = "invoice_issued"
 CREDIT_NOTE_ISSUED = "credit_note_issued"
@@ -57,13 +62,16 @@ def _money(value: Any) -> str:
 
 
 def _portal(extra: dict[str, Any]) -> list[str]:
-    url, direct = extra.get("portal_url"), extra.get("login_url")
+    """Liens joints aux documents : le document dans l'espace client (connexion exigée) et, pour
+    un destinataire qui n'a pas encore de compte, le lien d'activation."""
     lines = []
-    if direct:
-        lines += ["", "Ouvrir directement votre espace client (lien personnel à usage unique, "
-                      f"valable {extra.get('login_days', 3)} jours) :", direct]
-    if url:
-        lines += ["", f"Retrouvez vos documents dans votre espace client : {url}"]
+    if extra.get("activation_url"):
+        lines += ["", "Créez votre accès à l'espace client GTV Media Sales (lien personnel, valable "
+                      f"{extra.get('activation_hours', 72)} heures) :", extra["activation_url"]]
+    if extra.get("document_url"):
+        lines += ["", f"Consulter ce document dans votre espace client : {extra['document_url']}"]
+    elif extra.get("portal_url"):
+        lines += ["", f"Retrouvez vos documents dans votre espace client : {extra['portal_url']}"]
     return lines
 
 
@@ -89,6 +97,11 @@ def render(template_code: str, payload: dict[str, Any], extra: dict[str, Any]) -
             f"GTV Media Sales a bien reçu votre demande de devis, référence {ref}.",
             "Notre équipe commerciale va l'étudier et vous recontactera.",
         ]
+        if payload.get("from_portal"):
+            lines += ["", "Elle apparaît aussi dans « Demandes » de votre espace client."]
+        else:
+            lines += ["", "Dès qu'un commercial prend en charge votre demande, vous recevrez une invitation "
+                      "pour créer votre accès à l'espace client et y suivre vos devis et factures."]
         if extra.get("tracking_url"):
             lines += ["", f"Suivez l'avancement de votre demande : {extra['tracking_url']}",
                       "Ce lien est personnel : ne le partagez pas."]
@@ -106,44 +119,48 @@ def render(template_code: str, payload: dict[str, Any], extra: dict[str, Any]) -
         ]
         return f"Votre lien de suivi {ref} expire bientôt", "\n".join(lines)
     company = payload.get("company", "")
-    if template_code == PORTAL_LOGIN:
-        lines = [
-            "Bonjour,",
-            "",
-            f"Voici votre lien de connexion à l'espace client GTV Media Sales pour {company} :",
-            extra.get("login_url", "(lien indisponible)"),
-            "",
-            f"Ce lien est valable {payload.get('ttl_minutes', 15)} minutes et ne fonctionne qu'une fois.",
-            "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
-        ]
-        return "Votre lien de connexion à l'espace client", "\n".join(lines + SIGNATURE)
-    if template_code == PORTAL_PASSWORD:
-        lines = [
-            "Bonjour,",
-            "",
-            f"Voici votre mot de passe pour l'espace client GTV Media Sales de {company} :",
-            "",
-            extra.get("password", "(mot de passe indisponible)"),
-            "",
-            f"Connectez-vous avec votre adresse e-mail et ce mot de passe : {extra.get('login_page', '')}",
-            "Vous pourrez ensuite le modifier dans l'onglet « Mot de passe ». S'il n'est pas utilisé,"
-            " il expire dans 24 heures.",
-            "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre accès ne change pas.",
-        ]
-        return "Votre mot de passe pour l'espace client", "\n".join(lines + SIGNATURE)
-    if template_code == PORTAL_WELCOME:
-        lines = [
-            f"Bonjour {payload.get('full_name', '')},",
-            "",
-            f"Votre espace client GTV Media Sales pour {company} est prêt : vous y suivez vos demandes,"
-            " devis, factures et échangez avec notre équipe.",
-            "",
-        ]
-        lines += [f"Connexion directe (valable {payload.get('ttl_minutes', 15)} minutes, usage unique) :",
-                  extra.get("login_url", "(lien indisponible)"), "",
-                  "Ensuite, sur la page « Espace client », saisissez votre adresse e-mail et cliquez sur "
-                  "« Générer un mot de passe » pour vous connecter."]
-        return "Votre espace client GTV Media Sales", "\n".join(lines + SIGNATURE)
+    hello = f"Bonjour {payload.get('full_name') or ''},".replace(" ,", ",")
+    if template_code == PORTAL_INVITE:
+        lines = [hello, "",
+                 f"{payload.get('by', 'GTV Media Sales')} vous invite à rejoindre l'espace client GTV Media Sales"
+                 f" de {company} : devis, factures, paiements et échanges avec notre équipe.", "",
+                 f"Choisissez votre mot de passe pour activer votre accès (lien valable {payload.get('hours', 72)} heures) :",
+                 extra.get("activation_url", "(lien indisponible)"), "",
+                 "Si vous n'attendiez pas cette invitation, ignorez ce message."]
+        return f"Invitation à l'espace client de {company}", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_ACCESS_GRANTED:
+        lines = [hello, "", f"{payload.get('by', 'GTV Media Sales')} vous a donné accès à l'espace client de {company}.",
+                 "Connectez-vous avec votre adresse e-mail et votre mot de passe habituels :",
+                 extra.get("login_url", "")]
+        return f"Nouvel accès : {company}", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_OTP:
+        lines = [hello, "", "Votre code de connexion à l'espace client GTV Media Sales :", "",
+                 f"    {extra.get('code', '(code indisponible)')}", "",
+                 f"Il est valable {payload.get('minutes', 10)} minutes. Ne le communiquez à personne : "
+                 "GTV ne vous le demandera jamais.",
+                 "Si vous n'essayez pas de vous connecter, changez votre mot de passe."]
+        return "Votre code de connexion GTV Media Sales", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_RESET:
+        lines = [hello, "", "Pour choisir un nouveau mot de passe, ouvrez ce lien "
+                 f"(valable {payload.get('minutes', 60)} minutes, usage unique) :",
+                 extra.get("reset_url", "(lien indisponible)"), "",
+                 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe ne change pas."]
+        return "Réinitialisation de votre mot de passe", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_PASSWORD_CHANGED:
+        lines = [hello, "", "Le mot de passe de votre espace client GTV Media Sales vient d'être modifié.",
+                 "Si vous n'êtes pas à l'origine de ce changement, réinitialisez-le immédiatement :",
+                 extra.get("login_url", "")]
+        return "Votre mot de passe a été modifié", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_NEW_DEVICE:
+        lines = [hello, "", f"Un nouvel appareil ({payload.get('device', 'navigateur')}) a été mémorisé pour "
+                 f"{payload.get('days', 30)} jours sur votre espace client.",
+                 "Si ce n'est pas vous, retirez-le et changez votre mot de passe :", extra.get("account_url", "")]
+        return "Nouvel appareil sur votre espace client", "\n".join(lines + SIGNATURE)
+    if template_code == PORTAL_LOCKED:
+        lines = [hello, "", "Plusieurs mots de passe erronés ont été saisis pour votre espace client : l'accès est "
+                 f"bloqué {payload.get('minutes', 15)} minutes.",
+                 "Si ce n'est pas vous, réinitialisez votre mot de passe :", extra.get("reset_url", "")]
+        return "Accès temporairement bloqué", "\n".join(lines + SIGNATURE)
     if template_code == QUOTE_SENT:
         lines = [
             f"Bonjour {name or company},",

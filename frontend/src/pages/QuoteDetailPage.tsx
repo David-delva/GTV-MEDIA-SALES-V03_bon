@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { availabilityHref, rundownHref } from '../components/planning/PlanningLinks';
 import { Modal } from '../components/ui/Modal';
@@ -33,6 +33,9 @@ export function QuoteDetailPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Alerte espace client (une entreprise = un compte, une adresse = une entreprise) : transformation ou envoi.
+  const location = useLocation();
+  const [portalWarning, setPortalWarning] = useState<string | null>((location.state as { portalWarning?: string } | null)?.portalWarning ?? null);
   const [refuseOpen, setRefuseOpen] = useState(false);
   const [fullMessage, setFullMessage] = useState<string | null>(null);
   const isAdmin = role === 'ADMIN';
@@ -120,6 +123,7 @@ export function QuoteDetailPage() {
     }
     setFullMessage(null);
     apply(data);
+    setPortalWarning(data.portalWarning);
     setNotice(data.emailSent
       ? `Devis envoyé à ${data.clientEmail} avec le PDF en pièce jointe. Le client peut aussi l'accepter depuis son espace client.`
       : "Devis marqué comme envoyé. Aucun e-mail n'a été expédié : la fiche client n'a pas d'adresse e-mail (remettez le PDF au client).");
@@ -193,6 +197,7 @@ export function QuoteDetailPage() {
 
         {error && <Alert>{error}</Alert>}
         {notice && <Alert kind="success">{notice}</Alert>}
+        {portalWarning && <Alert kind="warning">Espace client : {portalWarning}</Alert>}
 
         <section className="surface-card grid gap-4 p-5 sm:grid-cols-3">
           <div>

@@ -370,30 +370,52 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
 
 # ── envoi et décision ────────────────────────────────────────────────────────
 
-DOCUMENT_LINK_DAYS = 3  # durée du lien de connexion joint aux devis, factures et reçus
+def _document_path(obj) -> str:
+    """Adresse du document dans l'espace client (la connexion y est exigée)."""
+    from billing.models import Invoice
+
+    if isinstance(obj, Quote):
+        return f"/devis/{obj.pk}"
+    if isinstance(obj, Invoice):
+        return f"/factures/{obj.pk}"
+    return "?tab=paiements"
 
 
 def _queue_document_email(template, recipient, payload, filename, builder, obj_model, obj_id, **_):
-    """Notification + PDF joint + lien direct vers l'espace du client concerné, envoyée APRÈS le
-    commit (le document existe alors en base) et sans faire attendre la requête."""
+    """Notification + PDF joint + lien vers le document dans l'espace client, envoyée APRÈS le
+    commit (le document existe alors en base) et sans faire attendre la requête. Aucun lien ne
+    connecte directement : un destinataire sans compte reçoit un lien d'activation."""
     notification = notifications.queue_notification(template, recipient, payload)
 
     def _extra():
         # import tardif : évite un cycle quotes <-> portal
-        from portal.access import new_login_token
+        from portal.accounts import INVITE_HOURS, ensure_document_access
 
         obj = obj_model.objects.get(pk=obj_id)
         owner = getattr(obj, "client", None) or obj.invoice.client  # un paiement passe par sa facture
-        token = new_login_token(owner, DOCUMENT_LINK_DAYS * 24 * 60)
         return {
             "portal_url": portal_url(),
-            "login_url": f"{portal_url()}/connexion/{token}",
-            "login_days": DOCUMENT_LINK_DAYS,
+            "document_url": f"{portal_url()}{_document_path(obj)}",
+            "activation_url": ensure_document_access(owner, recipient),
+            "activation_hours": INVITE_HOURS,
             "attachments": [(filename, builder(obj), "application/pdf")],
         }
 
     transaction.on_commit(lambda: notifications.deliver_in_background(notification.pk, _extra))
     return notification
+
+
+def quote_recipient(quote: Quote) -> str | None:
+    """Devis issu d'une demande : il va à la personne qui l'a faite ; sinon à l'e-mail de la fiche."""
+    contact = quote.quote_request.contact if quote.quote_request_id else None
+    return (contact.email if contact else None) or quote.client.email
+
+
+def portal_warning(quote: Quote) -> str | None:
+    """Alerte pour le commercial : le destinataire du devis ne pourra pas ouvrir l'espace client."""
+    from portal.accounts import access_conflict  # import tardif : évite un cycle quotes <-> portal
+
+    return access_conflict(quote.client, quote_recipient(quote))
 
 
 @transaction.atomic
@@ -419,7 +441,7 @@ def send_quote(quote_id, *, user, request) -> tuple[Quote, bool]:
         QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.DEVIS_ENVOYE)
     # Devis issu d'une demande : il va à la personne qui l'a faite, à son nom.
     contact = quote.quote_request.contact if quote.quote_request_id else None
-    recipient = (contact.email if contact else None) or quote.client.email
+    recipient = quote_recipient(quote)
     emailed = bool(recipient)
     if emailed:
         _queue_document_email(
@@ -601,4 +623,5 @@ def create_quote_from_visitor_request(reference: str, data: dict, *, user, reque
                            "ouvrez la commande pour composer le plan média.") from exc
         raise
     QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.DEVIS_EN_PREPARATION)
+    quote.requester_access, quote.requester_warning = project.requester_access, project.requester_warning
     return quote, skipped

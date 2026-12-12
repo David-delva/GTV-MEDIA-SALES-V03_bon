@@ -4,7 +4,9 @@
   ou de même nom) ou à un client créé à partir de l'annonceur et du contact ;
 * le projet reprend le brief (dates, budget) et le plan du visiteur devient la première
   simulation enregistrée (prix relus dans la grille active ; options disparues ignorées) ;
-* la demande passe « En qualification » et pointe vers le projet.
+* la demande passe « En qualification » et pointe vers le projet ;
+* le demandeur est invité dans l'espace client de la fiche (GTV vient de valider l'entreprise) :
+  invitation à activer son accès, ou « accès accordé » s'il a déjà un compte.
 """
 
 from datetime import date
@@ -70,9 +72,37 @@ def _resolve_client(qr: QuoteRequest, client_id) -> tuple[Client, bool]:
     return client, True
 
 
+# Refus de l'invitation -> code renvoyé au commercial (la transformation, elle, aboutit).
+_INVITE_REFUSALS = {
+    "ALREADY_MEMBER": "member",                 # c'est déjà le compte de cette entreprise
+    "PORTAL_USER_DISABLED": "disabled",         # personne désactivée
+    "CLIENT_HAS_ACCOUNT": "company_has_account",  # l'entreprise a déjà un autre compte
+    "EMAIL_USED_ELSEWHERE": "email_elsewhere",  # l'adresse est le compte d'une autre entreprise
+}
+
+
+def invite_requester(client: Client, email: str | None, full_name: str, *, user, request) -> tuple[str, str | None]:
+    """Ouvre l'espace client au demandeur (une entreprise = un compte, une adresse = une entreprise).
+    Retourne ``(code, alerte pour le commercial)`` : ``invited`` (e-mail envoyé), ``none`` (pas
+    d'e-mail) ou l'un des refus de ``_INVITE_REFUSALS``."""
+    from portal import accounts  # import tardif : portal importe quotes, qui importe api
+
+    if not email:
+        return "none", None
+    try:
+        accounts.invite(client, email, full_name or "", staff=user, request=request)
+    except AppError as exc:
+        if exc.code not in _INVITE_REFUSALS:
+            raise
+        code = _INVITE_REFUSALS[exc.code]
+        return code, (None if code == "member" else exc.message)
+    return "invited", None
+
+
 @transaction.atomic
 def convert_visitor_request(reference: str, data: dict, *, user, request) -> tuple[Project, int]:
-    """Retourne ``(projet, nombre de lignes du plan ignorées)``."""
+    """Retourne ``(projet, nombre de lignes du plan ignorées)``. ``projet.requester_access`` et
+    ``projet.requester_warning`` portent le résultat de l'invitation du demandeur (``invite_requester``)."""
     qr = get_object_or_404(
         QuoteRequest.objects.select_for_update(of=("self",)).select_related("advertiser", "contact"),
         reference=reference, deleted_at__isnull=True,
@@ -130,9 +160,12 @@ def convert_visitor_request(reference: str, data: dict, *, user, request) -> tup
     if lines:
         save_simulation(project.id, {"lines": lines, "label": f"Plan du visiteur ({qr.reference})"},
                         user=user, request=request)
+    project.requester_access, project.requester_warning = invite_requester(
+        client, qr.contact.email, qr.contact.full_name, user=user, request=request)
     write_audit(
         "VISITOR_REQUEST_CONVERTED", entity="quote_request", entity_id=qr.id, user=user, request=request,
         after={"reference": qr.reference, "project": project.reference, "client": client.name,
-               "client_created": created, "plan_lines": len(lines), "skipped": skipped},
+               "client_created": created, "plan_lines": len(lines), "skipped": skipped,
+               "requester_access": project.requester_access},
     )
     return project, skipped

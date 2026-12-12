@@ -7,6 +7,9 @@ import { Fcfa, PhoneInput } from '../components/ui/FormInputs';
 import { fullNameError, phoneError } from '../utils/validation';
 import { fcfa } from '../utils/salesFormat';
 import { ApiError, visitorApi } from '../services/api';
+import { portalApi } from '../services/salesApi';
+import type { PortalMeDto } from '../services/salesApi';
+import { clearDraft, loadDraft, saveDraft } from '../utils/campaignDraft';
 import { catalogChannelName, catalogDaypartName, catalogProductName } from '../utils/catalogDisplay';
 import { CATEGORY_LABELS, CATEGORY_ORDER, OBJECTIVES } from '../utils/campaignOptions';
 import { needsPeriod } from '../utils/slots';
@@ -61,12 +64,15 @@ const optionKey = (line: Pick<VisitorCatalogLine, 'formatId' | 'daypart' | 'chan
 
 export function VisitorCampaignPage() {
   const navigate = useNavigate();
+  const [draft] = useState(loadDraft);
   const [catalog, setCatalog] = useState<VisitorCatalogDto | null>(null);
-  const [brief, setBrief] = useState<BriefState>(EMPTY_BRIEF);
+  const [brief, setBrief] = useState<BriefState>(draft?.brief ?? EMPTY_BRIEF);
   const [contact, setContact] = useState<ContactState>(EMPTY_CONTACT);
-  const [message, setMessage] = useState('');
-  const [selected, setSelected] = useState<Record<string, number>>({});
-  const [screens, setScreens] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState(draft?.message ?? '');
+  const [selected, setSelected] = useState<Record<string, number>>(draft?.quantities ?? {});
+  const [screens, setScreens] = useState<Record<string, string>>(draft?.breaks ?? {});
+  // Personne connectée à l'espace client : la demande part depuis son compte (pas de coordonnées).
+  const [member, setMember] = useState<PortalMeDto | null>(null);
   const [activeCategory, setActiveCategory] = useState('TOUT');
   const [productSearch, setProductSearch] = useState('');
   const [scores, setScores] = useState<ScoredOptionDto[]>([]);
@@ -88,6 +94,22 @@ export function VisitorCampaignPage() {
       .finally(() => { if (active) setLoadingCatalog(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    portalApi.me()
+      .then(({ data }) => { if (active && !data.preview && data.user) setMember(data); })
+      .catch(() => { /* pas de session : parcours visiteur */ });
+    return () => { active = false; };
+  }, []);
+
+  // Brouillon conservé dans l'onglet : rechargement et aller-retour par la connexion sans perte.
+  useEffect(() => {
+    saveDraft({ quantities: selected, breaks: screens, brief, message });
+  }, [selected, screens, brief, message]);
+
+  const steps = member ? ['Découvrir', 'Brief', 'Récapitulatif'] : ['Découvrir', 'Brief', 'Coordonnées', 'Récapitulatif'];
+  const stepIndex = member && step === 4 ? 3 : step;
 
   const selectedLines = useMemo(() => {
     if (!catalog) return [];
@@ -202,7 +224,7 @@ export function VisitorCampaignPage() {
       setStep(2);
       return;
     }
-    if (!contact.companyName.trim() || !contact.fullName.trim() || !contact.email.trim()) {
+    if (!member && (!contact.companyName.trim() || !contact.fullName.trim() || !contact.email.trim())) {
       setError('Renseignez votre organisation, votre nom et votre adresse e-mail.');
       setStep(3);
       return;
@@ -238,12 +260,30 @@ export function VisitorCampaignPage() {
     };
 
     try {
+      if (member) {
+        const { contact: _ignored, ...portalPayload } = payload;
+        const { data } = await portalApi.createRequest(portalPayload);
+        clearDraft();
+        navigate('/espace-client?tab=demandes', {
+          replace: true,
+          state: { notice: `Votre demande ${data.reference} a été envoyée à GTV : suivez-la ici.` },
+        });
+        return;
+      }
       const { data } = await visitorApi.submit(payload);
+      clearDraft();
       navigate(`/demande/${encodeURIComponent(data.trackingToken)}`, {
         replace: true,
         state: { reference: data.reference },
       });
     } catch (err) {
+      if (member && err instanceof ApiError && err.status === 401) {
+        // Session expirée pendant le parcours : on bascule en visiteur, la sélection est conservée.
+        setMember(null);
+        setError('Votre session de l’espace client a expiré : reconnectez-vous, ou renseignez vos coordonnées pour envoyer sans compte.');
+        setStep(3);
+        return;
+      }
       setSlotFull(err instanceof ApiError && err.code === 'SLOT_FULL');
       setError(err instanceof Error ? err.message : 'La demande n’a pas pu être envoyée.');
     } finally {
@@ -264,26 +304,45 @@ export function VisitorCampaignPage() {
               Construisons votre prochaine campagne.
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/80 sm:text-base">
-              Découvrez les formats proposés dans notre catalogue, composez une première sélection et partagez votre brief. Un commercial GTV reviendra vers vous pour confirmer les options et préparer un devis.
+              {member
+                ? 'Composez votre sélection et partagez votre brief : votre commercial GTV vous répond par un devis, que vous retrouverez dans votre espace client.'
+                : 'Découvrez les formats proposés dans notre catalogue, composez une première sélection et partagez votre brief. Un commercial GTV reviendra vers vous pour confirmer les options et préparer un devis, puis vous ouvrira votre espace client pour le suivre.'}
             </p>
-            <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">Sans compte</span>
+            <div className="mt-6 flex flex-wrap items-center gap-2 text-xs font-semibold">
+              {member ? (
+                <span className="inline-flex items-center gap-2 rounded-full border border-gtv-green/40 bg-gtv-green/20 px-3 py-1.5">
+                  <span className="h-2 w-2 rounded-full bg-gtv-green" aria-hidden="true" />
+                  Connecté · {member.user?.fullName.split(' ')[0] || member.user?.email} — {member.client.name}
+                </span>
+              ) : (
+                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">Sans compte</span>
+              )}
               <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">Tarifs indicatifs</span>
               <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5">Demande sans engagement</span>
+              {!member && (
+                <Link to="/espace-client/connexion?next=%2Fcampagne" className="ml-1 text-gtv-yellow underline-offset-4 hover:underline">
+                  Déjà client ? Se connecter →
+                </Link>
+              )}
             </div>
+            {member && (
+              <p className="mt-3 text-xs text-white/70">
+                Votre demande sera envoyée au nom de {member.client.name} et apparaîtra dans « Demandes » de votre espace client.
+              </p>
+            )}
           </div>
         </section>
 
-        <div className="mt-6" aria-label={`Étape ${step} sur 4`}>
+        <div className="mt-6" aria-label={`Étape ${stepIndex} sur ${steps.length}`}>
           <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-400">
             <span>Votre parcours annonceur</span>
-            <span>Étape {step} sur 4</span>
+            <span>Étape {stepIndex} sur {steps.length}</span>
           </div>
-          <div className="grid grid-cols-4 gap-2">
-            {['Découvrir', 'Brief', 'Coordonnées', 'Récapitulatif'].map((label, index) => (
+          <div className={`grid gap-2 ${steps.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
+            {steps.map((label, index) => (
               <div key={label}>
-                <div className={`h-1.5 rounded-full ${index + 1 <= step ? 'bg-brand-600' : 'bg-slate-200'}`} />
-                <p className={`mt-2 hidden text-2xs font-semibold sm:block ${index + 1 === step ? 'text-brand-600' : 'text-slate-400'}`}>
+                <div className={`h-1.5 rounded-full ${index + 1 <= stepIndex ? 'bg-brand-600' : 'bg-slate-200'}`} />
+                <p className={`mt-2 hidden text-2xs font-semibold sm:block ${index + 1 === stepIndex ? 'text-brand-600' : 'text-slate-400'}`}>
                   {label}
                 </p>
               </div>
@@ -399,10 +458,10 @@ export function VisitorCampaignPage() {
               <button
                 type="button"
                 disabled={loadingCatalog || !brief.objective || missingPeriod || scoring}
-                onClick={() => { setError(null); setStep(3); }}
+                onClick={() => { setError(null); if (member) void runScoring(); else setStep(3); }}
                 className="h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Continuer vers mes coordonnées
+                {member ? (scoring ? 'Analyse de votre sélection…' : 'Voir le récapitulatif') : 'Continuer vers mes coordonnées'}
               </button>
             </div>
           </section>
@@ -660,7 +719,7 @@ export function VisitorCampaignPage() {
         {step === 4 && (
           <section className="surface-card mt-6 p-5 sm:p-7">
             <SectionHeading
-              number="04"
+              number={member ? '03' : '04'}
               title="Récapitulatif de votre demande"
               description="Vérifiez toutes les informations avant de transmettre votre demande."
             />
@@ -680,15 +739,30 @@ export function VisitorCampaignPage() {
               </p>
             )}
 
-            <RecapBlock title="Vos coordonnées" onEdit={() => setStep(3)} rows={[
-              ['Organisation', contact.companyName],
-              ['Nom complet', contact.fullName],
-              ['Adresse e-mail', contact.email],
-              ['Téléphone', contact.phone],
-              ['Ville', contact.city],
-              ['Précisions sur votre besoin', message],
-              ['Informations commerciales', contact.consentMarketing ? 'Acceptées' : 'Non acceptées'],
-            ]} />
+            {member ? (
+              <div className="mt-6 rounded-xl border border-gtv-green/30 bg-gtv-green/5 p-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Envoyée depuis votre espace client</h3>
+                <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div><dt className="text-2xs font-semibold text-slate-400">Entreprise</dt><dd className="text-sm font-semibold text-slate-800">{member.client.name}</dd></div>
+                  <div><dt className="text-2xs font-semibold text-slate-400">Demandeur</dt><dd className="break-words text-sm font-semibold text-slate-800">{member.user?.fullName || member.user?.email}</dd></div>
+                </dl>
+                <label className="mt-4 block text-xs font-semibold text-slate-600">
+                  <span className="mb-2 flex items-center gap-2">Précisions sur votre besoin <span className="font-normal text-slate-400">Facultatif</span></span>
+                  <textarea className="form-control min-h-24 resize-y" maxLength={2000} value={message} rows={3}
+                    onChange={(event) => setMessage(event.target.value)} placeholder="Décrivez brièvement votre campagne ou vos questions." />
+                </label>
+              </div>
+            ) : (
+              <RecapBlock title="Vos coordonnées" onEdit={() => setStep(3)} rows={[
+                ['Organisation', contact.companyName],
+                ['Nom complet', contact.fullName],
+                ['Adresse e-mail', contact.email],
+                ['Téléphone', contact.phone],
+                ['Ville', contact.city],
+                ['Précisions sur votre besoin', message],
+                ['Informations commerciales', contact.consentMarketing ? 'Acceptées' : 'Non acceptées'],
+              ]} />
+            )}
 
             <div className="mt-6 flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Votre sélection</h3>
@@ -742,11 +816,11 @@ export function VisitorCampaignPage() {
             </div>
 
             <div className="mt-7 flex flex-col-reverse justify-between gap-3 sm:flex-row">
-              <button type="button" onClick={() => setStep(3)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                Retour aux coordonnées
+              <button type="button" onClick={() => setStep(member ? 2 : 3)} className="h-11 rounded-lg border border-slate-200 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                {member ? 'Retour au brief' : 'Retour aux coordonnées'}
               </button>
               <button type="button" disabled={submitting} onClick={() => void submitRequest()} className="h-11 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800 disabled:cursor-wait disabled:opacity-60">
-                {submitting ? 'Envoi en cours…' : 'Envoyer ma demande de devis'}
+                {submitting ? 'Envoi en cours…' : member ? `Envoyer au nom de ${member.client.name}` : 'Envoyer ma demande de devis'}
               </button>
             </div>
           </section>

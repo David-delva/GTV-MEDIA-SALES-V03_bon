@@ -83,9 +83,10 @@ export function QuotesPage() {
       throw err;
     }
     setFullMessage(null);
-    return data.emailSent
+    const sent = data.emailSent
       ? `Devis ${q.reference} envoyé à ${q.clientEmail} avec son PDF.`
       : `Devis ${q.reference} marqué comme envoyé (pas d’e-mail sur la fiche client : remettez le PDF en main propre).`;
+    return data.portalWarning ? `${sent} Attention, espace client : ${data.portalWarning}` : sent;
   });
 
   const remove = async (q: QuoteDto) => {

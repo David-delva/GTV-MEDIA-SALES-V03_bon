@@ -34,3 +34,15 @@ class PublicReadThrottle(ClientIPThrottle):
 
 class PortalLoginThrottle(ClientIPThrottle):
     scope = "portal_login"
+
+
+class PortalOtpThrottle(ClientIPThrottle):
+    """Vérification et renvoi du code de connexion reçu par e-mail."""
+
+    scope = "portal_otp"
+
+
+class PortalResetThrottle(ClientIPThrottle):
+    """Mot de passe oublié, réinitialisation et activation d'un compte."""
+
+    scope = "portal_reset"

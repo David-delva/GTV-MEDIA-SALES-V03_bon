@@ -43,6 +43,75 @@ const STATUS_LABELS: Record<string, { label: string; tone: string; description: 
   },
 };
 
+type Access = 'none' | 'invited' | 'active';
+
+const STUDIED = ['EN_QUALIFICATION', 'EN_ATTENTE_CLIENT', 'DEVIS_EN_PREPARATION', 'DEVIS_ENVOYE', 'CLOS'];
+
+/** Frise du chemin annonceur : demande → étude → espace client → devis. */
+function Journey({ status, access }: { status: string; access: Access }) {
+  const steps = [
+    { label: 'Demande reçue', done: true },
+    { label: 'Étude par un commercial', done: STUDIED.includes(status) },
+    { label: 'Espace client ouvert', done: access !== 'none' },
+    { label: 'Devis disponible', done: status === 'DEVIS_ENVOYE' },
+  ];
+  const current = steps.findIndex((item) => !item.done);
+  return (
+    <ol className="mt-5 grid gap-3 sm:grid-cols-4" aria-label="Avancement de votre demande">
+      {steps.map((item, index) => (
+        <li key={item.label} className="flex items-center gap-3 sm:block">
+          <div className={`h-1.5 w-10 shrink-0 rounded-full sm:w-auto ${item.done ? 'bg-gtv-green' : index === current ? 'bg-brand-600/40' : 'bg-slate-200'}`} />
+          <p className={`text-xs font-semibold sm:mt-2 ${item.done ? 'text-slate-800' : index === current ? 'text-brand-600' : 'text-slate-400'}`}>
+            {item.done ? '✓ ' : ''}{item.label}
+          </p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function PortalAccessCard({ access }: { access: Access }) {
+  if (access === 'active') {
+    return (
+      <section className="mt-5 rounded-xl border border-gtv-green/30 bg-gtv-green/5 p-5">
+        <h2 className="text-sm font-semibold text-slate-800">Votre espace client est actif</h2>
+        <p className="mt-1 text-sm leading-6 text-slate-600">
+          Connectez-vous pour suivre cette demande, consulter vos devis et factures et échanger avec votre commercial.
+        </p>
+        <Link to="/espace-client/connexion" className="btn-primary mt-3 inline-block">Accéder à mon espace client</Link>
+      </section>
+    );
+  }
+  if (access === 'invited') {
+    return (
+      <section className="mt-5 rounded-xl border border-gtv-blue-light/30 bg-gtv-blue-light/10 p-5">
+        <h2 className="text-sm font-semibold text-slate-800">Activez votre espace client</h2>
+        <p className="mt-1 text-sm leading-6 text-slate-600">
+          Votre commercial a pris en charge votre demande et vous a envoyé une invitation par e-mail. Ouvrez-la pour choisir
+          votre mot de passe (pensez à vérifier vos courriers indésirables). Le lien est valable 72 heures.
+        </p>
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Lien expiré ? Utilisez « Mot de passe oublié » sur la page de connexion avec la même adresse.
+        </p>
+        <Link to="/espace-client/connexion" className="btn-secondary mt-3 inline-block">Page de connexion</Link>
+      </section>
+    );
+  }
+  return (
+    <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 className="text-sm font-semibold text-slate-800">Et ensuite ?</h2>
+      <p className="mt-1 text-sm leading-6 text-slate-600">
+        Dès qu’un commercial prend en charge votre demande, vous recevez par e-mail une invitation pour créer votre accès
+        à l’espace client : vous y suivrez vos devis, vos factures et vos paiements.
+      </p>
+      <p className="mt-2 text-xs text-slate-500">
+        Vous avez déjà un compte ?{' '}
+        <Link to="/espace-client/connexion" className="font-semibold text-brand-600 hover:underline">Connectez-vous</Link>
+      </p>
+    </section>
+  );
+}
+
 const OBJECTIVE_LABELS: Record<string, string> = {
   NOTORIETE: 'Faire connaître ma marque',
   TRAFIC: 'Générer du trafic',
@@ -115,14 +184,8 @@ export function VisitorRequestTrackingPage() {
             <p className="mt-3 text-xs leading-5 text-slate-500">
               Conservez l’adresse de cette page pour revenir consulter le suivi.
             </p>
-            <section className="mt-5 rounded-xl border border-gtv-green/30 bg-gtv-green/5 p-5">
-              <h2 className="text-sm font-semibold text-slate-800">Votre espace client est ouvert</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                Un e-mail contenant un lien de connexion vient d’être envoyé à l’adresse saisie dans votre demande.
-                Ensuite, connectez-vous avec un mot de passe (bouton « Générer un mot de passe ») pour suivre vos devis et factures.
-              </p>
-              <Link to="/espace-client/connexion" className="btn-primary mt-3 inline-block">Accéder à mon espace client</Link>
-            </section>
+            <Journey status={request.status} access={request.portalAccess ?? 'none'} />
+            <PortalAccessCard access={request.portalAccess ?? 'none'} />
 
             <section className="surface-card mt-5 p-5">
               <h2 className="text-sm font-semibold text-slate-800">Résumé de votre brief</h2>

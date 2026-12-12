@@ -1,17 +1,28 @@
 """Espace client (R5, R6).
 
+Comptes de l'espace client (``portal.models.PortalUser``), distincts des comptes GTV ; services dans
+``portal.accounts``. Une entreprise = un compte ; une adresse e-mail = un compte = une entreprise.
+
 Connexion (sans session requise) :
-    POST /api/portal/login-request   {email}  -> 202 toujours (n'indique pas si l'adresse est connue)
-    POST /api/portal/login           {token}  -> ouvre la session de l'espace client
-    POST /api/portal/password-request {email}  -> 202 toujours ; envoie un mot de passe par e-mail
-    POST /api/portal/login-password   {email, password}
-    POST /api/portal/logout                    -> 204
+    POST /api/portal/login                {email, password} -> {step: otp|done}
+    POST /api/portal/otp/verify           {code, remember}  -> {step: done}
+    POST /api/portal/otp/resend                             -> 204 (429 avant 60 s)
+    GET  /api/portal/activate/:token      invitation valide ? / POST {password, fullName}
+    POST /api/portal/password/forgot      {email}           -> 202 toujours
+    POST /api/portal/password/reset/:token {password}
+    POST /api/portal/logout                                 -> 204
+
+Mon compte (personne connectée) :
+    GET/PATCH /api/portal/account                profil, appareils, sessions, journal
+    POST      /api/portal/account/password       {currentPassword, newPassword}
+    DELETE    /api/portal/account/devices/:id    retirer un appareil de confiance
+    POST      /api/portal/account/sessions       déconnecter les autres sessions
+    DELETE    /api/portal/account/sessions/:id
 
 Espace (session client obligatoire, sinon 401) :
     GET   /api/portal/me                       entreprise + synthèse
     GET   /api/portal/updates                  empreintes pour la mise à jour en direct
     PATCH /api/portal/company                  coordonnées de facturation, consentement
-    POST  /api/portal/password                 {currentPassword, newPassword} -> 204
     GET   /api/portal/quotes                   devis reçus
     GET   /api/portal/quotes/:id               détail
     POST  /api/portal/quotes/:id/decision      {decision: ACCEPT|REFUSE, reason}
@@ -29,16 +40,17 @@ Espace (session client obligatoire, sinon 401) :
 Côté GTV :
     GET   /api/messages/threads                fils de discussion (ADMIN, COMMERCIAL)
     GET   /api/clients/:id/messages  /  POST   fil d'une entreprise (+ notes internes)
+    GET   /api/clients/:id/portal-users  /  POST  le compte de l'entreprise (voir ``staff_views``)
 """
 
 from decimal import Decimal
 
-from django.contrib.auth.hashers import check_password
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError as DjangoValidationError
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -58,7 +70,7 @@ from billing.serializers import (
 )
 from core.audit import write_audit
 from core.drf.permissions import HasRole
-from core.drf.throttling import PortalLoginThrottle
+from core.drf.throttling import PortalLoginThrottle, PortalOtpThrottle, PortalResetThrottle
 from core.errors import AppError
 from crm.models import Client, Contact
 from crm.serializers import ClientDetailSerializer, PortalCompanyUpdateSerializer
@@ -69,8 +81,23 @@ from quotes.models import Message, Quote
 from quotes.serializers import PortalQuoteSerializer, QuoteDecisionSerializer
 from quotes.views import pdf_response
 
-from . import access, services
-from .auth import IsPortalClient, PortalAuthentication, close_session, enforce_csrf, open_session
+from . import accounts, services
+from .auth import (
+    IDLE_MINUTES,
+    MAX_HOURS,
+    IsPortalClient,
+    IsPortalMember,
+    PortalAuthentication,
+    clear_pending,
+    close_session,
+    enforce_csrf,
+    get_pending,
+    open_preview,
+    open_session,
+    session_principal,
+    set_pending,
+)
+from .models import PortalToken, PortalUser
 
 
 class PortalView(APIView):
@@ -89,79 +116,163 @@ class PublicPortalView(APIView):
 
 # ── connexion ────────────────────────────────────────────────────────────────
 
-class LoginRequestSerializer(serializers.Serializer):
-    email = serializers.EmailField(max_length=150)
+def _safe_next(value: str) -> str:
+    """Page à rouvrir après connexion : chemin interne de l'espace client, ou le parcours campagne."""
+    value = (value or "").strip()
+    if "//" in value:
+        return ""
+    return value if value.startswith("/espace-client") or value == "/campagne" else ""
+
+
+def _after_auth(request, user, next_url: str = "") -> dict:
+    """Identité prouvée : ouvre la session sur l'entreprise du compte (une seule)."""
+    found = accounts.companies(user)
+    clear_pending(request._request)
+    if not found:  # accès retiré entre-temps
+        raise AppError(403, "PORTAL_ACCESS_DISABLED", "Votre accès à l'espace client est désactivé : contactez GTV.")
+    portal_session = accounts.start_session(user, found[0], request=request)
+    open_session(request._request, portal_session)
+    return {"step": "done", "next": next_url, "client": {"id": str(found[0].id), "name": found[0].name}}
+
+
+def _mask(email: str) -> str:
+    local, _, domain = email.partition("@")
+    return f"{local[:2]}{'•' * max(1, len(local) - 2)}@{domain}"
 
 
 class LoginSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=200)
-
-
-class PortalLoginRequestView(PublicPortalView):
-    throttle_classes = [PortalLoginThrottle]
-
-    def post(self, request):
-        serializer = LoginRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        services.request_login_links(serializer.validated_data["email"], request=request)
-        return Response(
-            {"message": "Si cette adresse est enregistrée chez GTV, un lien de connexion vient de lui être envoyé."},
-            status=202,
-        )
+    email = serializers.EmailField(max_length=150)
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
+    next = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
 
 
 class PortalLoginView(PublicPortalView):
+    """Étape 1 : e-mail + mot de passe. Appareil de confiance -> session ; sinon code e-mail."""
+
     throttle_classes = [PortalLoginThrottle]
 
     def post(self, request):
         enforce_csrf(request._request)  # pas de connexion forcée depuis un site tiers
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        client = services.consume_login_token(serializer.validated_data["token"])
-        if client is None:
-            raise AppError(400, "INVALID_LINK", "Ce lien de connexion est invalide, déjà utilisé ou expiré.")
-        open_session(request._request, client)
-        write_audit("PORTAL_LOGIN", entity="client", entity_id=client.id, request=request)
-        return Response({"client": {"id": client.id, "name": client.name}})
+        data = serializer.validated_data
+        clear_pending(request._request)
+        user = accounts.authenticate(data["email"], data["password"], request=request)
+        next_url = _safe_next(data["next"])
+        if accounts.trusted_device(user, request.COOKIES.get(accounts.DEVICE_COOKIE)):
+            return Response(_after_auth(request, user, next_url))
+        set_pending(request._request, user, "otp", next_url)
+        accounts.send_otp(user, request=request, force=True)
+        return Response({"step": "otp", "email": _mask(user.email), "minutes": accounts.OTP_MINUTES})
 
 
-class PortalPasswordRequestView(PublicPortalView):
-    throttle_classes = [PortalLoginThrottle]
-
-    def post(self, request):
-        serializer = LoginRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        services.request_passwords(serializer.validated_data["email"], request=request)
-        return Response(
-            {"message": "Si cette adresse est enregistrée chez GTV, un mot de passe vient de lui être envoyé."},
-            status=202,
-        )
+class OtpSerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^\s*\d{6}\s*$", error_messages={"invalid": "Saisissez les 6 chiffres reçus."})
+    remember = serializers.BooleanField(required=False, default=False)
 
 
-class PasswordLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField(max_length=150)
-    password = serializers.CharField(max_length=128, trim_whitespace=False)
+def _pending_or_error(request, step: str):
+    user, next_url = get_pending(request._request, step)
+    if user is None:
+        raise AppError(400, "LOGIN_EXPIRED", "La connexion a expiré : saisissez de nouveau vos identifiants.")
+    return user, next_url
 
 
-class PortalPasswordLoginView(PublicPortalView):
-    throttle_classes = [PortalLoginThrottle]
+class PortalOtpVerifyView(PublicPortalView):
+    """Étape 2 : code reçu par e-mail ; « se souvenir de cet appareil » pose le cookie."""
+
+    throttle_classes = [PortalOtpThrottle]
 
     def post(self, request):
         enforce_csrf(request._request)
-        serializer = PasswordLoginSerializer(data=request.data)
+        serializer = OtpSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, next_url = _pending_or_error(request, "otp")
+        accounts.verify_otp(user, serializer.validated_data["code"], request=request)
+        device_token = accounts.remember_device(user, request=request) if serializer.validated_data["remember"] else None
+        response = Response(_after_auth(request, user, next_url))
+        if device_token:
+            accounts.set_device_cookie(response, device_token)
+        return response
+
+
+class PortalOtpResendView(PublicPortalView):
+    throttle_classes = [PortalOtpThrottle]
+
+    def post(self, request):
+        enforce_csrf(request._request)
+        user, _ = _pending_or_error(request, "otp")
+        if not accounts.send_otp(user, request=request):
+            raise AppError(429, "OTP_TOO_SOON", f"Patientez {accounts.OTP_RESEND_SECONDS} secondes avant de redemander un code.")
+        return Response({"sent": True}, status=202)
+
+
+class TokenPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
+    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+
+
+class PortalActivateView(PublicPortalView):
+    """Lien d'invitation : la personne choisit son mot de passe ; son e-mail est alors vérifié."""
+
+    throttle_classes = [PortalResetThrottle]
+
+    def get(self, request, token):
+        user = accounts.peek_token(token, PortalToken.Purpose.INVITE)
+        if user is None:
+            raise AppError(400, "INVALID_LINK", "Ce lien est invalide, déjà utilisé ou expiré.")
+        company = accounts.companies(user)
+        return Response({"email": user.email, "full_name": user.full_name,
+                         "company": company[0].name if company else None})
+
+    def post(self, request, token):
+        enforce_csrf(request._request)
+        serializer = TokenPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        client = access.login_with_password(data["email"], data["password"].strip())
-        if client is None:
-            raise AppError(400, "INVALID_CREDENTIALS", "Adresse e-mail ou mot de passe incorrect.")
-        open_session(request._request, client)
-        write_audit("PORTAL_LOGIN", entity="client", entity_id=client.id, request=request,
-                    after={"method": "password"})
-        return Response({"client": {"id": client.id, "name": client.name}})
+        user = accounts.activate(token, data["password"], data["full_name"], request=request)
+        return Response(_after_auth(request, user))
+
+
+class ForgotSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=150)
+
+
+class PortalForgotPasswordView(PublicPortalView):
+    throttle_classes = [PortalResetThrottle]
+
+    def post(self, request):
+        enforce_csrf(request._request)
+        serializer = ForgotSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        accounts.request_reset(serializer.validated_data["email"], request=request)
+        return Response({"message": "Si cette adresse a un accès, un lien de réinitialisation vient de lui être envoyé."},
+                        status=202)
+
+
+class PortalResetPasswordView(PublicPortalView):
+    throttle_classes = [PortalResetThrottle]
+
+    def get(self, request, token):
+        user = accounts.peek_token(token, PortalToken.Purpose.RESET)
+        if user is None:
+            raise AppError(400, "INVALID_LINK", "Ce lien est invalide, déjà utilisé ou expiré.")
+        return Response({"email": user.email})
+
+    def post(self, request, token):
+        enforce_csrf(request._request)
+        serializer = TokenPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        accounts.reset_password(token, serializer.validated_data["password"], request=request)
+        return Response(status=204)
 
 
 class PortalLogoutView(PublicPortalView):
     def post(self, request):
+        principal = session_principal(request._request)
+        if principal is not None and principal.portal_session is not None:
+            principal.portal_session.revoked_at = timezone.now()
+            principal.portal_session.save(update_fields=["revoked_at"])
         close_session(request._request)
         return Response(status=204)
 
@@ -190,9 +301,13 @@ class PortalMeView(PortalView):
         manager = self.client.account_manager
         contact = ({"name": manager.name, "email": manager.email}
                    if manager is not None and manager.is_active else None)
-        return Response({"client": ClientDetailSerializer(self.client).data, "summary": _summary(self.client),
-                         "has_password": bool(self.client.password_hash), "preview": self.request.user.preview,
-                         "account_manager": contact})
+        person = request.user.portal_user
+        return Response({
+            "client": ClientDetailSerializer(self.client).data, "summary": _summary(self.client),
+            "preview": request.user.preview, "account_manager": contact,
+            "user": ({"id": str(person.id), "email": person.email, "full_name": person.full_name}
+                     if person else None),
+        })
 
 
 class PortalUpdatesView(PortalView):
@@ -209,38 +324,103 @@ class PortalCompanyView(PortalView):
         return Response(ClientDetailSerializer(client).data)
 
 
+# ── mon compte (la personne connectée) ───────────────────────────────────────
+
+class AccountView(PortalView):
+    permission_classes = [IsPortalMember]
+
+    @property
+    def person(self):
+        return self.request.user.portal_user
+
+
+class AccountUpdateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150, required=False)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
+
+class PortalAccountView(AccountView):
+    def get(self, request):
+        person, current = self.person, request.user.portal_session
+        now = timezone.now()
+        devices = person.devices.filter(revoked_at__isnull=True, expires_at__gt=now).order_by("-last_used_at")
+        sessions = (person.sessions.filter(revoked_at__isnull=True,
+                                           created_at__gt=now - timedelta(hours=MAX_HOURS),
+                                           last_seen_at__gt=now - timedelta(minutes=IDLE_MINUTES))
+                    .select_related("client").order_by("-last_seen_at"))
+        return Response({
+            "profile": {"email": person.email, "full_name": person.full_name, "phone": person.phone,
+                        "password_changed_at": person.password_changed_at, "last_login_at": person.last_login_at},
+            "devices": [{"id": str(d.id), "label": d.label, "created_at": d.created_at, "last_used_at": d.last_used_at,
+                         "expires_at": d.expires_at} for d in devices],
+            "sessions": [{"id": str(x.id), "label": accounts.device_label(x.user_agent), "ip": x.ip,
+                          "company": x.client.name, "created_at": x.created_at, "last_seen_at": x.last_seen_at,
+                          "current": x.id == current.id} for x in sessions],
+            "events": [{"outcome": e.outcome, "label": e.get_outcome_display(), "ip": e.ip,
+                        "device": accounts.device_label(e.user_agent), "created_at": e.created_at}
+                       for e in person.events.all()[:20]],
+        })
+
+    def patch(self, request):
+        serializer = AccountUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        person = self.person
+        for field, value in serializer.validated_data.items():
+            setattr(person, field, value.strip())
+        if not person.full_name:
+            raise AppError(400, "VALIDATION_ERROR", "Indiquez votre nom.")
+        person.save(update_fields=["full_name", "phone"])
+        return Response({"email": person.email, "full_name": person.full_name, "phone": person.phone})
+
+
 class PasswordChangeSerializer(serializers.Serializer):
-    current_password = serializers.CharField(max_length=128, trim_whitespace=False, required=False,
-                                             allow_blank=True)
+    current_password = serializers.CharField(max_length=128, trim_whitespace=False)
     new_password = serializers.CharField(max_length=128, trim_whitespace=False)
 
-    def validate_new_password(self, value):
-        if value != value.strip():
-            raise serializers.ValidationError("Le mot de passe ne doit pas commencer ou finir par une espace.")
-        try:
-            validate_password(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(list(exc.messages)) from None
-        return value
 
-
-class PortalPasswordView(PortalView):
-    """Définit ou modifie le mot de passe ; l'actuel est exigé s'il y en a un."""
+class PortalPasswordView(AccountView):
+    """Change le mot de passe ; les autres sessions de la personne sont fermées."""
 
     def post(self, request):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        client = self.client
-        if client.password_hash:
-            if access.is_locked(client):
-                raise AppError(429, "TOO_MANY_ATTEMPTS", "Trop de tentatives : réessayez dans 15 minutes.")
-            if not check_password(data.get("current_password", ""), client.password_hash):
-                access.register_failure(client)
-                raise AppError(400, "WRONG_PASSWORD", "Le mot de passe actuel est incorrect.")
-        access.set_password(client, data["new_password"])
-        write_audit("PORTAL_PASSWORD_CHANGED", entity="client", entity_id=client.id, request=request)
+        accounts.change_password(self.person, data["current_password"], data["new_password"],
+                                 keep_session_id=request.user.portal_session.id, request=request)
         return Response(status=204)
+
+
+class PortalDeviceView(AccountView):
+    def delete(self, request, device_id):
+        if not accounts.revoke_devices(self.person, device_id):
+            raise AppError(404, "NOT_FOUND", "Appareil introuvable.")
+        return Response(status=204)
+
+
+class PortalSessionsView(AccountView):
+    """Ferme toutes les autres sessions (« déconnecter mes autres appareils »)."""
+
+    def post(self, request):
+        closed = accounts.revoke_sessions(self.person, except_id=request.user.portal_session.id)
+        return Response({"closed": closed})
+
+
+class PortalSessionView(AccountView):
+    def delete(self, request, session_id):
+        if str(session_id) == str(request.user.portal_session.id):
+            raise AppError(400, "CURRENT_SESSION", "Utilisez « Se déconnecter » pour fermer cette session.")
+        closed = self.person.sessions.filter(pk=session_id, revoked_at__isnull=True).update(revoked_at=timezone.now())
+        if not closed:
+            raise AppError(404, "NOT_FOUND", "Session introuvable.")
+        return Response(status=204)
+
+
+def _record_person(action: str, entity_id, request, **details) -> None:
+    """Qui, dans l'entreprise, a fait l'action (en plus de l'entreprise elle-même)."""
+    person = request.user.portal_user
+    write_audit(action, entity="portal_user", entity_id=person.id if person else None, request=request,
+                after={"object": str(entity_id), "email": person.email if person else None,
+                       "name": person.full_name if person else None, **details})
 
 
 # ── devis ────────────────────────────────────────────────────────────────────
@@ -270,6 +450,7 @@ class PortalQuoteDecisionView(PortalView):
             )
             sales.apply_decision(quote, data["decision"], data.get("reason"), via=Quote.DecidedVia.PORTAL,
                                  request=request)
+            _record_person("PORTAL_QUOTE_DECISION", quote.id, request, decision=data["decision"])
         return Response(PortalQuoteSerializer(get_object_or_404(services.client_quotes(self.client), pk=quote_id)).data)
 
 
@@ -299,6 +480,7 @@ class PortalInvoicePayView(PortalView):
         serializer = ClientPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         payment = billing.pay_invoice_by_client(self.client, invoice_id, serializer.validated_data, request=request)
+        _record_person("PORTAL_PAYMENT_DECLARED", payment.id, request, invoice=str(invoice_id))
         invoice = services.client_invoices(self.client).get(pk=invoice_id)
         return Response({"invoice": PortalInvoiceSerializer(invoice).data,
                          "payment": PortalPaymentSerializer(payment).data}, status=201)
@@ -322,20 +504,22 @@ class PortalReceiptView(PortalView):
 
 
 class PortalRequestSerializer(VisitorRequestSerializer):
-    contact = None  # coordonnées lues sur la fiche de l'entreprise connectée
+    contact = None  # coordonnées : la personne connectée, puis la fiche de l'entreprise
 
 
-def _portal_contact(client: Client) -> dict:
+def _portal_contact(client: Client, person=None) -> dict:
+    """Le demandeur est la personne connectée ; la fiche de l'entreprise ne sert qu'en secours."""
     last = (Contact.objects.filter(advertiser__client=client, deleted_at__isnull=True)
             .order_by("-created_at").first())
-    email = client.email or (last.email if last else None)
+    email = (person.email if person else None) or client.email or (last.email if last else None)
     if not email:
         raise AppError(400, "EMAIL_REQUIRED", "Ajoutez une adresse e-mail dans « Mon entreprise ».")
     return {
         "company_name": client.name,
-        "full_name": client.full_name or (last.full_name if last else client.name[:150]),
+        "full_name": ((person.full_name if person else "") or client.full_name
+                      or (last.full_name if last else client.name[:150])),
         "email": email,
-        "phone": client.phone or (last.phone if last else None),
+        "phone": (person.phone if person else None) or client.phone or (last.phone if last else None),
         "city": client.city,
         "consent_marketing": client.consent_marketing,
     }
@@ -358,7 +542,7 @@ class PortalRequestListView(PortalView):
     def post(self, request):
         serializer = PortalRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = {**serializer.validated_data, "contact": _portal_contact(self.client)}
+        data = {**serializer.validated_data, "contact": _portal_contact(self.client, request.user.portal_user)}
         with transaction.atomic():
             quote_request, _ = quote_services.create_visitor_request(data, client=self.client)
             write_audit("PORTAL_REQUEST_CREATED", entity="quote_request", entity_id=quote_request.id,
@@ -386,12 +570,18 @@ def _author_names(messages) -> dict:
     return dict(User.objects.filter(pk__in=ids).values_list("id", "name"))
 
 
+def _client_author_names(messages) -> dict:
+    ids = {m.author_id for m in messages if m.author_type == Message.AuthorType.PROSPECT and m.author_id}
+    return {u.id: u.display_name for u in PortalUser.objects.filter(pk__in=ids)}
+
+
 def _present(messages, client: Client, *, staff: bool) -> list[dict]:
     names = _author_names(messages)
+    people = _client_author_names(messages)
     out = []
     for m in messages:
         if m.author_type == Message.AuthorType.PROSPECT:
-            author = client.name
+            author = f"{people[m.author_id]} ({client.name})" if m.author_id in people else client.name
         elif m.author_type == Message.AuthorType.SALES:
             author = names.get(m.author_id, "GTV Media Sales") if staff else "GTV Media Sales"
         else:
@@ -415,7 +605,8 @@ class PortalMessagesView(PortalView):
         serializer = MessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         message = services.post_message(self.client, serializer.validated_data["body"],
-                                        author_type=Message.AuthorType.PROSPECT, request=request)
+                                        author_type=Message.AuthorType.PROSPECT, user=request.user.portal_user,
+                                        request=request)
         return Response(_present([message], self.client, staff=False)[0], status=201)
 
 
@@ -430,7 +621,7 @@ class ClientPortalAccessView(APIView):
 
     def post(self, request, client_id):
         client = get_object_or_404(Client, pk=client_id, is_active=True)
-        open_session(request._request, client, preview=True)
+        open_preview(request._request, client)
         write_audit("PORTAL_PREVIEW_OPENED", entity="client", entity_id=client.id, user=request.user,
                     request=request, after={"name": client.name})
         return Response({"client_id": client.id, "name": client.name})

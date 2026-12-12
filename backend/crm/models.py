@@ -36,14 +36,7 @@ class Client(UUIDModel):
     vat_number = models.CharField(max_length=50, blank=True, null=True)  # numéro de TVA
     legal_form = models.CharField(max_length=100, blank=True, null=True)  # forme juridique
     updated_at = models.DateTimeField(auto_now=True)
-    # Compteurs de verrouillage de connexion à l'espace client
-    access_failed_attempts = models.PositiveSmallIntegerField(default=0)
-    access_locked_until = models.DateTimeField(null=True, blank=True)
-    # Mot de passe de l'espace client (haché). ``pending_`` : mot de passe généré et envoyé par
-    # e-mail, qui ne remplace l'actuel qu'à sa première utilisation.
-    password_hash = models.CharField(max_length=200, blank=True, default="")
-    pending_password_hash = models.CharField(max_length=200, blank=True, default="")
-    pending_password_expires_at = models.DateTimeField(null=True, blank=True)
+    # L'accès à l'espace client se fait par un compte unique par entreprise : voir ``portal.models``.
     # Portefeuille : commercial responsable de la relation (voir ``crm.assignment``).
     account_manager = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="managed_clients"

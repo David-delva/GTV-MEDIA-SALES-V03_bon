@@ -253,7 +253,8 @@ def test_suivi_par_jeton_contrat_complet(ctx):
     r = client_for().get(f"/api/public/quote-requests/{token}")
     assert r.status_code == 200 and "no-store" in r["Cache-Control"]
     d = r.json()["data"]
-    assert set(d) == {"reference", "status", "submittedAt", "brief", "plan"} and d["status"] == "SOUMISE"
+    assert set(d) == {"reference", "status", "submittedAt", "brief", "plan", "portalAccess"}
+    assert d["status"] == "SOUMISE" and d["portalAccess"] == "none"
     # budgetHT fait l'aller-retour (acronyme : stocké budget_ht, restitué budgetHT)
     assert d["brief"] == {
         "objective": "NOTORIETE", "targetSegment": "FEMMES_25_49", "budgetHT": 5000000.5,
@@ -266,6 +267,23 @@ def test_suivi_par_jeton_contrat_complet(ctx):
     }
     for private in ("email", "phone", "fullName", "companyName", "message"):
         assert private not in d  # rien de personnel n'est exposé
+
+
+def test_suivi_etat_de_l_espace_client_du_demandeur(ctx, mailoutbox, django_capture_on_commit_callbacks):
+    from portal.tests.helpers import portal_member
+
+    with django_capture_on_commit_callbacks(execute=True):
+        ref = submit(ctx).json()["data"]
+    track = lambda: client_for().get(f"/api/public/quote-requests/{ref['trackingToken']}").json()["data"]  # noqa: E731
+    received = next(m for m in mailoutbox if ref["reference"] in m.subject)
+    assert "invitation" in received.body  # l'accusé annonce l'ouverture de l'espace client
+    assert track()["portalAccess"] == "none"
+    seller = create_user(Role.COMMERCIAL)
+    r = client_for(seller).post(f"/api/visitor/quote-requests/{ref['reference']}/convert", {})
+    assert r.status_code == 201 and r.json()["data"]["requesterAccess"] == "invited"
+    assert track()["portalAccess"] == "invited"
+    portal_member(Client.objects.get(name="ACME SA"), "awa@acme.ga")  # le demandeur active son compte
+    assert track()["portalAccess"] == "active"
 
 
 def test_suivi_incremente_use_count_et_last_used_at(ctx):

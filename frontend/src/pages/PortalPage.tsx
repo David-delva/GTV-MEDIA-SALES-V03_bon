@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GtvLogo } from '../components/ui/AppShell';
 import { Modal } from '../components/ui/Modal';
 import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFieldsForm';
 import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { EMPTY_CART, PortalCatalog } from '../components/portal/PortalCatalog';
+import { clearDraft, hasDraftSelection, loadDraft } from '../utils/campaignDraft';
 import { MessageThread } from '../components/sales/MessageThread';
 import { Alert, Field, Loading, PdfLink, Totals } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
@@ -16,12 +17,12 @@ import { ApiError } from '../services/api';
 import { appendMessage, CLIENT_PAYMENT_METHODS, portalApi } from '../services/salesApi';
 import type { MessageDto, PortalInvoiceDto, PaymentMethod, PortalMeDto, PortalPaymentDto, PortalQuoteDto, PortalRequestDto } from '../services/salesApi';
 import { airTimeLabel, periodLabel, DAYPARTS, errorMessage, fcfa, fdate } from '../utils/salesFormat';
-import { PortalPasswordForm } from '../components/portal/PortalPasswordForm';
+import { PortalAccount } from '../components/portal/PortalAccount';
 
 const TABS = [
   ['accueil', 'Accueil'], ['catalogue', 'Catalogue'], ['devis', 'Devis'], ['factures', 'Factures'], ['avoirs', 'Avoirs'], ['paiements', 'Paiements'],
   ['demandes', 'Demandes'], ['messages', 'Messages'], ['entreprise', 'Mon entreprise'],
-  ['mot-de-passe', 'Mot de passe'],
+  ['compte', 'Mon compte'],
 ] as const;
 
 /** Regroupement des onglets dans la colonne de navigation (grand écran). */
@@ -29,15 +30,19 @@ const NAV_GROUPS: Array<[string, string[]]> = [
   ['Mon activité', ['accueil', 'catalogue', 'demandes']],
   ['Documents', ['devis', 'factures', 'avoirs', 'paiements']],
   ['Échanges', ['messages']],
-  ['Mon compte', ['entreprise', 'mot-de-passe']],
+  ['Mon compte', ['entreprise', 'compte']],
 ];
 
 const REFRESH_MS = 3000; // délai maximal avant l’apparition d’un nouveau document
 
 export function PortalPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { docId } = useParams<{ docId?: string }>();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') ?? 'accueil';
+  const rawTab = params.get('tab') ?? 'accueil';
+  const tab = rawTab === 'mot-de-passe' ? 'compte' : rawTab; // anciens liens
+  const deepLinkDone = useRef(false);
   const [me, setMe] = useState<PortalMeDto | null>(null);
   const [quotes, setQuotes] = useState<PortalQuoteDto[]>([]);
   const [invoices, setInvoices] = useState<PortalInvoiceDto[]>([]);
@@ -61,9 +66,13 @@ export function PortalPage() {
   const knownDocs = useRef<Set<string> | null>(null);
 
   const handle = useCallback((err: unknown) => {
-    if (err instanceof ApiError && err.status === 401) navigate('/espace-client/connexion', { replace: true });
-    else setError(errorMessage(err, 'Chargement impossible.'));
-  }, [navigate]);
+    if (err instanceof ApiError && err.status === 401) {
+      // Session absente ou expirée : connexion, puis retour sur la page demandée (lien d'un e-mail).
+      const here = `${location.pathname}${location.search}`;
+      const next = here === '/espace-client' ? '' : `?next=${encodeURIComponent(here)}`;
+      navigate(`/espace-client/connexion${next}`, { replace: true });
+    } else setError(errorMessage(err, 'Chargement impossible.'));
+  }, [navigate, location.pathname, location.search]);
 
   const refresh = useCallback(async () => {
     const meData = (await portalApi.me()).data;
@@ -128,6 +137,43 @@ export function PortalPage() {
     setCompany(toBillingForm(me.client));
     setConsent(me.client.consentMarketing);
   }, [me?.client.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Arrivée depuis le parcours annonceur (/campagne) : avis transmis par la navigation.
+  useEffect(() => {
+    const sent = (location.state as { notice?: string } | null)?.notice;
+    if (sent) setNotice(sent);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sélection composée sur /campagne avant connexion : reprise dans le panier du catalogue.
+  const draftTaken = useRef(false);
+  useEffect(() => {
+    if (!me || me.preview || draftTaken.current || docId) return;
+    draftTaken.current = true;
+    const draft = loadDraft();
+    if (!hasDraftSelection(draft) || !draft) return;
+    const { sectorCode: _sector, ...brief } = draft.brief;
+    setCart({ quantities: draft.quantities, breaks: draft.breaks, form: { ...EMPTY_CART.form, ...brief, message: draft.message } });
+    clearDraft();
+    if (tab === 'accueil') setParams({ tab: 'catalogue' });
+    setNotice('La sélection composée sur le parcours annonceur a été reprise dans votre panier : vérifiez-la puis envoyez votre demande.');
+  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lien d’un e-mail (/espace-client/devis/:id ou /factures/:id) : ouvre le bon onglet et le document.
+  useEffect(() => {
+    if (!docId || !me || deepLinkDone.current) return;
+    deepLinkDone.current = true;
+    const isQuote = location.pathname.startsWith('/espace-client/devis/');
+    if (isQuote) {
+      const found = quotes.find((q) => q.id === docId);
+      if (found) setOpenQuote(found);
+      else setError('Ce devis n’est pas disponible dans l’espace de cette entreprise.');
+    } else {
+      const found = invoices.find((i) => i.id === docId);
+      if (found) setNotice(`Facture ${found.reference} : reste dû ${fcfa(found.balanceDue, found.currency)}. Téléchargez-la ou déclarez votre paiement ci-dessous.`);
+      else setError('Cette facture n’est pas disponible dans l’espace de cette entreprise.');
+    }
+    navigate(`/espace-client?tab=${isQuote ? 'devis' : 'factures'}`, { replace: true });
+  }, [docId, me, quotes, invoices]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // La fenêtre d’un devis ouvert suit les changements faits par GTV.
   useEffect(() => {
@@ -246,8 +292,11 @@ export function PortalPage() {
         <div className="ml-auto flex items-center gap-3">
           {me && (
             <span className="hidden items-center gap-2 sm:flex">
-              <Avatar name={me.client.name} size="sm" />
-              <span className="max-w-[220px] truncate text-sm font-semibold text-slate-700">{me.client.name}</span>
+              <Avatar name={me.user?.fullName || me.client.name} size="sm" />
+              <span className="min-w-0 leading-tight">
+                {me.user && <span className="block max-w-[200px] truncate text-sm font-semibold text-slate-800">{me.user.fullName || me.user.email}</span>}
+                <span className={`block max-w-[200px] truncate ${me.user ? 'text-xs text-slate-500' : 'text-sm font-semibold text-slate-700'}`}>{me.client.name}</span>
+              </span>
             </span>
           )}
           <button type="button" onClick={() => void logout()} className="btn-secondary !py-1.5 text-xs">{me?.preview ? 'Quitter l’aperçu' : 'Se déconnecter'}</button>
@@ -384,24 +433,8 @@ export function PortalPage() {
                 </>
               )}
 
-              {tab === 'mot-de-passe' && (
-                <>
-                  <PortalHeading eyebrow="Mon compte" title={me.hasPassword ? 'Mot de passe' : 'Créer mon mot de passe'}>
-                    {me.hasPassword ? 'Modifiez le mot de passe de connexion à votre espace client.' : 'Définissez un mot de passe pour vous connecter sans lien par e-mail.'}
-                  </PortalHeading>
-                  <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-                    <PortalPasswordForm hasPassword={me.hasPassword} onChanged={() => setMe((current) => current && { ...current, hasPassword: true })} />
-                    <aside className="surface-card space-y-2 p-5 text-xs text-slate-600">
-                      <p className="text-sm font-semibold text-slate-900">Conseils</p>
-                      <ul className="list-inside list-disc space-y-1 text-slate-500">
-                        <li>10 caractères minimum.</li>
-                        <li>Évitez les mots courants et les suites de chiffres.</li>
-                        <li>N’utilisez pas le même mot de passe ailleurs.</li>
-                        <li>Vous pouvez toujours vous connecter par lien reçu par e-mail.</li>
-                      </ul>
-                    </aside>
-                  </div>
-                </>
+              {tab === 'compte' && (
+                <PortalAccount readOnly={me.preview} onProfileChange={(fullName) => setMe((cur) => cur && cur.user ? { ...cur, user: { ...cur.user, fullName } } : cur)} />
               )}
             </>
           )}

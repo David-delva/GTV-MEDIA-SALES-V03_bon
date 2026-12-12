@@ -175,6 +175,8 @@ REST_FRAMEWORK = {
         "public_quote_submit": "5/hour",
         "public_scoring": "60/minute",
         "public_read": "120/minute",
-        "portal_login": "10/hour",  # R5 : demandes de lien + connexions à l'espace client
+        "portal_login": "20/hour",  # connexions à l'espace client (e-mail + mot de passe)
+        "portal_otp": "30/hour",  # vérification / renvoi du code e-mail
+        "portal_reset": "10/hour",  # mot de passe oublié, réinitialisation, activation
     },
 }

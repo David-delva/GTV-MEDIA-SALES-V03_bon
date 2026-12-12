@@ -124,9 +124,9 @@ class QuoteSendView(APIView):
     permission_classes = [WRITERS]
 
     def post(self, request, quote_id):
-        _, emailed = sales.send_quote(quote_id, user=request.user, request=request)
+        quote, emailed = sales.send_quote(quote_id, user=request.user, request=request)
         data = QuoteDetailSerializer(_detail(request.user, quote_id)).data
-        return Response({**data, "email_sent": emailed})
+        return Response({**data, "email_sent": emailed, "portal_warning": sales.portal_warning(quote)})
 
 
 class QuoteDecisionView(APIView):

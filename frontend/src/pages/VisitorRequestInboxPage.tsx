@@ -82,7 +82,7 @@ function VisitorRequestInboxContent() {
     setConvertError(null);
     try {
       const { data } = await visitorApi.toQuote(converting.reference, {});
-      navigate(`/devis/${data.quoteId}`);
+      navigate(`/devis/${data.quoteId}`, { state: data.requesterWarning ? { portalWarning: data.requesterWarning } : undefined });
     } catch (err) {
       setConvertError(err instanceof Error ? err.message : 'Impossible de créer le devis.');
       setBusy(false);
@@ -252,7 +252,7 @@ function VisitorRequestInboxContent() {
                   ))}
                 </ul>
               )}
-              <p className="text-xs text-slate-500">La transformation crée un devis brouillon, aux tarifs de la grille en vigueur, que vous pourrez modifier avant de l’envoyer.</p>
+              <p className="text-xs text-slate-500">La transformation crée un devis brouillon, aux tarifs de la grille en vigueur, que vous pourrez modifier avant de l’envoyer. Le demandeur ({converting.email}) reçoit en même temps une invitation à l’espace client, sauf si l’entreprise a déjà son compte ou si cette adresse est déjà le compte d’une autre entreprise (vous serez alors prévenu).</p>
               {convertError && <Alert>{convertError}</Alert>}
               <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                 <button type="button" className="btn-secondary" disabled={busy} onClick={() => setConverting(null)}>Annuler</button>

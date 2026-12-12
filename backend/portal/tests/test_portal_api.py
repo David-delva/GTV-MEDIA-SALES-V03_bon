@@ -1,7 +1,6 @@
-"""Espace client (R5, R6) : connexion par lien, isolation des données, décision, messagerie."""
+"""Espace client (R5, R6) : session nominative, isolation des données, décision, messagerie.
 
-import re
-from datetime import timedelta
+Connexion, code e-mail, appareils et sessions : ``test_accounts.py``."""
 
 import pytest
 from django.utils import timezone
@@ -10,14 +9,12 @@ from rest_framework.test import APIClient
 from billing.tests.helpers import make_invoice, make_quote, sales_context
 from core.models import AuditLog
 from core.tests.factories import client_for, create_client
-from crm.models import Advertiser, Contact
-from portal.auth import SESSION_EXPIRES
+from crm.models import Client
+from portal.tests.helpers import PASSWORD, portal_api, portal_member, trust_device
 from projects.models import Project
-from quotes.models import Message, TrackingToken
+from quotes.models import Message
 
 pytestmark = pytest.mark.django_db
-
-LINK = re.compile(r"/espace-client/connexion/([A-Za-z0-9_\-]+)")
 
 
 @pytest.fixture
@@ -25,61 +22,19 @@ def ctx():
     return sales_context()
 
 
-def _login_link(email, mailoutbox, capture) -> str:
-    with capture(execute=True):
-        r = APIClient().post("/api/portal/login-request", {"email": email}, format="json")
-    assert r.status_code == 202
-    return LINK.search(mailoutbox[-1].body).group(1)
+def _portal(ctx, *_, email="compta@banque.ga") -> APIClient:
+    return portal_api(Client.objects.get(email=email), email)
 
 
-def _portal(ctx, mailoutbox, capture, email="compta@banque.ga") -> APIClient:
-    token = _login_link(email, mailoutbox, capture)
-    api = APIClient()
-    r = api.post("/api/portal/login", {"token": token}, format="json")
-    assert r.status_code == 200, r.content
-    return api
-
-
-def test_lien_de_connexion_et_session(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+def test_session_et_deconnexion(ctx):
+    api = _portal(ctx)
     me = api.get("/api/portal/me").json()["data"]
     assert me["client"]["name"] == "Banque Atlantique"
+    assert me["user"]["email"] == "compta@banque.ga"
     assert set(me["summary"]) >= {"quotesPending", "invoicesUnpaid", "balanceDue", "unreadMessages"}
     assert AuditLog.objects.filter(action="PORTAL_LOGIN").exists()
     assert api.post("/api/portal/logout").status_code == 204
     assert api.get("/api/portal/me").status_code == 401
-
-
-def test_adresse_inconnue_meme_reponse_sans_e_mail(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        r = APIClient().post("/api/portal/login-request", {"email": "inconnu@exemple.ga"}, format="json")
-    assert r.status_code == 202 and mailoutbox == []
-
-
-def test_lien_a_usage_unique_et_expirant(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    token = _login_link("compta@banque.ga", mailoutbox, django_capture_on_commit_callbacks)
-    assert APIClient().post("/api/portal/login", {"token": token}, format="json").status_code == 200
-    r = APIClient().post("/api/portal/login", {"token": token}, format="json")
-    assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_LINK"
-    token2 = _login_link("compta@banque.ga", mailoutbox, django_capture_on_commit_callbacks)
-    TrackingToken.objects.filter(subject_type="portal_client", revoked_at__isnull=True).update(
-        expires_at=timezone.now() - timedelta(seconds=1))
-    assert APIClient().post("/api/portal/login", {"token": token2}, format="json").status_code == 400
-
-
-def test_session_client_expiree(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
-    session = api.session
-    session[SESSION_EXPIRES] = (timezone.now() - timedelta(minutes=1)).isoformat()
-    session.save()
-    assert api.get("/api/portal/me").status_code == 401
-
-
-def test_contact_d_un_annonceur_rattache_peut_se_connecter(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    adv = Advertiser.objects.create(company_name="Banque Atlantique", client=ctx["client"])
-    Contact.objects.create(advertiser=adv, full_name="Awa", email="awa@banque.ga")
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks, email="awa@banque.ga")
-    assert api.get("/api/portal/me").json()["data"]["client"]["id"] == str(ctx["client"].id)
 
 
 def test_une_session_gtv_n_ouvre_pas_l_espace_client(ctx):
@@ -90,7 +45,7 @@ def test_isolation_entre_entreprises(ctx, mailoutbox, django_capture_on_commit_c
     quote = make_quote(ctx)
     invoice_ctx_quote = quote
     other = create_client("Concurrent", email="contact@concurrent.ga")
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks, email="contact@concurrent.ga")
+    api = _portal(ctx, email="contact@concurrent.ga")
     assert api.get("/api/portal/me").json()["data"]["client"]["id"] == str(other.id)
     assert api.get("/api/portal/quotes").json()["data"] == []
     assert api.get(f"/api/portal/quotes/{invoice_ctx_quote['id']}").status_code == 404
@@ -101,7 +56,7 @@ def test_isolation_entre_entreprises(ctx, mailoutbox, django_capture_on_commit_c
 
 def test_brouillon_invisible_puis_acceptation_en_ligne(ctx, mailoutbox, django_capture_on_commit_callbacks):
     draft = make_quote(ctx, send=False)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     assert api.get("/api/portal/quotes").json()["data"] == []
     with django_capture_on_commit_callbacks(execute=True):
         ctx["api"].post(f"/api/quotes/{draft['id']}/send", {})
@@ -121,7 +76,7 @@ def test_brouillon_invisible_puis_acceptation_en_ligne(ctx, mailoutbox, django_c
 
 def test_refus_en_ligne_exige_un_motif(ctx, mailoutbox, django_capture_on_commit_callbacks):
     quote = make_quote(ctx)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     r = api.post(f"/api/portal/quotes/{quote['id']}/decision", {"decision": "REFUSE"}, format="json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "REASON_REQUIRED"
     r = api.post(f"/api/portal/quotes/{quote['id']}/decision",
@@ -133,7 +88,7 @@ def test_factures_paiements_et_recus(ctx, mailoutbox, django_capture_on_commit_c
     inv = make_invoice(ctx)
     pay = client_for(ctx["admin"]).post(f"/api/invoices/{inv['id']}/payments",
                                         {"amount": 500000, "paidOn": timezone.localdate().isoformat(), "method": "CASH"})
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     invoices = api.get("/api/portal/invoices").json()["data"]
     assert invoices[0]["reference"] == inv["reference"] and invoices[0]["status"] == "PARTIALLY_PAID"
     payments = api.get("/api/portal/payments").json()["data"]
@@ -146,7 +101,7 @@ def test_factures_paiements_et_recus(ctx, mailoutbox, django_capture_on_commit_c
 
 def test_le_client_declare_un_paiement_valide_par_gtv(ctx, mailoutbox, django_capture_on_commit_callbacks):
     inv = make_invoice(ctx)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     url = f"/api/portal/invoices/{inv['id']}/pay"
     mailoutbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
@@ -183,7 +138,7 @@ def test_le_client_declare_un_paiement_valide_par_gtv(ctx, mailoutbox, django_ca
 
 def test_le_client_peut_declarer_un_acompte(ctx, mailoutbox, django_capture_on_commit_callbacks):
     inv = make_invoice(ctx)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     url = f"/api/portal/invoices/{inv['id']}/pay"
     r = api.post(url, {"method": "MOOV_MONEY", "transactionRef": "MM-1", "amount": 1000000}, format="json")
     assert r.status_code == 201, r.content
@@ -197,7 +152,7 @@ def test_le_client_peut_declarer_un_acompte(ctx, mailoutbox, django_capture_on_c
 @pytest.mark.parametrize("payload", [{"method": "TRANSFER"}, {"method": "CASH", "transactionRef": "X"}])
 def test_paiement_client_mode_et_reference_controles(ctx, mailoutbox, django_capture_on_commit_callbacks, payload):
     inv = make_invoice(ctx)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     r = api.post(f"/api/portal/invoices/{inv['id']}/pay", payload, format="json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "VALIDATION_ERROR"
 
@@ -205,14 +160,14 @@ def test_paiement_client_mode_et_reference_controles(ctx, mailoutbox, django_cap
 def test_un_client_ne_paie_pas_la_facture_d_un_autre(ctx, mailoutbox, django_capture_on_commit_callbacks):
     inv = make_invoice(ctx)
     create_client("Autre SA", email="autre@exemple.ga")
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks, email="autre@exemple.ga")
+    api = _portal(ctx, email="autre@exemple.ga")
     r = api.post(f"/api/portal/invoices/{inv['id']}/pay",
                  {"method": "TRANSFER", "transactionRef": "X"}, format="json")
     assert r.status_code == 404
 
 
 def test_le_client_corrige_ses_coordonnees(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     r = api.patch("/api/portal/company", {"phone": "+241 01 02 03 04", "consentMarketing": True, "name": "Piraté"},
                   format="json")
     assert r.status_code == 200, r.content
@@ -223,7 +178,7 @@ def test_le_client_corrige_ses_coordonnees(ctx, mailoutbox, django_capture_on_co
 
 
 def test_messagerie_dans_les_deux_sens(ctx, mailoutbox, django_capture_on_commit_callbacks):
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     r = api.post("/api/portal/messages", {"body": "Bonjour, une question sur le devis."}, format="json")
     assert r.status_code == 201
     staff = ctx["api"]
@@ -241,12 +196,14 @@ def test_messagerie_dans_les_deux_sens(ctx, mailoutbox, django_capture_on_commit
     assert any("Nouveau message" in m.subject for m in mailoutbox)
 
 
-def test_csrf_exige_dans_l_espace_client(ctx, api_csrf, mailoutbox, django_capture_on_commit_callbacks):
-    token = _login_link("compta@banque.ga", mailoutbox, django_capture_on_commit_callbacks)
+def test_csrf_exige_dans_l_espace_client(ctx, api_csrf):
+    user = portal_member(ctx["client"])
+    trust_device(api_csrf, user)
     api_csrf.get("/api/auth/csrf")
-    assert api_csrf.post("/api/portal/login", {"token": token}, format="json").status_code == 403
-    r = api_csrf.post("/api/portal/login", {"token": token}, format="json", **api_csrf.csrf_headers())
-    assert r.status_code == 200
+    body = {"email": user.email, "password": PASSWORD}
+    assert api_csrf.post("/api/portal/login", body, format="json").status_code == 403
+    r = api_csrf.post("/api/portal/login", body, format="json", **api_csrf.csrf_headers())
+    assert r.status_code == 200 and r.json()["data"]["step"] == "done"
     assert api_csrf.patch("/api/portal/company", {"phone": "+24101020304"}, format="json").status_code == 403
     assert api_csrf.patch("/api/portal/company", {"phone": "+24101020304"}, format="json",
                           **api_csrf.csrf_headers()).status_code == 200
@@ -264,7 +221,7 @@ def test_admin_et_dg_voient_les_fils_mais_le_dg_n_ecrit_pas(ctx):
 
 def test_empreintes_changent_a_la_reception_d_un_document(ctx, mailoutbox, django_capture_on_commit_callbacks):
     draft = make_quote(ctx, send=False)
-    api = _portal(ctx, mailoutbox, django_capture_on_commit_callbacks)
+    api = _portal(ctx)
     before = api.get("/api/portal/updates").json()["data"]
     assert api.get("/api/portal/updates").json()["data"] == before  # stable sans changement
     with django_capture_on_commit_callbacks(execute=True):

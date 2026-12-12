@@ -76,7 +76,7 @@ export function PortalHome({ me, quotes, invoices, payments, missing, go, onOpen
         <span aria-hidden="true" className="absolute inset-x-0 top-0 flex h-1"><span className="flex-1 bg-gtv-green" /><span className="flex-1 bg-gtv-yellow" /><span className="flex-1 bg-brand-600" /></span>
         <div>
         <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-gtv-green">Espace client GTV Media Sales</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{hour < 18 ? 'Bonjour' : 'Bonsoir'}, {me.client.name}</h1>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{hour < 18 ? 'Bonjour' : 'Bonsoir'}, {me.user?.fullName.split(' ')[0] || me.client.name}</h1>
         <p className="mt-1 text-sm text-slate-500">
           {pending.length + unpaid.length === 0
             ? 'Tout est à jour : aucun devis ni aucune facture n’attend votre action.'

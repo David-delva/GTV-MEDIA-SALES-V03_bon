@@ -24,7 +24,9 @@ const ClientsPage = lazy(() => import('./pages/ClientsPage').then((m) => ({ defa
 const ClientDetailPage = lazy(() => import('./pages/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage })));
 const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 const PortalLoginPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage })));
-const PortalTokenPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalTokenPage })));
+const PortalLegacyLinkPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalLegacyLinkPage })));
+const PortalActivatePage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalActivatePage })));
+const PortalResetPage = lazy(() => import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalResetPage })));
 const PortalPage = lazy(() => import('./pages/PortalPage').then((m) => ({ default: m.PortalPage })));
 const TrashPage = lazy(() => import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })));
 const AvailabilityPage = lazy(() => import('./pages/AvailabilityPage').then((m) => ({ default: m.AvailabilityPage })));
@@ -101,7 +103,11 @@ export function AppRouter() {
           {/* Espace client : session distincte, sans compte GTV */}
           <Route path="/espace-client" element={<PortalPage />} />
           <Route path="/espace-client/connexion" element={<PortalLoginPage />} />
-          <Route path="/espace-client/connexion/:token" element={<PortalTokenPage />} />
+          <Route path="/espace-client/connexion/:token" element={<PortalLegacyLinkPage />} />
+          <Route path="/espace-client/activation/:token" element={<PortalActivatePage />} />
+          <Route path="/espace-client/mot-de-passe/:token" element={<PortalResetPage />} />
+          <Route path="/espace-client/devis/:docId" element={<PortalPage />} />
+          <Route path="/espace-client/factures/:docId" element={<PortalPage />} />
           <Route path="/demandes-visiteurs" element={<RequireAuth><VisitorRequestInboxPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

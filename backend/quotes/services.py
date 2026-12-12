@@ -170,7 +170,8 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     notification = notifications.queue_notification(
         notifications.RECEIVED,
         contact.email,
-        {"reference": request.reference, "full_name": contact.full_name, "expires_at": expires_at.isoformat()},
+        {"reference": request.reference, "full_name": contact.full_name, "expires_at": expires_at.isoformat(),
+         "from_portal": client is not None},
     )
     url = f"{settings.PUBLIC_SITE_URL}/demande/{token}"
     transaction.on_commit(

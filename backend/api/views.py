@@ -84,6 +84,22 @@ class PublicQuoteRequestCreateView(PublicView):
         return Response({"reference": quote_request.reference, "tracking_token": token}, status=201)
 
 
+def _portal_access(qr: QuoteRequest) -> str:
+    """Espace client du demandeur : ``none`` (fiche pas encore créée par GTV, ou pas d'accès),
+    ``invited`` (accès ouvert, compte à activer) ou ``active`` (compte activé).
+    Le porteur du jeton a lui-même saisi cette adresse : rien d'autre n'est révélé."""
+    from portal.accounts import find_user  # import tardif : portal importe api
+    from portal.models import ACTIVE_MEMBERSHIP
+
+    client_id = qr.advertiser.client_id
+    person = find_user(qr.contact.email) if client_id and qr.contact.email else None
+    if person is None or not person.is_active:
+        return "none"
+    if not person.memberships.filter(ACTIVE_MEMBERSHIP, client_id=client_id).exists():
+        return "none"
+    return "active" if person.is_activated else "invited"
+
+
 def _tracked(qr: QuoteRequest) -> dict:
     return {
         "reference": qr.reference,
@@ -91,6 +107,7 @@ def _tracked(qr: QuoteRequest) -> dict:
         "submitted_at": qr.submitted_at,
         "brief": services.present_brief(qr.campaign_brief),
         "plan": services.present_plan(qr.plan_snapshot),
+        "portal_access": _portal_access(qr),
     }
 
 
@@ -213,7 +230,8 @@ class InboxConvertView(APIView):
         )
         return Response(
             {"project_id": project.id, "project_reference": project.reference,
-             "client_id": project.client_id, "skipped_lines": skipped},
+             "client_id": project.client_id, "skipped_lines": skipped,
+             "requester_access": project.requester_access, "requester_warning": project.requester_warning},
             status=201,
         )
 
@@ -233,6 +251,8 @@ class InboxQuoteView(APIView):
         )
         return Response(
             {"quote_id": quote.id, "quote_reference": quote.reference, "project_id": quote.project_id,
-             "client_id": quote.client_id, "skipped_lines": skipped},
+             "client_id": quote.client_id, "skipped_lines": skipped,
+             "requester_access": getattr(quote, "requester_access", "none"),
+             "requester_warning": getattr(quote, "requester_warning", None)},
             status=201,
         )

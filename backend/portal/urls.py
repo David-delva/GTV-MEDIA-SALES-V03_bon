@@ -1,14 +1,22 @@
 from django.urls import path
 
-from . import views
+from . import staff_views, views
 
 urlpatterns = [
-    path("portal/login-request", views.PortalLoginRequestView.as_view(), name="portal-login-request"),
+    # connexion (publique)
     path("portal/login", views.PortalLoginView.as_view(), name="portal-login"),
-    path("portal/password-request", views.PortalPasswordRequestView.as_view(), name="portal-password-request"),
-    path("portal/login-password", views.PortalPasswordLoginView.as_view(), name="portal-login-password"),
-    path("portal/password", views.PortalPasswordView.as_view(), name="portal-password"),
+    path("portal/otp/verify", views.PortalOtpVerifyView.as_view(), name="portal-otp-verify"),
+    path("portal/otp/resend", views.PortalOtpResendView.as_view(), name="portal-otp-resend"),
+    path("portal/activate/<str:token>", views.PortalActivateView.as_view(), name="portal-activate"),
+    path("portal/password/forgot", views.PortalForgotPasswordView.as_view(), name="portal-password-forgot"),
+    path("portal/password/reset/<str:token>", views.PortalResetPasswordView.as_view(), name="portal-password-reset"),
     path("portal/logout", views.PortalLogoutView.as_view(), name="portal-logout"),
+    # mon compte (personne connectée)
+    path("portal/account", views.PortalAccountView.as_view(), name="portal-account"),
+    path("portal/account/password", views.PortalPasswordView.as_view(), name="portal-password"),
+    path("portal/account/devices/<uuid:device_id>", views.PortalDeviceView.as_view(), name="portal-device"),
+    path("portal/account/sessions", views.PortalSessionsView.as_view(), name="portal-sessions"),
+    path("portal/account/sessions/<uuid:session_id>", views.PortalSessionView.as_view(), name="portal-session"),
     path("portal/me", views.PortalMeView.as_view(), name="portal-me"),
     path("portal/updates", views.PortalUpdatesView.as_view(), name="portal-updates"),
     path("portal/company", views.PortalCompanyView.as_view(), name="portal-company"),
@@ -26,5 +34,12 @@ urlpatterns = [
     path("portal/messages", views.PortalMessagesView.as_view(), name="portal-messages"),
     path("messages/threads", views.MessageThreadsView.as_view(), name="message-threads"),
     path("clients/<uuid:client_id>/portal-access", views.ClientPortalAccessView.as_view(), name="client-portal-access"),
+    path("clients/<uuid:client_id>/portal-users", staff_views.ClientPortalUsersView.as_view(), name="client-portal-users"),
+    path("clients/<uuid:client_id>/portal-users/<uuid:user_id>", staff_views.ClientPortalUserView.as_view(),
+         name="client-portal-user"),
+    path("clients/<uuid:client_id>/portal-users/<uuid:user_id>/resend", staff_views.ClientPortalUserResendView.as_view(),
+         name="client-portal-user-resend"),
+    path("clients/<uuid:client_id>/portal-users/<uuid:user_id>/sessions",
+         staff_views.ClientPortalUserSessionsView.as_view(), name="client-portal-user-sessions"),
     path("clients/<uuid:client_id>/messages", views.ClientMessagesView.as_view(), name="client-messages"),
 ]

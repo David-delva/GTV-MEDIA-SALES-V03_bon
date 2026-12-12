@@ -28,6 +28,11 @@ const STEPS = [
     title: 'Vérifiez et transmettez votre demande',
     body: 'Consultez le récapitulatif puis envoyez votre demande à l’équipe GTV, sans créer de compte.',
   },
+  {
+    number: '05',
+    title: 'Activez votre espace client',
+    body: 'Dès la prise en charge par un commercial, vous recevez une invitation pour suivre devis, factures et paiements.',
+  },
 ];
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -129,7 +134,7 @@ export function VisitorLandingPage() {
                 </Link>
               </div>
               <p className="mt-4 text-xs text-white/60">
-                Demande de devis non contractuelle · Un espace client vous est ouvert après votre demande
+                Demande de devis non contractuelle · Espace client ouvert dès la prise en charge par GTV
               </p>
             </div>
 
@@ -316,12 +321,12 @@ export function VisitorLandingPage() {
           <div className="mx-auto max-w-6xl px-5 py-14 lg:px-8 lg:py-16">
             <div className="mb-8 max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green">Votre parcours</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">De la découverte à la demande de devis.</h2>
+              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">De la découverte à votre espace client.</h2>
               <p className="mt-3 text-sm leading-6 text-slate-500">
                 Vous choisissez les formats; l’équipe GTV examine votre brief et confirme les disponibilités et les conditions.
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               {STEPS.map((step) => (
                 <article key={step.number} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-xs font-semibold text-brand-600">{step.number}</span>
@@ -335,9 +340,14 @@ export function VisitorLandingPage() {
                 <p className="font-semibold text-gtv-blue-dark">Prêt à préparer votre campagne ?</p>
                 <p className="mt-1 text-sm leading-5 text-gtv-blue-dark/75">Aucun compte requis. Votre demande ne vaut pas réservation ni commande ferme.</p>
               </div>
-              <Link to="/campagne" className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800">
-                Commencer
-              </Link>
+              <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+                <Link to="/espace-client/connexion?next=%2Fcampagne" className="inline-flex h-11 items-center justify-center rounded-lg border border-brand-600/30 px-5 text-sm font-semibold text-brand-600 transition hover:bg-white">
+                  Déjà client ? Se connecter
+                </Link>
+                <Link to="/campagne" className="inline-flex h-11 items-center justify-center rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-800">
+                  Commencer
+                </Link>
+              </div>
             </div>
           </div>
         </section>

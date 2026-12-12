@@ -17,11 +17,11 @@ from quotes.models import QuoteRequest
 pytestmark = pytest.mark.django_db
 
 
-def _visitor_request(cat, company="Hôtel Okoumé", email="direction@okoume.ga"):
+def _visitor_request(cat, company="Hôtel Okoumé", email="direction@okoume.ga", reference="DEM-2026-0042"):
     adv = Advertiser.objects.create(company_name=company, city="Port-Gentil", tax_id="NIF-OK")
     contact = Contact.objects.create(advertiser=adv, full_name="M. Nzé", email=email, phone="+241 077")
     return QuoteRequest.objects.create(
-        reference="DEM-2026-0042", advertiser=adv, contact=contact, objective="NOTORIETE",
+        reference=reference, advertiser=adv, contact=contact, objective="NOTORIETE",
         status=QuoteRequest.Status.SOUMISE, submitted_at=timezone.now(),
         campaign_brief={"objective": "NOTORIETE", "budget_ht": "3000000", "period_start": "2026-12-01",
                         "period_end": "2026-12-31"},
@@ -154,3 +154,76 @@ def test_dashboard_regroupement_des_ventes():
     data = ctx["api"].get("/api/dashboard?group=bidon").json()["data"]
     assert data["salesSeries"]["group"] == "month"
     assert [s["key"] for s in data["pipelineFunnel"]] == ["requests", "quotes", "accepted", "invoiced", "paid"]
+
+
+# ── invitation du demandeur dans l'espace client ─────────────────────────────
+def _convert(seller, qr, path="convert", capture=None):
+    if capture is None:
+        r = client_for(seller).post(f"/api/visitor/quote-requests/{qr.reference}/{path}", {})
+    else:
+        with capture(execute=True):
+            r = client_for(seller).post(f"/api/visitor/quote-requests/{qr.reference}/{path}", {})
+    assert r.status_code == 201, r.content
+    return r.json()["data"]
+
+
+def test_conversion_invite_le_demandeur(mailoutbox, django_capture_on_commit_callbacks):
+    from portal.models import PortalMembership
+
+    seller = create_user(Role.COMMERCIAL)
+    qr = _visitor_request(setup_catalog(create_user(Role.ADMIN)))
+    body = _convert(seller, qr, capture=django_capture_on_commit_callbacks)
+    assert body["requesterAccess"] == "invited"
+    membership = PortalMembership.objects.get(user__email="direction@okoume.ga")
+    assert str(membership.client_id) == body["clientId"] and membership.invited_by_staff == seller
+    assert membership.user.full_name == "M. Nzé" and not membership.user.is_activated
+    invite = next(m for m in mailoutbox if m.to == ["direction@okoume.ga"] and "Invitation" in m.subject)
+    assert "/espace-client/activation/" in invite.body
+
+
+def test_transformation_en_devis_invite_aussi():
+    qr = _visitor_request(setup_catalog(create_user(Role.ADMIN)))
+    assert _convert(create_user(Role.COMMERCIAL), qr, "quote")["requesterAccess"] == "invited"
+
+
+def test_conversion_adresse_d_une_autre_entreprise_alerte_le_commercial(mailoutbox, django_capture_on_commit_callbacks):
+    from portal.tests.helpers import portal_member
+
+    admin = create_user(Role.ADMIN)
+    cat = setup_catalog(admin)
+    portal_member(create_client("Autre société", email="direction@okoume.ga"), "direction@okoume.ga")
+    sent = len(mailoutbox)
+    body = _convert(create_user(Role.COMMERCIAL), _visitor_request(cat), capture=django_capture_on_commit_callbacks)
+    assert body["requesterAccess"] == "email_elsewhere" and "Autre société" in body["requesterWarning"]
+    assert not [m for m in mailoutbox[sent:] if m.to == ["direction@okoume.ga"]]  # aucun accès ouvert
+    assert Project.objects.filter(pk=body["projectId"]).exists()  # la transformation aboutit
+
+
+def test_conversion_entreprise_qui_a_deja_un_compte(django_capture_on_commit_callbacks):
+    from portal.tests.helpers import portal_member
+
+    admin = create_user(Role.ADMIN)
+    cat = setup_catalog(admin)
+    existing = create_client("Hôtel Okoumé", email="compta@okoume.ga")
+    portal_member(existing, "compta@okoume.ga")
+    body = _convert(create_user(Role.COMMERCIAL), _visitor_request(cat), capture=django_capture_on_commit_callbacks)
+    assert body["clientId"] == str(existing.id)
+    assert body["requesterAccess"] == "company_has_account" and "compta@okoume.ga" in body["requesterWarning"]
+
+
+def test_conversion_deja_membre_ou_desactive_sans_erreur(mailoutbox, django_capture_on_commit_callbacks):
+    from portal.models import PortalUser
+    from portal.tests.helpers import portal_member
+
+    admin = create_user(Role.ADMIN)
+    cat = setup_catalog(admin)
+    existing = create_client("Hôtel Okoumé", email="direction@okoume.ga")
+    portal_member(existing, "direction@okoume.ga")
+    sent = len(mailoutbox)
+    qr = _visitor_request(cat)
+    assert _convert(create_user(Role.COMMERCIAL), qr, capture=django_capture_on_commit_callbacks)["requesterAccess"] == "member"
+    assert len([m for m in mailoutbox[sent:] if m.to == ["direction@okoume.ga"]]) == 0
+
+    PortalUser.objects.create(email="bloque@okoume.ga", is_active=False)
+    qr = _visitor_request(cat, company="Autre hôtel", email="bloque@okoume.ga", reference="DEM-2026-0043")
+    assert _convert(create_user(Role.COMMERCIAL), qr)["requesterAccess"] == "disabled"

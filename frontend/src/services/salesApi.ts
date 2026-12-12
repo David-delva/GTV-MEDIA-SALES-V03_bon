@@ -133,7 +133,7 @@ export const quotesApi = {
     lines?: Array<{ id: string; quantity: number; discountPct: number; startDate: string | null; endDate: string | null; adBreakId: string | null }>;
   }) => request<QuoteDetailDto>(`/quotes/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   send: (id: string) =>
-    request<QuoteDetailDto & { emailSent: boolean }>(`/quotes/${id}/send`, { method: 'POST', body: '{}' }),
+    request<QuoteDetailDto & { emailSent: boolean; portalWarning: string | null }>(`/quotes/${id}/send`, { method: 'POST', body: '{}' }),
   decide: (id: string, decision: 'ACCEPT' | 'REFUSE', reason?: string) =>
     request<QuoteDetailDto>(`/quotes/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, reason }) }),
   remove: (id: string) => request<null>(`/quotes/${id}`, { method: 'DELETE' }),
@@ -516,9 +516,43 @@ export interface PortalRequestDto {
   projectTitle: string | null;
 }
 
+export interface PortalCompanyRef { id: string; name: string }
+
+/** Réponse des étapes de connexion : code e-mail, ou session ouverte sur l'entreprise du compte
+ *  (une entreprise = un compte ; une adresse e-mail = un compte = une entreprise). */
+export interface PortalLoginStep {
+  step: 'otp' | 'done';
+  next?: string;
+  email?: string;
+  minutes?: number;
+  client?: PortalCompanyRef;
+}
+
+export interface PortalAccountDto {
+  profile: { email: string; fullName: string; phone: string; passwordChangedAt: string | null; lastLoginAt: string | null };
+  devices: Array<{ id: string; label: string; createdAt: string; lastUsedAt: string | null; expiresAt: string }>;
+  sessions: Array<{ id: string; label: string; ip: string | null; company: string; createdAt: string; lastSeenAt: string; current: boolean }>;
+  events: Array<{ outcome: string; label: string; ip: string | null; device: string; createdAt: string }>;
+}
+
+export type PortalMemberStatus = 'ACTIVE' | 'INVITED' | 'LOCKED' | 'REVOKED';
+
+export interface PortalMemberDto {
+  id: string; email: string; fullName: string; phone: string; status: PortalMemberStatus;
+  lastLoginAt: string | null; invitedAt: string; revokedAt: string | null;
+}
+
+export const PORTAL_MEMBER_STATUS: Record<PortalMemberStatus, [string, string]> = {
+  ACTIVE: ['Actif', 'bg-success-50 text-success-700'],
+  INVITED: ['Invité', 'bg-brand-50 text-brand-700'],
+  LOCKED: ['Verrouillé', 'bg-warning-50 text-warning-800'],
+  REVOKED: ['Désactivé', 'bg-slate-100 text-slate-500'],
+};
+
 export interface PortalMeDto {
   client: ClientDetailDto;
-  hasPassword: boolean;
+  /** Personne connectée (null en aperçu administrateur). */
+  user: { id: string; email: string; fullName: string } | null;
   /** Ouvert par un administrateur GTV : consultation seule. */
   preview?: boolean;
   summary: {
@@ -530,16 +564,28 @@ export interface PortalMeDto {
 }
 
 export const portalApi = {
-  requestLink: (email: string) =>
-    request<{ message: string }>('/portal/login-request', { method: 'POST', body: JSON.stringify({ email }) }),
-  login: (token: string) =>
-    request<{ client: { id: string; name: string } }>('/portal/login', { method: 'POST', body: JSON.stringify({ token }) }),
-  requestPassword: (email: string) =>
-    request<{ message: string }>('/portal/password-request', { method: 'POST', body: JSON.stringify({ email }) }),
-  loginWithPassword: (email: string, password: string) =>
-    request<{ client: { id: string; name: string } }>('/portal/login-password', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  login: (email: string, password: string, next?: string) =>
+    request<PortalLoginStep>('/portal/login', { method: 'POST', body: JSON.stringify({ email, password, next: next ?? '' }) }),
+  verifyOtp: (code: string, remember: boolean) =>
+    request<PortalLoginStep>('/portal/otp/verify', { method: 'POST', body: JSON.stringify({ code, remember }) }),
+  resendOtp: () => request<{ sent: boolean }>('/portal/otp/resend', { method: 'POST' }),
+  invitation: (token: string) =>
+    request<{ email: string; fullName: string; company: string | null }>(`/portal/activate/${encodeURIComponent(token)}`),
+  activate: (token: string, password: string, fullName: string) =>
+    request<PortalLoginStep>(`/portal/activate/${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ password, fullName }) }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/portal/password/forgot', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetInfo: (token: string) => request<{ email: string }>(`/portal/password/reset/${encodeURIComponent(token)}`),
+  resetPassword: (token: string, password: string) =>
+    request<void>(`/portal/password/reset/${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ password }) }),
+  account: () => request<PortalAccountDto>('/portal/account'),
+  updateAccount: (payload: { fullName?: string; phone?: string }) =>
+    request<{ email: string; fullName: string; phone: string }>('/portal/account', { method: 'PATCH', body: JSON.stringify(payload) }),
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<void>('/portal/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
+    request<void>('/portal/account/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
+  removeDevice: (id: string) => request<void>(`/portal/account/devices/${id}`, { method: 'DELETE' }),
+  closeOtherSessions: () => request<{ closed: number }>('/portal/account/sessions', { method: 'POST' }),
+  closeSession: (id: string) => request<void>(`/portal/account/sessions/${id}`, { method: 'DELETE' }),
   logout: () => request<void>('/portal/logout', { method: 'POST' }),
   me: () => request<PortalMeDto>('/portal/me'),
   updates: () => request<{ documents: string; messages: string }>('/portal/updates'),
@@ -574,3 +620,14 @@ function query(params: Record<string, string | undefined | null | boolean>): str
   const text = search.toString();
   return text ? `?${text}` : '';
 }
+
+/** Côté GTV : personnes ayant accès à l'espace client d'une entreprise. */
+export const clientPortalUsersApi = {
+  list: (clientId: string) => request<PortalMemberDto[]>(`/clients/${clientId}/portal-users`),
+  invite: (clientId: string, email: string, fullName: string) =>
+    request<PortalMemberDto[]>(`/clients/${clientId}/portal-users`, { method: 'POST', body: JSON.stringify({ email, fullName }) }),
+  revoke: (clientId: string, userId: string) => request<void>(`/clients/${clientId}/portal-users/${userId}`, { method: 'DELETE' }),
+  resend: (clientId: string, userId: string) => request<void>(`/clients/${clientId}/portal-users/${userId}/resend`, { method: 'POST' }),
+  disconnect: (clientId: string, userId: string) =>
+    request<{ closed: number }>(`/clients/${clientId}/portal-users/${userId}/sessions`, { method: 'DELETE' }),
+};
