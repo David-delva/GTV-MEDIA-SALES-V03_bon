@@ -156,5 +156,7 @@ class PasswordChangeView(APIView):
         user.set_password(serializer.validated_data["new_password"])
         user.save(update_fields=["password"])
         update_session_auth_hash(request, user)
-        write_audit("PASSWORD_CHANGED", entity="user", user=user, entity_id=user.id, request=request)
+        write_audit(
+            "PASSWORD_CHANGED", entity="user", user=user, entity_id=user.id, request=request
+        )
         return Response(status=204)

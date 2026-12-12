@@ -60,12 +60,15 @@ Outcome = PortalLoginEvent.Outcome
 
 # ── utilitaires ──────────────────────────────────────────────────────────────
 
+
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 def _otp_digest(user_id, code: str) -> str:
-    return hmac.new(settings.SECRET_KEY.encode(), f"{user_id}:{code}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        settings.SECRET_KEY.encode(), f"{user_id}:{code}".encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def _portal_url(path: str = "") -> str:
@@ -79,24 +82,59 @@ def _user_agent(request) -> str:
 def device_label(user_agent: str) -> str:
     """Libellé lisible : « Chrome sur Windows »."""
     ua = user_agent.lower()
-    browser = next((name for key, name in (("edg/", "Edge"), ("opr/", "Opera"), ("firefox", "Firefox"),
-                                          ("chrome", "Chrome"), ("safari", "Safari")) if key in ua), "Navigateur")
-    system = next((name for key, name in (("android", "Android"), ("iphone", "iPhone"), ("ipad", "iPad"),
-                                         ("windows", "Windows"), ("mac os", "macOS"), ("linux", "Linux")) if key in ua),
-                  "système inconnu")
+    browser = next(
+        (
+            name
+            for key, name in (
+                ("edg/", "Edge"),
+                ("opr/", "Opera"),
+                ("firefox", "Firefox"),
+                ("chrome", "Chrome"),
+                ("safari", "Safari"),
+            )
+            if key in ua
+        ),
+        "Navigateur",
+    )
+    system = next(
+        (
+            name
+            for key, name in (
+                ("android", "Android"),
+                ("iphone", "iPhone"),
+                ("ipad", "iPad"),
+                ("windows", "Windows"),
+                ("mac os", "macOS"),
+                ("linux", "Linux"),
+            )
+            if key in ua
+        ),
+        "système inconnu",
+    )
     return f"{browser} sur {system}"
 
 
-def log_event(outcome: str, *, user: PortalUser | None = None, email: str = "", request=None) -> None:
+def log_event(
+    outcome: str, *, user: PortalUser | None = None, email: str = "", request=None
+) -> None:
     PortalLoginEvent.objects.create(
-        user=user, email_tried=(email or (user.email if user else ""))[:150], outcome=outcome,
-        ip=get_client_ip(request) if request is not None else None, user_agent=_user_agent(request),
+        user=user,
+        email_tried=(email or (user.email if user else ""))[:150],
+        outcome=outcome,
+        ip=get_client_ip(request) if request is not None else None,
+        user_agent=_user_agent(request),
     )
 
 
 def _send(template: str, user: PortalUser, payload: dict, extra=None) -> None:
-    notification = notifications.queue_notification(template, user.email, {"full_name": user.full_name, **payload})
-    transaction.on_commit(lambda: notifications.deliver_in_background(notification.pk, (lambda: extra) if extra else None))
+    notification = notifications.queue_notification(
+        template, user.email, {"full_name": user.full_name, **payload}
+    )
+    transaction.on_commit(
+        lambda: notifications.deliver_in_background(
+            notification.pk, (lambda: extra) if extra else None
+        )
+    )
 
 
 def _dev_print(label: str, value: str) -> None:
@@ -110,20 +148,31 @@ def find_user(email: str) -> PortalUser | None:
 
 def companies(user: PortalUser) -> list[Client]:
     """L'entreprise du compte (une au plus : une adresse e-mail = un compte = une entreprise)."""
-    return list(Client.objects.filter(portal_memberships__user=user, portal_memberships__revoked_at__isnull=True,
-                                      is_active=True).order_by("name"))
+    return list(
+        Client.objects.filter(
+            portal_memberships__user=user,
+            portal_memberships__revoked_at__isnull=True,
+            is_active=True,
+        ).order_by("name")
+    )
 
 
 def account_of(client: Client) -> PortalMembership | None:
     """Le compte de l'entreprise (une entreprise = un seul compte)."""
-    return (PortalMembership.objects.select_related("user")
-            .filter(client=client, revoked_at__isnull=True).first())
+    return (
+        PortalMembership.objects.select_related("user")
+        .filter(client=client, revoked_at__isnull=True)
+        .first()
+    )
 
 
 def company_of(user: PortalUser) -> PortalMembership | None:
     """L'entreprise à laquelle cette adresse est rattachée (accès en cours)."""
-    return (PortalMembership.objects.select_related("client")
-            .filter(user=user, revoked_at__isnull=True).first())
+    return (
+        PortalMembership.objects.select_related("client")
+        .filter(user=user, revoked_at__isnull=True)
+        .first()
+    )
 
 
 def access_conflict(client: Client, email: str | None) -> str | None:
@@ -135,8 +184,10 @@ def access_conflict(client: Client, email: str | None) -> str | None:
     if current is not None:
         if current.user.email.lower() == email:
             return None
-        return (f"L'espace client de {client.name} est déjà rattaché à {current.user.email} : "
-                f"{email} ne pourra pas s'y connecter (une entreprise = un compte).")
+        return (
+            f"L'espace client de {client.name} est déjà rattaché à {current.user.email} : "
+            f"{email} ne pourra pas s'y connecter (une entreprise = un compte)."
+        )
     user = find_user(email)
     if user is None:
         return None
@@ -144,13 +195,17 @@ def access_conflict(client: Client, email: str | None) -> str | None:
         return f"Le compte {email} est désactivé : aucun accès à l'espace client ne peut lui être ouvert."
     elsewhere = company_of(user)
     if elsewhere is not None and elsewhere.client_id != client.id:
-        return (f"L'adresse {email} est déjà le compte de {elsewhere.client.name} (une adresse = un compte) : "
-                f"indiquez une autre adresse pour {client.name}.")
+        return (
+            f"L'adresse {email} est déjà le compte de {elsewhere.client.name} (une adresse = un compte) : "
+            f"indiquez une autre adresse pour {client.name}."
+        )
     return None
 
 
 def has_access(user: PortalUser, client_id) -> bool:
-    return PortalMembership.objects.filter(ACTIVE_MEMBERSHIP, user=user, client_id=client_id).exists()
+    return PortalMembership.objects.filter(
+        ACTIVE_MEMBERSHIP, user=user, client_id=client_id
+    ).exists()
 
 
 def check_new_password(password: str, user: PortalUser) -> None:
@@ -161,25 +216,42 @@ def check_new_password(password: str, user: PortalUser) -> None:
         raise AppError(400, "WEAK_PASSWORD", " ".join(exc.messages)) from None
     local = user.email.split("@")[0].lower()
     if len(local) >= 4 and local in password.lower():
-        raise AppError(400, "WEAK_PASSWORD", "Le mot de passe ne doit pas contenir votre adresse e-mail.")
+        raise AppError(
+            400, "WEAK_PASSWORD", "Le mot de passe ne doit pas contenir votre adresse e-mail."
+        )
 
 
 # ── jetons d'activation et de réinitialisation ───────────────────────────────
 
+
 def _issue_token(user: PortalUser, purpose: str, minutes: int) -> str:
-    PortalToken.objects.filter(user=user, purpose=purpose, used_at__isnull=True).update(used_at=timezone.now())
+    PortalToken.objects.filter(user=user, purpose=purpose, used_at__isnull=True).update(
+        used_at=timezone.now()
+    )
     token = secrets.token_urlsafe(32)
-    PortalToken.objects.create(user=user, purpose=purpose, token_hash=_digest(token),
-                               expires_at=timezone.now() + timedelta(minutes=minutes))
+    PortalToken.objects.create(
+        user=user,
+        purpose=purpose,
+        token_hash=_digest(token),
+        expires_at=timezone.now() + timedelta(minutes=minutes),
+    )
     return token
 
 
 def _consume_token(token: str, purpose: str) -> PortalUser:
     if not token or len(token) > 200:
         raise AppError(400, "INVALID_LINK", "Ce lien est invalide, déjà utilisé ou expiré.")
-    row = (PortalToken.objects.select_for_update().select_related("user")
-           .filter(token_hash=_digest(token), purpose=purpose, used_at__isnull=True,
-                   expires_at__gt=timezone.now()).first())
+    row = (
+        PortalToken.objects.select_for_update()
+        .select_related("user")
+        .filter(
+            token_hash=_digest(token),
+            purpose=purpose,
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
+        .first()
+    )
     if row is None or not row.user.is_active:
         raise AppError(400, "INVALID_LINK", "Ce lien est invalide, déjà utilisé ou expiré.")
     row.used_at = timezone.now()
@@ -191,8 +263,16 @@ def peek_token(token: str, purpose: str) -> PortalUser | None:
     """Lecture sans consommation (page d'activation : afficher l'e-mail et le nom)."""
     if not token or len(token) > 200:
         return None
-    row = (PortalToken.objects.select_related("user").filter(token_hash=_digest(token), purpose=purpose,
-                                                             used_at__isnull=True, expires_at__gt=timezone.now()).first())
+    row = (
+        PortalToken.objects.select_related("user")
+        .filter(
+            token_hash=_digest(token),
+            purpose=purpose,
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
+        .first()
+    )
     return row.user if row and row.user.is_active else None
 
 
@@ -205,60 +285,101 @@ def activation_url(user: PortalUser) -> str:
 
 # ── invitation et activation ─────────────────────────────────────────────────
 
+
 @transaction.atomic
-def invite(client: Client, email: str, full_name: str = "", *, staff=None, request=None,
-           notify: bool = True) -> PortalUser:
+def invite(
+    client: Client,
+    email: str,
+    full_name: str = "",
+    *,
+    staff=None,
+    request=None,
+    notify: bool = True,
+) -> PortalUser:
     """Ouvre LE compte de l'entreprise (une entreprise = un compte, une adresse = une entreprise) ;
     crée la personne si besoin et lui envoie l'e-mail adapté."""
     email = email.strip().lower()
-    Client.objects.select_for_update().filter(pk=client.pk).first()  # deux invitations simultanées : une seule passe
+    Client.objects.select_for_update().filter(
+        pk=client.pk
+    ).first()  # deux invitations simultanées : une seule passe
     current = account_of(client)
     if current is not None and current.user.email.lower() != email:
-        raise AppError(409, "CLIENT_HAS_ACCOUNT",
-                       f"{client.name} a déjà un compte ({current.user.email}) : une entreprise = un compte. "
-                       "Retirez cet accès pour en ouvrir un autre.")
+        raise AppError(
+            409,
+            "CLIENT_HAS_ACCOUNT",
+            f"{client.name} a déjà un compte ({current.user.email}) : une entreprise = un compte. "
+            "Retirez cet accès pour en ouvrir un autre.",
+        )
     user = find_user(email)
     if user is not None and not user.is_active:
-        raise AppError(409, "PORTAL_USER_DISABLED", "Cette personne a été désactivée : contactez GTV.")
+        raise AppError(
+            409, "PORTAL_USER_DISABLED", "Cette personne a été désactivée : contactez GTV."
+        )
     if user is not None:
         elsewhere = company_of(user)
         if elsewhere is not None and elsewhere.client_id != client.id:
-            raise AppError(409, "EMAIL_USED_ELSEWHERE",
-                           f"L'adresse {email} est déjà le compte de {elsewhere.client.name} : une adresse = un compte. "
-                           "Indiquez une autre adresse.")
+            raise AppError(
+                409,
+                "EMAIL_USED_ELSEWHERE",
+                f"L'adresse {email} est déjà le compte de {elsewhere.client.name} : une adresse = un compte. "
+                "Indiquez une autre adresse.",
+            )
     if user is None:
         user = PortalUser.objects.create(email=email, full_name=full_name.strip())
     elif full_name.strip() and not user.full_name:
         user.full_name = full_name.strip()
         user.save(update_fields=["full_name"])
     membership, created = PortalMembership.objects.get_or_create(
-        user=user, client=client, defaults={"invited_by_staff": staff})
+        user=user, client=client, defaults={"invited_by_staff": staff}
+    )
     if not created and membership.revoked_at is None and user.is_activated:
         raise AppError(409, "ALREADY_MEMBER", f"{user.display_name} a déjà accès à cet espace.")
     if not created and membership.revoked_at is not None:
         membership.revoked_at = None
         membership.invited_by_staff = staff
         membership.save(update_fields=["revoked_at", "invited_by_staff"])
-    write_audit("PORTAL_USER_INVITED", entity="client", entity_id=client.id, user=staff, request=request,
-                after={"email": user.email})
+    write_audit(
+        "PORTAL_USER_INVITED",
+        entity="client",
+        entity_id=client.id,
+        user=staff,
+        request=request,
+        after={"email": user.email},
+    )
     if notify:
         inviter = staff.name if staff else "GTV Media Sales"
         if user.is_activated:
-            _send(notifications.PORTAL_ACCESS_GRANTED, user, {"company": client.name, "by": inviter},
-                  {"login_url": _portal_url("/connexion")})
+            _send(
+                notifications.PORTAL_ACCESS_GRANTED,
+                user,
+                {"company": client.name, "by": inviter},
+                {"login_url": _portal_url("/connexion")},
+            )
         else:
             url = activation_url(user)
-            _send(notifications.PORTAL_INVITE, user, {"company": client.name, "by": inviter, "hours": INVITE_HOURS},
-                  {"activation_url": url})
+            _send(
+                notifications.PORTAL_INVITE,
+                user,
+                {"company": client.name, "by": inviter, "hours": INVITE_HOURS},
+                {"activation_url": url},
+            )
     return user
 
 
 def resend_invitation(user: PortalUser, client: Client) -> None:
     if user.is_activated:
-        raise AppError(409, "ALREADY_ACTIVATED", "Ce compte est déjà activé : la personne peut utiliser « Mot de passe oublié ».")
+        raise AppError(
+            409,
+            "ALREADY_ACTIVATED",
+            "Ce compte est déjà activé : la personne peut utiliser « Mot de passe oublié ».",
+        )
     url = activation_url(user)
-    _send(notifications.PORTAL_INVITE, user, {"company": client.name, "by": "GTV Media Sales", "hours": INVITE_HOURS},
-          {"activation_url": url})
+    _send(
+        notifications.PORTAL_INVITE,
+        user,
+        {"company": client.name, "by": "GTV Media Sales", "hours": INVITE_HOURS},
+        {"activation_url": url},
+    )
 
 
 @transaction.atomic
@@ -296,11 +417,14 @@ def activate(token: str, password: str, full_name: str, *, request=None) -> Port
 
 # ── mot de passe ─────────────────────────────────────────────────────────────
 
+
 def _set_password(user: PortalUser, password: str) -> None:
     user.password_hash = make_password(password)
     user.password_changed_at = timezone.now()
     user.failed_attempts, user.locked_until = 0, None
-    user.save(update_fields=["password_hash", "password_changed_at", "failed_attempts", "locked_until"])
+    user.save(
+        update_fields=["password_hash", "password_changed_at", "failed_attempts", "locked_until"]
+    )
 
 
 def request_reset(email: str, *, request=None) -> None:
@@ -309,8 +433,11 @@ def request_reset(email: str, *, request=None) -> None:
     if user is None or not user.is_active or not companies(user):
         log_event(Outcome.UNKNOWN, email=email, request=request)
         return
-    recent = PortalToken.objects.filter(user=user, purpose=PortalToken.Purpose.RESET,
-                                        created_at__gt=timezone.now() - timedelta(seconds=OTP_RESEND_SECONDS))
+    recent = PortalToken.objects.filter(
+        user=user,
+        purpose=PortalToken.Purpose.RESET,
+        created_at__gt=timezone.now() - timedelta(seconds=OTP_RESEND_SECONDS),
+    )
     if recent.exists():
         return
     with transaction.atomic():
@@ -335,7 +462,9 @@ def reset_password(token: str, password: str, *, request=None) -> PortalUser:
 
 
 @transaction.atomic
-def change_password(user: PortalUser, current: str, new: str, *, keep_session_id=None, request=None) -> None:
+def change_password(
+    user: PortalUser, current: str, new: str, *, keep_session_id=None, request=None
+) -> None:
     if not check_password(current or "", user.password_hash):
         raise AppError(400, "WRONG_PASSWORD", "Le mot de passe actuel est incorrect.")
     check_new_password(new, user)
@@ -346,6 +475,7 @@ def change_password(user: PortalUser, current: str, new: str, *, keep_session_id
 
 
 # ── connexion ────────────────────────────────────────────────────────────────
+
 
 def _is_locked(user: PortalUser) -> bool:
     return bool(user.locked_until and user.locked_until > timezone.now())
@@ -361,21 +491,37 @@ def authenticate(email: str, password: str, *, request=None) -> PortalUser:
         raise invalid
     if _is_locked(user):
         log_event(Outcome.LOCKED, user=user, request=request)
-        raise AppError(429, "ACCOUNT_LOCKED", f"Trop de tentatives : réessayez dans {LOCK_MINUTES} minutes "
-                                              "ou réinitialisez votre mot de passe.")
+        raise AppError(
+            429,
+            "ACCOUNT_LOCKED",
+            f"Trop de tentatives : réessayez dans {LOCK_MINUTES} minutes "
+            "ou réinitialisez votre mot de passe.",
+        )
     if not check_password(password, user.password_hash):
         user.failed_attempts += 1
         fields = ["failed_attempts"]
         if user.failed_attempts >= MAX_FAILURES:
-            user.failed_attempts, user.locked_until = 0, timezone.now() + timedelta(minutes=LOCK_MINUTES)
+            user.failed_attempts, user.locked_until = (
+                0,
+                timezone.now() + timedelta(minutes=LOCK_MINUTES),
+            )
             fields.append("locked_until")
-            _send(notifications.PORTAL_LOCKED, user, {"minutes": LOCK_MINUTES}, {"reset_url": _portal_url("/connexion")})
+            _send(
+                notifications.PORTAL_LOCKED,
+                user,
+                {"minutes": LOCK_MINUTES},
+                {"reset_url": _portal_url("/connexion")},
+            )
         user.save(update_fields=fields)
         log_event(Outcome.BAD_PASSWORD, user=user, request=request)
         raise invalid
     if not user.is_active or not companies(user):
         log_event(Outcome.INACTIVE, user=user, request=request)
-        raise AppError(403, "PORTAL_ACCESS_DISABLED", "Votre accès à l'espace client est désactivé : contactez GTV.")
+        raise AppError(
+            403,
+            "PORTAL_ACCESS_DISABLED",
+            "Votre accès à l'espace client est désactivé : contactez GTV.",
+        )
     if user.failed_attempts:
         user.failed_attempts = 0
         user.save(update_fields=["failed_attempts"])
@@ -385,14 +531,21 @@ def authenticate(email: str, password: str, *, request=None) -> PortalUser:
 def send_otp(user: PortalUser, *, request=None, force: bool = False) -> bool:
     """Envoie un code ; ``False`` si un code vient d'être envoyé (moins de 60 s)."""
     now = timezone.now()
-    last = PortalOtp.objects.filter(user=user, consumed_at__isnull=True).order_by("-created_at").first()
+    last = (
+        PortalOtp.objects.filter(user=user, consumed_at__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
     if last and not force and last.created_at > now - timedelta(seconds=OTP_RESEND_SECONDS):
         return False
     with transaction.atomic():
         PortalOtp.objects.filter(user=user, consumed_at__isnull=True).update(consumed_at=now)
         code = f"{secrets.randbelow(10**6):06d}"
-        PortalOtp.objects.create(user=user, code_hash=_otp_digest(user.id, code),
-                                 expires_at=now + timedelta(minutes=OTP_MINUTES))
+        PortalOtp.objects.create(
+            user=user,
+            code_hash=_otp_digest(user.id, code),
+            expires_at=now + timedelta(minutes=OTP_MINUTES),
+        )
         _dev_print(f"Code de connexion de {user.email}", code)
         _send(notifications.PORTAL_OTP, user, {"minutes": OTP_MINUTES}, {"code": code})
         log_event(Outcome.OTP_SENT, user=user, request=request)
@@ -408,8 +561,12 @@ def verify_otp(user: PortalUser, code: str, *, request=None) -> None:
 
 @transaction.atomic
 def _check_otp(user: PortalUser, code: str, *, request=None) -> AppError | None:
-    otp = (PortalOtp.objects.select_for_update().filter(user=user, consumed_at__isnull=True,
-                                                        expires_at__gt=timezone.now()).order_by("-created_at").first())
+    otp = (
+        PortalOtp.objects.select_for_update()
+        .filter(user=user, consumed_at__isnull=True, expires_at__gt=timezone.now())
+        .order_by("-created_at")
+        .first()
+    )
     if otp is None:
         return AppError(400, "OTP_EXPIRED", "Ce code a expiré : demandez-en un nouveau.")
     if not hmac.compare_digest(otp.code_hash, _otp_digest(user.id, (code or "").strip())):
@@ -432,11 +589,16 @@ def _check_otp(user: PortalUser, code: str, *, request=None) -> AppError | None:
 
 # ── appareils de confiance ───────────────────────────────────────────────────
 
+
 def trusted_device(user: PortalUser, cookie: str | None) -> PortalDevice | None:
     if not cookie or len(cookie) > 200:
         return None
-    device = PortalDevice.objects.filter(user=user, token_hash=_digest(cookie), revoked_at__isnull=True,
-                                         expires_at__gt=timezone.now()).first()
+    device = PortalDevice.objects.filter(
+        user=user,
+        token_hash=_digest(cookie),
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).first()
     if device:
         device.last_used_at = timezone.now()
         device.save(update_fields=["last_used_at"])
@@ -447,17 +609,33 @@ def remember_device(user: PortalUser, *, request=None) -> str:
     """Enregistre l'appareil et renvoie la valeur du cookie (secrète, jamais stockée)."""
     token = secrets.token_urlsafe(32)
     label = device_label(_user_agent(request))
-    PortalDevice.objects.create(user=user, token_hash=_digest(token), label=label, last_used_at=timezone.now(),
-                                expires_at=timezone.now() + timedelta(days=DEVICE_DAYS))
+    PortalDevice.objects.create(
+        user=user,
+        token_hash=_digest(token),
+        label=label,
+        last_used_at=timezone.now(),
+        expires_at=timezone.now() + timedelta(days=DEVICE_DAYS),
+    )
     log_event(Outcome.NEW_DEVICE, user=user, request=request)
-    _send(notifications.PORTAL_NEW_DEVICE, user, {"device": label, "days": DEVICE_DAYS},
-          {"account_url": _portal_url("?tab=compte")})
+    _send(
+        notifications.PORTAL_NEW_DEVICE,
+        user,
+        {"device": label, "days": DEVICE_DAYS},
+        {"account_url": _portal_url("?tab=compte")},
+    )
     return token
 
 
 def set_device_cookie(response, token: str) -> None:
-    response.set_cookie(DEVICE_COOKIE, token, max_age=DEVICE_DAYS * 86400, httponly=True, samesite="Lax",
-                        secure=getattr(settings, "SESSION_COOKIE_SECURE", False), path="/")
+    response.set_cookie(
+        DEVICE_COOKIE,
+        token,
+        max_age=DEVICE_DAYS * 86400,
+        httponly=True,
+        samesite="Lax",
+        secure=getattr(settings, "SESSION_COOKIE_SECURE", False),
+        path="/",
+    )
 
 
 def revoke_devices(user: PortalUser, device_id=None) -> int:
@@ -469,15 +647,26 @@ def revoke_devices(user: PortalUser, device_id=None) -> int:
 
 # ── sessions ─────────────────────────────────────────────────────────────────
 
+
 def start_session(user: PortalUser, client: Client, *, request) -> PortalSession:
     now = timezone.now()
-    session = PortalSession.objects.create(user=user, client=client, ip=get_client_ip(request),
-                                           user_agent=_user_agent(request), last_seen_at=now)
+    session = PortalSession.objects.create(
+        user=user,
+        client=client,
+        ip=get_client_ip(request),
+        user_agent=_user_agent(request),
+        last_seen_at=now,
+    )
     user.last_login_at = now
     user.save(update_fields=["last_login_at"])
     log_event(Outcome.SUCCESS, user=user, request=request)
-    write_audit("PORTAL_LOGIN", entity="client", entity_id=client.id, request=request,
-                after={"portal_user": str(user.id)})
+    write_audit(
+        "PORTAL_LOGIN",
+        entity="client",
+        entity_id=client.id,
+        request=request,
+        after={"portal_user": str(user.id)},
+    )
     return session
 
 
@@ -492,18 +681,38 @@ def revoke_sessions(user: PortalUser, *, except_id=None, client: Client | None =
 
 # ── compte d'une entreprise (vue GTV) ─────────────────────────────────────────────────
 
+
 def members(client: Client) -> list[dict]:
-    rows = (PortalMembership.objects.filter(client=client).select_related("user")
-            .order_by("revoked_at", "user__full_name", "user__email"))
+    rows = (
+        PortalMembership.objects.filter(client=client)
+        .select_related("user")
+        .order_by("revoked_at", "user__full_name", "user__email")
+    )
     now = timezone.now()
     result = []
     for m in rows:
         u = m.user
-        status = ("REVOKED" if m.revoked_at or not u.is_active else "LOCKED" if u.locked_until and u.locked_until > now
-                  else "ACTIVE" if u.is_activated else "INVITED")
-        result.append({"id": str(u.id), "email": u.email, "full_name": u.full_name, "phone": u.phone,
-                       "status": status, "last_login_at": u.last_login_at, "invited_at": m.created_at,
-                       "revoked_at": m.revoked_at})
+        status = (
+            "REVOKED"
+            if m.revoked_at or not u.is_active
+            else "LOCKED"
+            if u.locked_until and u.locked_until > now
+            else "ACTIVE"
+            if u.is_activated
+            else "INVITED"
+        )
+        result.append(
+            {
+                "id": str(u.id),
+                "email": u.email,
+                "full_name": u.full_name,
+                "phone": u.phone,
+                "status": status,
+                "last_login_at": u.last_login_at,
+                "invited_at": m.created_at,
+                "revoked_at": m.revoked_at,
+            }
+        )
     return result
 
 
@@ -511,12 +720,22 @@ def members(client: Client) -> list[dict]:
 def revoke_member(client: Client, user_id, *, staff=None, request=None) -> None:
     """Retire le compte de l'entreprise (GTV) : l'entreprise peut ensuite recevoir un autre compte,
     et l'adresse être rattachée à une autre entreprise."""
-    membership = PortalMembership.objects.select_for_update().select_related("user").filter(
-        client=client, user_id=user_id, revoked_at__isnull=True).first()
+    membership = (
+        PortalMembership.objects.select_for_update()
+        .select_related("user")
+        .filter(client=client, user_id=user_id, revoked_at__isnull=True)
+        .first()
+    )
     if membership is None:
         raise AppError(404, "NOT_FOUND", "Accès introuvable.")
     membership.revoked_at = timezone.now()
     membership.save(update_fields=["revoked_at"])
     revoke_sessions(membership.user, client=client)
-    write_audit("PORTAL_USER_REVOKED", entity="client", entity_id=client.id, user=staff, request=request,
-                after={"email": membership.user.email})
+    write_audit(
+        "PORTAL_USER_REVOKED",
+        entity="client",
+        entity_id=client.id,
+        user=staff,
+        request=request,
+        after={"email": membership.user.email},
+    )

@@ -26,7 +26,9 @@ def test_nom_en_double_refuse_insensible_a_la_casse():
 
 
 def test_secteur_vide_devient_null():
-    r = client_for(create_user(Role.ADMIN)).post("/api/clients", {"name": "Sans secteur", "sector": ""})
+    r = client_for(create_user(Role.ADMIN)).post(
+        "/api/clients", {"name": "Sans secteur", "sector": ""}
+    )
     assert r.status_code == 201 and r.json()["data"]["sector"] is None
 
 

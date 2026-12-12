@@ -9,12 +9,31 @@ mais pas devant « mille » (adjectif numéral invariable).
 from decimal import ROUND_HALF_UP, Decimal
 
 _UNITS = [
-    "zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix",
-    "onze", "douze", "treize", "quatorze", "quinze", "seize",
+    "zéro",
+    "un",
+    "deux",
+    "trois",
+    "quatre",
+    "cinq",
+    "six",
+    "sept",
+    "huit",
+    "neuf",
+    "dix",
+    "onze",
+    "douze",
+    "treize",
+    "quatorze",
+    "quinze",
+    "seize",
 ]
 _TENS = {2: "vingt", 3: "trente", 4: "quarante", 5: "cinquante", 6: "soixante"}
 
-CURRENCY_NAMES = {"FCFA": ("franc CFA", "francs CFA"), "EUR": ("euro", "euros"), "USD": ("dollar", "dollars")}
+CURRENCY_NAMES = {
+    "FCFA": ("franc CFA", "francs CFA"),
+    "EUR": ("euro", "euros"),
+    "USD": ("dollar", "dollars"),
+}
 
 
 def _below_100(n: int) -> str:
@@ -62,13 +81,18 @@ def number_to_words(n: int) -> str:
     if n == 0:
         return "zéro"
     parts = []
-    for value, singular, plural in ((10**9, "milliard", "milliards"), (10**6, "million", "millions")):
+    for value, singular, plural in (
+        (10**9, "milliard", "milliards"),
+        (10**6, "million", "millions"),
+    ):
         count, n = divmod(n, value)
         if count:
             parts.append(f"{number_to_words(count)} {singular if count == 1 else plural}")
     thousands, n = divmod(n, 1000)
     if thousands:
-        parts.append("mille" if thousands == 1 else f"{_below_1000(thousands, plural_ok=False)} mille")
+        parts.append(
+            "mille" if thousands == 1 else f"{_below_1000(thousands, plural_ok=False)} mille"
+        )
     if n:
         parts.append(_below_1000(n, plural_ok=True))
     return " ".join(parts)

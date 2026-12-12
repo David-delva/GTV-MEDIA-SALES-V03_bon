@@ -59,19 +59,22 @@ def build_plan(rate_card: RateCard, selections: list[dict]) -> list[dict]:
         line = lines.get((sel["format_id"], sel["daypart"], sel["channel"]))
         if line is None:
             raise AppError(
-                400, "INVALID_SELECTION",
+                400,
+                "INVALID_SELECTION",
                 "Une option choisie ne figure pas dans la grille tarifaire en vigueur.",
             )
-        plan.append({
-            "format_id": str(line.format_id),
-            "format_label": line.format.label,
-            "daypart": line.daypart,
-            "channel": line.channel,
-            "quantity": sel["quantity"],
-            "gross_price_unit": str(line.gross_price),
-            "gross_total": str(line.gross_price * sel["quantity"]),
-            "currency": line.currency,
-        })
+        plan.append(
+            {
+                "format_id": str(line.format_id),
+                "format_label": line.format.label,
+                "daypart": line.daypart,
+                "channel": line.channel,
+                "quantity": sel["quantity"],
+                "gross_price_unit": str(line.gross_price),
+                "gross_total": str(line.gross_price * sel["quantity"]),
+                "currency": line.currency,
+            }
+        )
     return plan
 
 
@@ -79,7 +82,11 @@ def present_plan(snapshot: dict | None) -> list[dict]:
     """Plan stocké (montants en chaînes, exacts) -> montants numériques pour l'API."""
     plan = (snapshot or {}).get("plan", [])
     return [
-        {**item, "gross_price_unit": _money(item["gross_price_unit"]), "gross_total": _money(item["gross_total"])}
+        {
+            **item,
+            "gross_price_unit": _money(item["gross_price_unit"]),
+            "gross_total": _money(item["gross_total"]),
+        }
         for item in plan
     ]
 
@@ -105,19 +112,29 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
 
     rate_card, plan = None, []
     if data.get("rate_card_id"):
-        rate_card = RateCard.objects.filter(pk=data["rate_card_id"], status=RateCard.Status.ACTIVE).first()
+        rate_card = RateCard.objects.filter(
+            pk=data["rate_card_id"], status=RateCard.Status.ACTIVE
+        ).first()
         if rate_card is None:
-            raise AppError(400, "INVALID_RATE_CARD", "La grille tarifaire choisie n'est plus disponible.")
+            raise AppError(
+                400, "INVALID_RATE_CARD", "La grille tarifaire choisie n'est plus disponible."
+            )
         plan = build_plan(rate_card, data["selections"])
-        formats = {str(line.format_id): line.format
-                   for line in rate_card.lines.select_related("format")}
+        formats = {
+            str(line.format_id): line.format for line in rate_card.lines.select_related("format")
+        }
         chosen = booking.check_request(
-            [{**sel, "format_label": item["format_label"], "format": formats[item["format_id"]]}
-             for sel, item in zip(data["selections"], plan, strict=True)],
-            brief.get("period_start"), brief.get("period_end"),
+            [
+                {**sel, "format_label": item["format_label"], "format": formats[item["format_id"]]}
+                for sel, item in zip(data["selections"], plan, strict=True)
+            ],
+            brief.get("period_start"),
+            brief.get("period_end"),
         )
         for index, row in chosen.items():
-            plan[index].update(ad_break_id=str(row.id), air_time=f"{row.air_time:%H:%M}", ad_break_label=row.label)
+            plan[index].update(
+                ad_break_id=str(row.id), air_time=f"{row.air_time:%H:%M}", ad_break_label=row.label
+            )
 
     now = timezone.now()
     advertiser = Advertiser.objects.create(
@@ -144,7 +161,9 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
             "objective": brief["objective"],
             "target_segment": brief.get("target_segment") or None,
             "budget_ht": None if budget is None else str(budget),
-            "period_start": brief["period_start"].isoformat() if brief.get("period_start") else None,
+            "period_start": brief["period_start"].isoformat()
+            if brief.get("period_start")
+            else None,
             "period_end": brief["period_end"].isoformat() if brief.get("period_end") else None,
             "sector_code": brief.get("sector_code") or None,
         },
@@ -161,7 +180,10 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     token = secrets.token_urlsafe(32)
     expires_at = now + timedelta(days=token_ttl_days())
     TrackingToken.objects.create(
-        token_hash=hash_token(token), subject_type=SUBJECT, subject_id=request.id, expires_at=expires_at
+        token_hash=hash_token(token),
+        subject_type=SUBJECT,
+        subject_id=request.id,
+        expires_at=expires_at,
     )
 
     # Accusé de réception : ligne de file persistée SANS le jeton ; l'URL n'est transmise qu'en mémoire.
@@ -170,12 +192,17 @@ def create_visitor_request(data: dict, client=None) -> tuple[QuoteRequest, str]:
     notification = notifications.queue_notification(
         notifications.RECEIVED,
         contact.email,
-        {"reference": request.reference, "full_name": contact.full_name, "expires_at": expires_at.isoformat(),
-         "from_portal": client is not None},
+        {
+            "reference": request.reference,
+            "full_name": contact.full_name,
+            "expires_at": expires_at.isoformat(),
+            "from_portal": client is not None,
+        },
     )
     url = f"{settings.PUBLIC_SITE_URL}/demande/{token}"
     transaction.on_commit(
-        lambda: notifications.deliver_in_background(notification.pk, lambda: {"tracking_url": url}))
+        lambda: notifications.deliver_in_background(notification.pk, lambda: {"tracking_url": url})
+    )
     return request, token
 
 
@@ -189,8 +216,10 @@ def resolve_tracking_token(token: str) -> QuoteRequest | None:
         tracking = (
             TrackingToken.objects.select_for_update()
             .filter(
-                token_hash=hash_token(token), subject_type=SUBJECT,
-                revoked_at__isnull=True, expires_at__gt=now,
+                token_hash=hash_token(token),
+                subject_type=SUBJECT,
+                revoked_at__isnull=True,
+                expires_at__gt=now,
             )
             .first()
         )
@@ -203,5 +232,7 @@ def resolve_tracking_token(token: str) -> QuoteRequest | None:
         )
         if request is None:
             return None
-        TrackingToken.objects.filter(pk=tracking.pk).update(use_count=F("use_count") + 1, last_used_at=now)
+        TrackingToken.objects.filter(pk=tracking.pk).update(
+            use_count=F("use_count") + 1, last_used_at=now
+        )
     return request

@@ -15,7 +15,11 @@ def test_formats_actifs_uniquement_et_dto():
     data = r.json()["data"]
     assert {f["code"] for f in data} == {"SPOT_30S", "PARRAIN"}
     assert next(f for f in data if f["code"] == "SPOT_30S") == {
-        "id": str(spot.id), "code": "SPOT_30S", "label": "Spot 30 s", "category": "SPOT", "durationSec": 30,
+        "id": str(spot.id),
+        "code": "SPOT_30S",
+        "label": "Spot 30 s",
+        "category": "SPOT",
+        "durationSec": 30,
     }
     assert next(f for f in data if f["id"] == str(parrain.id))["durationSec"] is None
 

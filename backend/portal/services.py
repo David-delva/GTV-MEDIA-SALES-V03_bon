@@ -22,15 +22,23 @@ logger = logging.getLogger("gtvmediasales.portal")
 
 # ── périmètre ────────────────────────────────────────────────────────────────
 
+
 def client_quotes(client: Client) -> QuerySet[Quote]:
-    return (Quote.objects.filter(client=client, sent_at__isnull=False)
-            .exclude(status=Quote.Status.DRAFT).select_related("project").prefetch_related("lines")
-            .order_by("-sent_at"))
+    return (
+        Quote.objects.filter(client=client, sent_at__isnull=False)
+        .exclude(status=Quote.Status.DRAFT)
+        .select_related("project")
+        .prefetch_related("lines")
+        .order_by("-sent_at")
+    )
 
 
 def client_invoices(client: Client) -> QuerySet[Invoice]:
-    return (Invoice.objects.filter(client=client).select_related("quote", "original_invoice")
-            .prefetch_related("lines", "credit_notes"))
+    return (
+        Invoice.objects.filter(client=client)
+        .select_related("quote", "original_invoice")
+        .prefetch_related("lines", "credit_notes")
+    )
 
 
 def client_payments(client: Client) -> QuerySet[Payment]:
@@ -38,12 +46,17 @@ def client_payments(client: Client) -> QuerySet[Payment]:
 
 
 def client_requests(client: Client) -> QuerySet[QuoteRequest]:
-    return (QuoteRequest.objects.filter(deleted_at__isnull=True)
-            .filter(Q(advertiser__client=client) | Q(project__client=client))
-            .select_related("project").order_by("-submitted_at").distinct())
+    return (
+        QuoteRequest.objects.filter(deleted_at__isnull=True)
+        .filter(Q(advertiser__client=client) | Q(project__client=client))
+        .select_related("project")
+        .order_by("-submitted_at")
+        .distinct()
+    )
 
 
 # ── mise à jour en direct ────────────────────────────────────────────────────
+
 
 def _fingerprint(*querysets) -> str:
     rows = [sorted(str(row) for row in qs) for qs in querysets]
@@ -60,11 +73,14 @@ def updates_versions(client: Client) -> dict:
             client_payments(client).values_list("id", "status", "cancelled_at"),
             client_requests(client).values_list("id", "status", "submitted_at"),
         ),
-        "messages": _fingerprint(thread(client, include_internal=False).values_list("id", flat=True)),
+        "messages": _fingerprint(
+            thread(client, include_internal=False).values_list("id", flat=True)
+        ),
     }
 
 
 # ── messagerie ───────────────────────────────────────────────────────────────
+
 
 def thread(client: Client, *, include_internal: bool) -> QuerySet[Message]:
     qs = Message.objects.filter(client=client)
@@ -90,20 +106,31 @@ def _owners_emails(client: Client) -> list[str]:
     if manager is not None and manager.is_active and manager.email:
         return [manager.email]
     emails: set[str] = set()
-    for email in Project.objects.filter(
-        client=client, owner__is_active=True
-    ).exclude(owner__email="").values_list("owner__email", flat=True):
+    for email in (
+        Project.objects.filter(client=client, owner__is_active=True)
+        .exclude(owner__email="")
+        .values_list("owner__email", flat=True)
+    ):
         emails.add(email)
-    for email in Quote.objects.filter(
-        client=client, created_by__isnull=False, created_by__is_active=True
-    ).exclude(created_by__email="").values_list("created_by__email", flat=True):
+    for email in (
+        Quote.objects.filter(client=client, created_by__isnull=False, created_by__is_active=True)
+        .exclude(created_by__email="")
+        .values_list("created_by__email", flat=True)
+    ):
         emails.add(email)
     return sorted(emails)
 
 
 @transaction.atomic
-def post_message(client: Client, body: str, *, author_type: str, user=None, is_internal: bool = False,
-                 request=None) -> Message:
+def post_message(
+    client: Client,
+    body: str,
+    *,
+    author_type: str,
+    user=None,
+    is_internal: bool = False,
+    request=None,
+) -> Message:
     message = Message.objects.create(
         client=client,
         author_type=author_type,
@@ -112,15 +139,26 @@ def post_message(client: Client, body: str, *, author_type: str, user=None, is_i
         is_internal=is_internal and author_type == Message.AuthorType.SALES,
     )
     if author_type == Message.AuthorType.SALES and not message.is_internal and client.email:
-        notification = notifications.queue_notification(notifications.NEW_MESSAGE, client.email,
-                                                        {"company": client.name})
+        notification = notifications.queue_notification(
+            notifications.NEW_MESSAGE, client.email, {"company": client.name}
+        )
         url = f"{settings.PUBLIC_SITE_URL}/espace-client"
-        transaction.on_commit(lambda: notifications.deliver_in_background(notification.pk, lambda: {"portal_url": url}))
+        transaction.on_commit(
+            lambda: notifications.deliver_in_background(
+                notification.pk, lambda: {"portal_url": url}
+            )
+        )
     if author_type == Message.AuthorType.PROSPECT:
         for email in _owners_emails(client):
-            notification = notifications.queue_notification(notifications.STAFF_NEW_MESSAGE, email,
-                                                            {"company": client.name})
+            notification = notifications.queue_notification(
+                notifications.STAFF_NEW_MESSAGE, email, {"company": client.name}
+            )
             transaction.on_commit(lambda n=notification.pk: notifications.deliver_in_background(n))
-        write_audit("PORTAL_MESSAGE_SENT", entity="client", entity_id=client.id, request=request,
-                    after={"message_id": str(message.id)})
+        write_audit(
+            "PORTAL_MESSAGE_SENT",
+            entity="client",
+            entity_id=client.id,
+            request=request,
+            after={"message_id": str(message.id)},
+        )
     return message

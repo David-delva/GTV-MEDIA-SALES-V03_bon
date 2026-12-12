@@ -29,7 +29,9 @@ def test_changement_garde_la_session_courante(api_csrf):
 def test_autres_sessions_invalidees():
     user = create_user(Role.COMMERCIAL)
     other_session, current = client_for(user), client_for(user)
-    r = current.post("/api/auth/password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD})
+    r = current.post(
+        "/api/auth/password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD}
+    )
     assert r.status_code == 204
     assert other_session.get("/api/auth/me").status_code == 401
 
@@ -50,7 +52,9 @@ def test_validation(payload, field):
 
 def test_csrf_exige(api_csrf):
     api_csrf.login_as(create_user(Role.DG))
-    r = api_csrf.post("/api/auth/password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD})
+    r = api_csrf.post(
+        "/api/auth/password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD}
+    )
     assert r.status_code == 403 and r.json()["error"]["code"] == "CSRF_FAILED"
 
 
@@ -89,7 +93,11 @@ def test_patch_sans_changement_n_ecrit_pas_d_audit():
     from accounts.models import User
 
     admin = create_user(Role.ADMIN)
-    target = User.objects.create_user(email="jean.mbala@gtv.ga", password=PASSWORD, name="Jean Mbala", role=Role.DG)
-    r = client_for(admin).patch(f"/api/admin/users/{target.id}", {"name": target.name, "role": target.role})
+    target = User.objects.create_user(
+        email="jean.mbala@gtv.ga", password=PASSWORD, name="Jean Mbala", role=Role.DG
+    )
+    r = client_for(admin).patch(
+        f"/api/admin/users/{target.id}", {"name": target.name, "role": target.role}
+    )
     assert r.status_code == 200
     assert not AuditLog.objects.filter(action="USER_UPDATED", entity_id=target.id).exists()

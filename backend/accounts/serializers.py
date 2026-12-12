@@ -24,7 +24,9 @@ class PasswordChangeSerializer(serializers.Serializer):
     def validate(self, attrs):
         user = self.context["user"]
         if not user.check_password(attrs["current_password"]):
-            raise serializers.ValidationError({"current_password": "Mot de passe actuel incorrect."})
+            raise serializers.ValidationError(
+                {"current_password": "Mot de passe actuel incorrect."}
+            )
         if attrs["current_password"] == attrs["new_password"]:
             raise serializers.ValidationError(
                 {"new_password": "Le nouveau mot de passe doit être différent de l'actuel."}

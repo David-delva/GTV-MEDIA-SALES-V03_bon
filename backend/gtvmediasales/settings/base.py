@@ -14,13 +14,19 @@ SECRET_KEY = get_secret_key()
 
 ALLOWED_HOSTS = get_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = get_list("CSRF_TRUSTED_ORIGINS")
-CORS_ALLOWED_ORIGINS = get_list("CORS_ALLOWED_ORIGINS")  # lu par core.middleware.CorsMiddleware (dev : http://localhost:5173)
+CORS_ALLOWED_ORIGINS = get_list(
+    "CORS_ALLOWED_ORIGINS"
+)  # lu par core.middleware.CorsMiddleware (dev : http://localhost:5173)
 TRUST_PROXY = get_bool("TRUST_PROXY", False)  # lu par le limiteur de tentatives (IP client)
 
 # Espace visiteur public (partie L)
-PUBLIC_SITE_URL = get_str("PUBLIC_SITE_URL", "http://localhost:5173").rstrip("/")  # liens des e-mails
+PUBLIC_SITE_URL = get_str("PUBLIC_SITE_URL", "http://localhost:5173").rstrip(
+    "/"
+)  # liens des e-mails
 TRACKING_TOKEN_TTL_DAYS = get_int("TRACKING_TOKEN_TTL_DAYS", 30)  # durée de vie du lien de suivi
-EXPIRY_REMINDER_DAYS = get_int("EXPIRY_REMINDER_DAYS", 3)  # rappel envoyé N jours avant l'expiration
+EXPIRY_REMINDER_DAYS = get_int(
+    "EXPIRY_REMINDER_DAYS", 3
+)  # rappel envoyé N jours avant l'expiration
 DEFAULT_FROM_EMAIL = get_str("DEFAULT_FROM_EMAIL", "GTV Media Sales <no-reply@localhost>")
 
 
@@ -44,6 +50,7 @@ def smtp_mailers() -> dict:
             },
         },
     }
+
 
 INSTALLED_APPS = [
     "django.contrib.admin",

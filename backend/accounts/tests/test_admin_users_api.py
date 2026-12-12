@@ -13,7 +13,13 @@ def admin():
 
 
 def new_user(**over):
-    return {"email": "Nouveau@GTV.ga", "name": "Nouveau Compte", "role": "COMMERCIAL", "password": "Tres-Solide-2026!", **over}
+    return {
+        "email": "Nouveau@GTV.ga",
+        "name": "Nouveau Compte",
+        "role": "COMMERCIAL",
+        "password": "Tres-Solide-2026!",
+        **over,
+    }
 
 
 def test_liste_sans_mot_de_passe(admin):
@@ -37,7 +43,12 @@ def test_creation_normalise_hache_audite(admin):
     # le nouveau compte peut se connecter
     c = client_for()
     c.get("/api/auth/csrf")
-    assert c.post("/api/auth/login", {"email": "nouveau@gtv.ga", "password": "Tres-Solide-2026!"}).status_code == 200
+    assert (
+        c.post(
+            "/api/auth/login", {"email": "nouveau@gtv.ga", "password": "Tres-Solide-2026!"}
+        ).status_code
+        == 200
+    )
 
 
 def test_email_deja_utilise_casse_ignoree(admin):
@@ -48,8 +59,14 @@ def test_email_deja_utilise_casse_ignoree(admin):
 
 @pytest.mark.parametrize(
     "over",
-    [{"password": "court"}, {"password": "1234567890"}, {"password": "password123"}, {"email": "pas-un-email"},
-     {"role": "ROOT"}, {"name": ""}],
+    [
+        {"password": "court"},
+        {"password": "1234567890"},
+        {"password": "password123"},
+        {"email": "pas-un-email"},
+        {"role": "ROOT"},
+        {"name": ""},
+    ],
 )
 def test_creation_validation(admin, over):
     r = client_for(admin).post("/api/admin/users", new_user(**over))
@@ -85,7 +102,12 @@ def test_dernier_admin_ne_peut_pas_etre_desactive(admin):
     assert admin.is_active
     # avec un second admin actif, c'est permis
     create_user(Role.ADMIN)
-    assert client_for(admin).patch(f"/api/admin/users/{admin.id}/active", {"isActive": False}).status_code == 200
+    assert (
+        client_for(admin)
+        .patch(f"/api/admin/users/{admin.id}/active", {"isActive": False})
+        .status_code
+        == 200
+    )
 
 
 @pytest.mark.parametrize("body", [{}, {"isActive": "false"}, {"isActive": None}, {"isActive": 0}])

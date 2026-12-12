@@ -209,7 +209,10 @@ def collect_routes() -> dict[str, tuple[str, type]]:
                 walk(pattern.url_patterns, prefix + str(pattern.pattern))
             elif isinstance(pattern, URLPattern):
                 if pattern.name and pattern.name != "api-not-found":
-                    routes[pattern.name] = (prefix + str(pattern.pattern), _view_class(pattern.callback))
+                    routes[pattern.name] = (
+                        prefix + str(pattern.pattern),
+                        _view_class(pattern.callback),
+                    )
 
     walk(get_resolver().url_patterns)
     # on ne garde que l'API : l'admin Django (/django-admin/) a sa propre sécurité
@@ -352,15 +355,23 @@ def test_matrice_des_acces(clients, name, method):
         response = getattr(clients[role], method)(url, {})
         label = f"{method.upper()} {url} en tant que {role or 'anonyme'}"
         if policy == PORTAL:  # une session GTV n'ouvre pas l'espace client
-            assert response.status_code == 401, f"{label} devrait donner 401, reçu {response.status_code}"
+            assert response.status_code == 401, (
+                f"{label} devrait donner 401, reçu {response.status_code}"
+            )
             assert response.json()["error"]["code"] == "UNAUTHENTICATED"
         elif role in allowed:
-            assert response.status_code not in (401, 403), f"{label} devrait être autorisé : {response.status_code}"
+            assert response.status_code not in (401, 403), (
+                f"{label} devrait être autorisé : {response.status_code}"
+            )
         elif role is None:
-            assert response.status_code == 401, f"{label} devrait donner 401, reçu {response.status_code}"
+            assert response.status_code == 401, (
+                f"{label} devrait donner 401, reçu {response.status_code}"
+            )
             assert response.json()["error"]["code"] == "UNAUTHENTICATED"
         else:
-            assert response.status_code == 403, f"{label} devrait donner 403, reçu {response.status_code}"
+            assert response.status_code == 403, (
+                f"{label} devrait donner 403, reçu {response.status_code}"
+            )
             assert response.json()["error"]["code"] == "FORBIDDEN"
 
 

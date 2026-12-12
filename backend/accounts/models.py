@@ -162,15 +162,25 @@ class AccessDelegation(UUIDModel):
     """
 
     grantor = models.ForeignKey(User, on_delete=models.CASCADE, related_name="delegations_given")
-    delegate = models.ForeignKey(User, on_delete=models.CASCADE, related_name="delegations_received")
+    delegate = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="delegations_received"
+    )
     can_write = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=~Q(grantor=models.F("delegate")), name="chk_delegation_self")]
-        indexes = [models.Index(fields=["delegate", "revoked_at", "expires_at"], name="delegation_delegate_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(grantor=models.F("delegate")), name="chk_delegation_self"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["delegate", "revoked_at", "expires_at"], name="delegation_delegate_idx"
+            )
+        ]
 
 
 def active_delegations():
@@ -178,8 +188,12 @@ def active_delegations():
     from django.utils import timezone
 
     return AccessDelegation.objects.filter(
-        revoked_at__isnull=True, expires_at__gt=timezone.now(), grantor__is_active=True, delegate__is_active=True,
-        grantor__role=Role.COMMERCIAL, delegate__role=Role.COMMERCIAL,
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+        grantor__is_active=True,
+        delegate__is_active=True,
+        grantor__role=Role.COMMERCIAL,
+        delegate__role=Role.COMMERCIAL,
     )
 
 

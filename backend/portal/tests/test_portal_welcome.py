@@ -17,7 +17,9 @@ submit = test_public_api.submit
 LINK = re.compile(r"/espace-client/connexion/([A-Za-z0-9_-]+)")
 
 
-def test_soumission_sans_fiche_client_ni_acces_portail(ctx, django_capture_on_commit_callbacks, mailoutbox):
+def test_soumission_sans_fiche_client_ni_acces_portail(
+    ctx, django_capture_on_commit_callbacks, mailoutbox
+):
     with django_capture_on_commit_callbacks(execute=True):
         assert submit(ctx).status_code == 201
     assert Client.objects.count() == 0
@@ -28,7 +30,9 @@ def test_soumission_sans_fiche_client_ni_acces_portail(ctx, django_capture_on_co
     assert "espace client" not in ack.subject.lower()
 
 
-def test_deuxieme_demande_ne_cree_toujours_pas_de_fiche(ctx, django_capture_on_commit_callbacks, mailoutbox):
+def test_deuxieme_demande_ne_cree_toujours_pas_de_fiche(
+    ctx, django_capture_on_commit_callbacks, mailoutbox
+):
     for _ in range(2):
         with django_capture_on_commit_callbacks(execute=True):
             assert submit(ctx).status_code == 201
@@ -37,5 +41,7 @@ def test_deuxieme_demande_ne_cree_toujours_pas_de_fiche(ctx, django_capture_on_c
 
 
 def test_connexion_par_numero_supprimee():
-    r = APIClient().post("/api/portal/login-code", {"email": "awa@acme.ga", "code": "x"}, format="json")
+    r = APIClient().post(
+        "/api/portal/login-code", {"email": "awa@acme.ga", "code": "x"}, format="json"
+    )
     assert r.status_code == 404

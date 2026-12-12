@@ -241,7 +241,10 @@ class TestComputeSimulation:
     def test_drapeaux_de_coefficients_absents_remontes_une_seule_fois(self):
         ref = replace(REF_DATA, coef_tranche=None, coef_saisonnalite=None)
         out = compute_simulation(
-            [LINE_INPUT, replace(LINE_INPUT, quantity=4)], {"fmt-spot-30": ref}, 1_000_000, D("0.18")
+            [LINE_INPUT, replace(LINE_INPUT, quantity=4)],
+            {"fmt-spot-30": ref},
+            1_000_000,
+            D("0.18"),
         )
         assert out.data_flags == ["COEF_TRANCHE_ABSENT", "COEF_SAISONNALITE_ABSENT"]
         assert out.lines[0].data_flags == ["COEF_TRANCHE_ABSENT", "COEF_SAISONNALITE_ABSENT"]

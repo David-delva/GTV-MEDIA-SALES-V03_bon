@@ -71,7 +71,9 @@ class PublicScoringBatchView(PublicView):
         if not data.get("rate_card_id"):
             raise AppError(400, "VALIDATION_ERROR", "rateCardId : champ obligatoire")
         card = get_object_or_404(RateCard, pk=data["rate_card_id"], status=RateCard.Status.ACTIVE)
-        return batch_response(score_options(data["options"], data.get("target_segment") or None, card))
+        return batch_response(
+            score_options(data["options"], data.get("target_segment") or None, card)
+        )
 
 
 class PublicQuoteRequestCreateView(PublicView):
@@ -124,7 +126,9 @@ class PublicQuoteRequestTrackView(PublicView):
 
 
 INBOX_ROLES = HasRole("ADMIN", "COMMERCIAL")  # modifier une demande : pas le DG
-INBOX_READERS = HasRole("ADMIN", "COMMERCIAL", "DG")  # le DG consulte les demandes sans les modifier
+INBOX_READERS = HasRole(
+    "ADMIN", "COMMERCIAL", "DG"
+)  # le DG consulte les demandes sans les modifier
 
 
 class InboxListView(APIView):
@@ -181,7 +185,9 @@ class InboxStatusView(APIView):
         new_status = serializer.validated_data["status"]
         with transaction.atomic():
             qr = get_object_or_404(
-                QuoteRequest.objects.select_for_update(), reference=reference, deleted_at__isnull=True
+                QuoteRequest.objects.select_for_update(),
+                reference=reference,
+                deleted_at__isnull=True,
             )
             before = qr.status
             if before != new_status:
@@ -207,15 +213,31 @@ class InboxDeleteView(APIView):
     def delete(self, request, reference):
         with transaction.atomic():
             qr = get_object_or_404(
-                QuoteRequest.objects.select_for_update(), reference=reference, deleted_at__isnull=True
+                QuoteRequest.objects.select_for_update(),
+                reference=reference,
+                deleted_at__isnull=True,
             )
             if qr.quotes.filter(status__in=(Quote.Status.SENT, Quote.Status.ACCEPTED)).exists():
-                raise AppError(409, "REQUEST_IN_USE", "Cette demande a un devis envoyé ou accepté : "
-                               "refusez ou annulez d'abord ce devis.")
-            soft_delete_to_trash(qr, kind=TrashItem.Kind.QUOTE_REQUEST, user=request.user,
-                                 label=f"Demande {qr.reference} · {qr.advertiser.company_name}")
-            write_audit("VISITOR_REQUEST_DELETED", entity="quote_request", entity_id=qr.id, user=request.user,
-                        request=request, before={"reference": qr.reference, "status": qr.status})
+                raise AppError(
+                    409,
+                    "REQUEST_IN_USE",
+                    "Cette demande a un devis envoyé ou accepté : "
+                    "refusez ou annulez d'abord ce devis.",
+                )
+            soft_delete_to_trash(
+                qr,
+                kind=TrashItem.Kind.QUOTE_REQUEST,
+                user=request.user,
+                label=f"Demande {qr.reference} · {qr.advertiser.company_name}",
+            )
+            write_audit(
+                "VISITOR_REQUEST_DELETED",
+                entity="quote_request",
+                entity_id=qr.id,
+                user=request.user,
+                request=request,
+                before={"reference": qr.reference, "status": qr.status},
+            )
         return Response(status=204)
 
 
@@ -229,9 +251,14 @@ class InboxConvertView(APIView):
             reference, serializer.validated_data, user=request.user, request=request
         )
         return Response(
-            {"project_id": project.id, "project_reference": project.reference,
-             "client_id": project.client_id, "skipped_lines": skipped,
-             "requester_access": project.requester_access, "requester_warning": project.requester_warning},
+            {
+                "project_id": project.id,
+                "project_reference": project.reference,
+                "client_id": project.client_id,
+                "skipped_lines": skipped,
+                "requester_access": project.requester_access,
+                "requester_warning": project.requester_warning,
+            },
             status=201,
         )
 
@@ -250,9 +277,14 @@ class InboxQuoteView(APIView):
             reference, serializer.validated_data, user=request.user, request=request
         )
         return Response(
-            {"quote_id": quote.id, "quote_reference": quote.reference, "project_id": quote.project_id,
-             "client_id": quote.client_id, "skipped_lines": skipped,
-             "requester_access": getattr(quote, "requester_access", "none"),
-             "requester_warning": getattr(quote, "requester_warning", None)},
+            {
+                "quote_id": quote.id,
+                "quote_reference": quote.reference,
+                "project_id": quote.project_id,
+                "client_id": quote.client_id,
+                "skipped_lines": skipped,
+                "requester_access": getattr(quote, "requester_access", "none"),
+                "requester_warning": getattr(quote, "requester_warning", None),
+            },
             status=201,
         )

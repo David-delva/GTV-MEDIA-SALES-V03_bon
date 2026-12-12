@@ -11,7 +11,10 @@ from .models import Invoice, InvoiceLine, Payment
 
 def overdue_days(invoice: Invoice, today: date | None = None) -> int:
     today = today or timezone.localdate()
-    if invoice.kind != Invoice.Kind.INVOICE or invoice.status not in (Invoice.Status.ISSUED, Invoice.Status.PARTIALLY_PAID):
+    if invoice.kind != Invoice.Kind.INVOICE or invoice.status not in (
+        Invoice.Status.ISSUED,
+        Invoice.Status.PARTIALLY_PAID,
+    ):
         return 0
     return max((today - invoice.due_date).days, 0)
 
@@ -36,10 +39,29 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ("id", "reference", "invoice_id", "invoice_reference", "client_id", "client_name", "status",
-                  "status_label", "amount", "paid_on", "method", "method_label", "transaction_ref", "notes",
-                  "received_by_name", "validated_at", "validated_by_name", "created_at", "cancelled_at",
-                  "cancel_reason", "cancelled_by_name")
+        fields = (
+            "id",
+            "reference",
+            "invoice_id",
+            "invoice_reference",
+            "client_id",
+            "client_name",
+            "status",
+            "status_label",
+            "amount",
+            "paid_on",
+            "method",
+            "method_label",
+            "transaction_ref",
+            "notes",
+            "received_by_name",
+            "validated_at",
+            "validated_by_name",
+            "created_at",
+            "cancelled_at",
+            "cancel_reason",
+            "cancelled_by_name",
+        )
         read_only_fields = fields
 
     def get_validated_by_name(self, payment):
@@ -57,9 +79,22 @@ class PortalPaymentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ("id", "reference", "invoice_id", "invoice_reference", "status", "status_label", "amount",
-                  "paid_on", "method", "method_label", "transaction_ref", "validated_at", "cancelled_at",
-                  "created_at")
+        fields = (
+            "id",
+            "reference",
+            "invoice_id",
+            "invoice_reference",
+            "status",
+            "status_label",
+            "amount",
+            "paid_on",
+            "method",
+            "method_label",
+            "transaction_ref",
+            "validated_at",
+            "cancelled_at",
+            "created_at",
+        )
         read_only_fields = fields
 
 
@@ -78,10 +113,34 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Invoice
-        fields = ("id", "reference", "kind", "status", "client_id", "client_name", "quote_id", "quote_reference",
-                  "project_id", "original_invoice_id", "original_invoice_reference", "issue_date", "due_date",
-                  "currency", "total_ht", "tva_rate", "total_tva", "total_ttc", "amount_paid", "balance_due",
-                  "days_overdue", "is_overdue", "notes", "created_at", "sent_at", "created_by_name")
+        fields = (
+            "id",
+            "reference",
+            "kind",
+            "status",
+            "client_id",
+            "client_name",
+            "quote_id",
+            "quote_reference",
+            "project_id",
+            "original_invoice_id",
+            "original_invoice_reference",
+            "issue_date",
+            "due_date",
+            "currency",
+            "total_ht",
+            "tva_rate",
+            "total_tva",
+            "total_ttc",
+            "amount_paid",
+            "balance_due",
+            "days_overdue",
+            "is_overdue",
+            "notes",
+            "created_at",
+            "sent_at",
+            "created_by_name",
+        )
         read_only_fields = fields
 
     def get_quote_reference(self, invoice):
@@ -106,13 +165,24 @@ class InvoiceDetailSerializer(InvoiceSerializer):
     credit_notes = serializers.SerializerMethodField()
 
     class Meta(InvoiceSerializer.Meta):
-        fields = (*InvoiceSerializer.Meta.fields, "billing_snapshot", "seller_snapshot", "lines", "payments",
-                  "credit_notes")
+        fields = (
+            *InvoiceSerializer.Meta.fields,
+            "billing_snapshot",
+            "seller_snapshot",
+            "lines",
+            "payments",
+            "credit_notes",
+        )
         read_only_fields = fields
 
     def get_credit_notes(self, invoice):
         return [
-            {"id": c.id, "reference": c.reference, "issue_date": c.issue_date, "total_ttc": c.total_ttc}
+            {
+                "id": c.id,
+                "reference": c.reference,
+                "issue_date": c.issue_date,
+                "total_ttc": c.total_ttc,
+            }
             for c in invoice.credit_notes.all()
         ]
 
@@ -127,10 +197,27 @@ class PortalInvoiceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Invoice
-        fields = ("id", "reference", "kind", "status", "quote_reference", "original_invoice_reference",
-                  "issue_date", "due_date", "currency", "total_ht", "tva_rate", "total_tva", "total_ttc",
-                  "amount_paid", "balance_due", "days_overdue", "lines",
-                  "credit_reason", "created_at")
+        fields = (
+            "id",
+            "reference",
+            "kind",
+            "status",
+            "quote_reference",
+            "original_invoice_reference",
+            "issue_date",
+            "due_date",
+            "currency",
+            "total_ht",
+            "tva_rate",
+            "total_tva",
+            "total_ttc",
+            "amount_paid",
+            "balance_due",
+            "days_overdue",
+            "lines",
+            "credit_reason",
+            "created_at",
+        )
         read_only_fields = fields
 
     def get_quote_reference(self, invoice):
@@ -150,7 +237,9 @@ class PortalInvoiceSerializer(serializers.ModelSerializer):
 
 
 class InvoiceCreateSerializer(serializers.Serializer):
-    notes = serializers.CharField(max_length=2000, required=False, allow_blank=True, allow_null=True)
+    notes = serializers.CharField(
+        max_length=2000, required=False, allow_blank=True, allow_null=True
+    )
 
 
 class CreditNoteSerializer(serializers.Serializer):
@@ -165,15 +254,23 @@ class PaymentCreateSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=1)
     paid_on = serializers.DateField()
     method = serializers.ChoiceField(choices=Payment.Method.choices)
-    transaction_ref = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+    transaction_ref = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, allow_null=True
+    )
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, allow_null=True)
 
     def validate(self, attrs):
-        needs_ref = attrs["method"] in (Payment.Method.TRANSFER, Payment.Method.CHEQUE,
-                                        Payment.Method.AIRTEL_MONEY, Payment.Method.MOOV_MONEY)
+        needs_ref = attrs["method"] in (
+            Payment.Method.TRANSFER,
+            Payment.Method.CHEQUE,
+            Payment.Method.AIRTEL_MONEY,
+            Payment.Method.MOOV_MONEY,
+        )
         if needs_ref and not (attrs.get("transaction_ref") or "").strip():
             raise serializers.ValidationError(
-                {"transaction_ref": "Référence obligatoire pour ce mode de paiement (n° de chèque, de virement, de transaction)."}
+                {
+                    "transaction_ref": "Référence obligatoire pour ce mode de paiement (n° de chèque, de virement, de transaction)."
+                }
             )
         return attrs
 
@@ -181,8 +278,12 @@ class PaymentCreateSerializer(serializers.Serializer):
 class ClientPaymentSerializer(serializers.Serializer):
     """Règlement déclaré par le client : mode, référence et montant (acompte ou solde)."""
 
-    METHODS = (Payment.Method.TRANSFER, Payment.Method.AIRTEL_MONEY, Payment.Method.MOOV_MONEY,
-               Payment.Method.CHEQUE)
+    METHODS = (
+        Payment.Method.TRANSFER,
+        Payment.Method.AIRTEL_MONEY,
+        Payment.Method.MOOV_MONEY,
+        Payment.Method.CHEQUE,
+    )
 
     method = serializers.ChoiceField(choices=[(m.value, m.label) for m in METHODS])
     transaction_ref = serializers.CharField(max_length=100)

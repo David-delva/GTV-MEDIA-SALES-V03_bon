@@ -49,8 +49,14 @@ class SegmentsView(APIView):
         serializer.is_valid(raise_exception=True)
         name, created = add_segment(serializer.validated_data["name"], user=request.user)
         if created:
-            write_audit("SEGMENT_CREATED", entity="setting", entity_id=None, user=request.user,
-                        request=request, after={"segment": name})
+            write_audit(
+                "SEGMENT_CREATED",
+                entity="setting",
+                entity_id=None,
+                user=request.user,
+                request=request,
+                after={"segment": name},
+            )
         return Response({"name": name}, status=201 if created else 200)
 
     def get(self, request):

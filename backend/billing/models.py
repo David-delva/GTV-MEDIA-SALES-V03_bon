@@ -75,7 +75,9 @@ class Invoice(UUIDModel):
                 | Q(kind="CREDIT_NOTE", original_invoice__isnull=False, total_ttc__lte=0),
                 name="chk_invoice_kind_consistency",
             ),
-            models.CheckConstraint(condition=Q(due_date__gte=models.F("issue_date")), name="chk_invoice_due_date"),
+            models.CheckConstraint(
+                condition=Q(due_date__gte=models.F("issue_date")), name="chk_invoice_due_date"
+            ),
             models.CheckConstraint(condition=Q(amount_paid__gte=0), name="chk_invoice_amount_paid"),
         ]
         indexes = [
@@ -148,10 +150,16 @@ class Payment(UUIDModel):
         MOOV_MONEY = "MOOV_MONEY", "Moov Money"
         CARD = "CARD", "Carte bancaire (TPE)"
 
-    MUTABLE_FIELDS = frozenset({
-        "status", "validated_at", "validated_by",
-        "cancelled_at", "cancelled_by", "cancel_reason",
-    })
+    MUTABLE_FIELDS = frozenset(
+        {
+            "status",
+            "validated_at",
+            "validated_by",
+            "cancelled_at",
+            "cancelled_by",
+            "cancel_reason",
+        }
+    )
 
     reference = models.CharField(max_length=30, unique=True)  # numéro de reçu
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
@@ -162,7 +170,10 @@ class Payment(UUIDModel):
     transaction_ref = models.CharField(max_length=100, blank=True, null=True)
     notes = models.CharField(max_length=500, blank=True, null=True)
     received_by = models.ForeignKey(  # vide : paiement déclaré par le client dans son espace
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="received_payments",
     )
     validated_at = models.DateTimeField(null=True, blank=True)

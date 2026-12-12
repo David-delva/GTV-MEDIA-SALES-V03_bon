@@ -28,6 +28,7 @@ from .models import Invoice, InvoiceLine, Payment
 
 IS = Invoice.Status
 
+
 def billing_missing(client) -> list[str]:
     """Champs de facturation obligatoires manquants sur la fiche client."""
     return [
@@ -38,10 +39,9 @@ def billing_missing(client) -> list[str]:
 
 
 def visible_invoices(user) -> QuerySet[Invoice]:
-    qs = (
-        Invoice.objects.select_related("client", "quote", "quote__project", "original_invoice", "created_by")
-        .prefetch_related("credit_notes")
-    )
+    qs = Invoice.objects.select_related(
+        "client", "quote", "quote__project", "original_invoice", "created_by"
+    ).prefetch_related("credit_notes")
     if user.role == Role.COMMERCIAL:
         qs = qs.filter(owned_by(accessible_owner_ids(user), "quote__"))
     return qs
@@ -67,21 +67,25 @@ def ensure_can_write_invoice(user, invoice: Invoice) -> None:
     if user.role == Role.ADMIN:
         return
     owner = invoice.quote.owner if invoice.quote_id else None
-    if user.role == Role.COMMERCIAL and owner is not None and owner.id in accessible_owner_ids(user, write=True):
+    if (
+        user.role == Role.COMMERCIAL
+        and owner is not None
+        and owner.id in accessible_owner_ids(user, write=True)
+    ):
         return
     raise AppError(403, "FORBIDDEN", "Accès refusé")
 
 
 def recompute_invoice(invoice: Invoice) -> None:
     """``amount_paid`` et ``status`` dérivés des paiements validés et des avoirs."""
-    paid = (
-        invoice.payments.filter(status=Payment.Status.CONFIRMED, cancelled_at__isnull=True)
-        .aggregate(s=Sum("amount"))["s"]
-        or Decimal(0)
-    )
+    paid = invoice.payments.filter(
+        status=Payment.Status.CONFIRMED, cancelled_at__isnull=True
+    ).aggregate(s=Sum("amount"))["s"] or Decimal(0)
     credited = -(invoice.credit_notes.aggregate(s=Sum("total_ttc"))["s"] or Decimal(0))
     net_due = max(Decimal(0), invoice.total_ttc - credited)
-    if invoice.status == IS.CANCELLED or (invoice.kind == Invoice.Kind.INVOICE and net_due == 0 and credited > 0):
+    if invoice.status == IS.CANCELLED or (
+        invoice.kind == Invoice.Kind.INVOICE and net_due == 0 and credited > 0
+    ):
         status = IS.CANCELLED
     elif paid >= net_due:
         status = IS.PAID
@@ -99,10 +103,18 @@ def _email_invoice(invoice: Invoice, template: str, extra_payload: dict) -> None
     if not email:
         return
     _queue_document_email(
-        template, email,
-        {"company": invoice.billing_snapshot.get("name", ""), "reference": invoice.reference,
-         "total_ttc": str(invoice.total_ttc), **extra_payload},
-        f"{invoice.reference}.pdf", pdf.invoice_pdf, Invoice, invoice.id,
+        template,
+        email,
+        {
+            "company": invoice.billing_snapshot.get("name", ""),
+            "reference": invoice.reference,
+            "total_ttc": str(invoice.total_ttc),
+            **extra_payload,
+        },
+        f"{invoice.reference}.pdf",
+        pdf.invoice_pdf,
+        Invoice,
+        invoice.id,
     )
 
 
@@ -120,8 +132,11 @@ def create_invoice_from_quote(quote_id, *, user, request, notes: str | None = No
         raise AppError(409, "CLIENT_INACTIVE", "Impossible de facturer un client désactivé.")
     missing = billing_missing(client)
     if missing:
-        raise AppError(400, "BILLING_INFO_MISSING",
-                       f"Complétez la fiche client avant de facturer : {', '.join(missing)}.")
+        raise AppError(
+            400,
+            "BILLING_INFO_MISSING",
+            f"Complétez la fiche client avant de facturer : {', '.join(missing)}.",
+        )
     today = timezone.localdate()
     invoice = Invoice.objects.create(
         reference=next_reference(Invoice, "FAC"),
@@ -140,17 +155,31 @@ def create_invoice_from_quote(quote_id, *, user, request, notes: str | None = No
         notes=(notes or "").strip() or None,
         created_by=user,
     )
-    InvoiceLine.objects.bulk_create([
-        InvoiceLine(
-            invoice=invoice, label=pdf.line_label(line), quantity=line.quantity,
-            unit_price_ht=line.unit_price_ht, discount_pct=line.discount_pct,
-            total_ht=line.total_ht, sort_order=index,
-        )
-        for index, line in enumerate(quote.lines.all())
-    ])
+    InvoiceLine.objects.bulk_create(
+        [
+            InvoiceLine(
+                invoice=invoice,
+                label=pdf.line_label(line),
+                quantity=line.quantity,
+                unit_price_ht=line.unit_price_ht,
+                discount_pct=line.discount_pct,
+                total_ht=line.total_ht,
+                sort_order=index,
+            )
+            for index, line in enumerate(quote.lines.all())
+        ]
+    )
     write_audit(
-        "INVOICE_ISSUED", entity="invoice", entity_id=invoice.id, user=user, request=request,
-        after={"reference": invoice.reference, "quote": quote.reference, "total_ttc": str(invoice.total_ttc)},
+        "INVOICE_ISSUED",
+        entity="invoice",
+        entity_id=invoice.id,
+        user=user,
+        request=request,
+        after={
+            "reference": invoice.reference,
+            "quote": quote.reference,
+            "total_ttc": str(invoice.total_ttc),
+        },
     )
     return invoice
 
@@ -162,17 +191,30 @@ def send_invoice(invoice_id, *, user, request) -> tuple[Invoice, bool]:
     invoice = get_visible_invoice(user, invoice_id, for_update=True)
     ensure_can_write_invoice(user, invoice)
     if invoice.status == IS.CANCELLED:
-        raise AppError(409, "INVOICE_NOT_SENDABLE", "Une facture annulée ne peut plus être envoyée.")
+        raise AppError(
+            409, "INVOICE_NOT_SENDABLE", "Une facture annulée ne peut plus être envoyée."
+        )
     emailed = bool(invoice.billing_snapshot.get("email"))
     if invoice.kind == Invoice.Kind.CREDIT_NOTE:
-        _email_invoice(invoice, notifications.CREDIT_NOTE_ISSUED,
-                       {"original": invoice.original_invoice.reference})
+        _email_invoice(
+            invoice,
+            notifications.CREDIT_NOTE_ISSUED,
+            {"original": invoice.original_invoice.reference},
+        )
     else:
-        _email_invoice(invoice, notifications.INVOICE_ISSUED, {"due_date_label": pdf.fdate(invoice.due_date)})
+        _email_invoice(
+            invoice, notifications.INVOICE_ISSUED, {"due_date_label": pdf.fdate(invoice.due_date)}
+        )
     invoice.sent_at = timezone.now()
     invoice.save(update_fields=["sent_at"])
-    write_audit("INVOICE_SENT", entity="invoice", entity_id=invoice.id, user=user, request=request,
-                after={"reference": invoice.reference, "emailed": emailed})
+    write_audit(
+        "INVOICE_SENT",
+        entity="invoice",
+        entity_id=invoice.id,
+        user=user,
+        request=request,
+        after={"reference": invoice.reference, "emailed": emailed},
+    )
     return invoice, emailed
 
 
@@ -193,7 +235,9 @@ def create_credit_note(
     """
     invoice = get_visible_invoice(user, invoice_id, for_update=True)
     if invoice.kind != Invoice.Kind.INVOICE:
-        raise AppError(409, "NOT_AN_INVOICE", "Un avoir ne peut pas être annulé par un autre avoir.")
+        raise AppError(
+            409, "NOT_AN_INVOICE", "Un avoir ne peut pas être annulé par un autre avoir."
+        )
     if invoice.status == IS.CANCELLED:
         raise AppError(409, "ALREADY_CANCELLED", "Cette facture est déjà annulée par un avoir.")
 
@@ -223,7 +267,14 @@ def create_credit_note(
         credit_tva = -invoice.total_tva
         credit_ttc = -invoice.total_ttc
         credit_lines_spec = [
-            (line.label, line.quantity, line.unit_price_ht, line.discount_pct, -line.total_ht, line.sort_order)
+            (
+                line.label,
+                line.quantity,
+                line.unit_price_ht,
+                line.discount_pct,
+                -line.total_ht,
+                line.sort_order,
+            )
             for line in invoice.lines.all()
         ]
     else:
@@ -236,7 +287,14 @@ def create_credit_note(
             credit_ht = Decimal("0.00")
         credit_tva = credit_ttc - credit_ht
         credit_lines_spec = [
-            (f"Avoir partiel sur {invoice.reference} — {reason.strip()}", 1, credit_ht, Decimal(0), credit_ht, 0)
+            (
+                f"Avoir partiel sur {invoice.reference} — {reason.strip()}",
+                1,
+                credit_ht,
+                Decimal(0),
+                credit_ht,
+                0,
+            )
         ]
 
     credit = Invoice.objects.create(
@@ -258,13 +316,20 @@ def create_credit_note(
         created_by=user,
         status=IS.PAID,  # un avoir n'attend aucun encaissement
     )
-    InvoiceLine.objects.bulk_create([
-        InvoiceLine(
-            invoice=credit, label=label, quantity=qty, unit_price_ht=unit_ht,
-            discount_pct=disc, total_ht=line_ht, sort_order=order,
-        )
-        for label, qty, unit_ht, disc, line_ht, order in credit_lines_spec
-    ])
+    InvoiceLine.objects.bulk_create(
+        [
+            InvoiceLine(
+                invoice=credit,
+                label=label,
+                quantity=qty,
+                unit_price_ht=unit_ht,
+                discount_pct=disc,
+                total_ht=line_ht,
+                sort_order=order,
+            )
+            for label, qty, unit_ht, disc, line_ht, order in credit_lines_spec
+        ]
+    )
     if is_full_credit:
         invoice.status = IS.CANCELLED
         invoice.save(update_fields=["status"])
@@ -284,10 +349,17 @@ def create_credit_note(
         quote = Quote.objects.select_for_update().get(pk=invoice.quote_id)
         cancel_locked_order(quote, reason, user=user, request=request)
     write_audit(
-        "CREDIT_NOTE_ISSUED", entity="invoice", entity_id=credit.id, user=user, request=request,
+        "CREDIT_NOTE_ISSUED",
+        entity="invoice",
+        entity_id=credit.id,
+        user=user,
+        request=request,
         after={
-            "reference": credit.reference, "original": invoice.reference,
-            "reason": reason.strip(), "total_ttc": str(credit.total_ttc), "partial": not is_full_credit,
+            "reference": credit.reference,
+            "original": invoice.reference,
+            "reason": reason.strip(),
+            "total_ttc": str(credit.total_ttc),
+            "partial": not is_full_credit,
         },
     )
     _email_invoice(credit, notifications.CREDIT_NOTE_ISSUED, {"original": invoice.reference})
@@ -304,15 +376,25 @@ def _ensure_payable(invoice: Invoice) -> None:
         raise AppError(409, "INVOICE_ALREADY_PAID", "Cette facture est déjà entièrement payée.")
 
 
-def _send_receipt_email(invoice: Invoice, payment: Payment, *, background_email: bool = False) -> None:
+def _send_receipt_email(
+    invoice: Invoice, payment: Payment, *, background_email: bool = False
+) -> None:
     email = invoice.billing_snapshot.get("email")
     if email:
         _queue_document_email(
-            notifications.PAYMENT_RECEIVED, email,
-            {"company": invoice.billing_snapshot.get("name", ""), "reference": payment.reference,
-             "invoice_reference": invoice.reference, "amount": str(payment.amount),
-             "remaining": str(invoice.balance_due)},
-            f"{payment.reference}.pdf", pdf.receipt_pdf, Payment, payment.id,
+            notifications.PAYMENT_RECEIVED,
+            email,
+            {
+                "company": invoice.billing_snapshot.get("name", ""),
+                "reference": payment.reference,
+                "invoice_reference": invoice.reference,
+                "amount": str(payment.amount),
+                "remaining": str(invoice.balance_due),
+            },
+            f"{payment.reference}.pdf",
+            pdf.receipt_pdf,
+            Payment,
+            payment.id,
             background=background_email,
         )
 
@@ -347,9 +429,17 @@ def _create_payment(
         _send_receipt_email(invoice, payment, background_email=background_email)
     write_audit(
         "PAYMENT_RECORDED" if confirmed else "PAYMENT_DECLARED_BY_CLIENT",
-        entity="payment", entity_id=payment.id, user=user, request=request,
-        after={"reference": payment.reference, "invoice": invoice.reference, "amount": str(payment.amount),
-               "method": payment.method, "status": payment.status},
+        entity="payment",
+        entity_id=payment.id,
+        user=user,
+        request=request,
+        after={
+            "reference": payment.reference,
+            "invoice": invoice.reference,
+            "amount": str(payment.amount),
+            "method": payment.method,
+            "status": payment.status,
+        },
     )
     return payment
 
@@ -366,9 +456,14 @@ def record_payment(invoice_id, data: dict, *, user, request) -> Payment:
         raise AppError(400, "INVALID_DATE", "Date de paiement incohérente avec la facture.")
     balance = invoice.balance_due
     if data["amount"] > balance:
-        raise AppError(400, "AMOUNT_EXCEEDS_BALANCE",
-                       f"Le montant dépasse le reste à payer ({pdf.money(balance, invoice.currency)}).")
-    return _create_payment(invoice, data, user=user, request=request, status=Payment.Status.CONFIRMED)
+        raise AppError(
+            400,
+            "AMOUNT_EXCEEDS_BALANCE",
+            f"Le montant dépasse le reste à payer ({pdf.money(balance, invoice.currency)}).",
+        )
+    return _create_payment(
+        invoice, data, user=user, request=request, status=Payment.Status.CONFIRMED
+    )
 
 
 @transaction.atomic
@@ -385,11 +480,9 @@ def pay_invoice_by_client(client, invoice_id, data: dict, *, request) -> Payment
     )
     _ensure_payable(invoice)
     balance = invoice.balance_due
-    pending_total = (
-        invoice.payments.filter(status=Payment.Status.PENDING, cancelled_at__isnull=True)
-        .aggregate(s=Sum("amount"))["s"]
-        or Decimal(0)
-    )
+    pending_total = invoice.payments.filter(
+        status=Payment.Status.PENDING, cancelled_at__isnull=True
+    ).aggregate(s=Sum("amount"))["s"] or Decimal(0)
     available = max(Decimal(0), balance - pending_total)
     if available <= 0:
         raise AppError(
@@ -406,16 +499,29 @@ def pay_invoice_by_client(client, invoice_id, data: dict, *, request) -> Payment
         )
     payment = _create_payment(
         invoice,
-        {"amount": amount, "paid_on": timezone.localdate(),
-         "method": data["method"], "transaction_ref": data["transaction_ref"]},
-        user=None, request=request, status=Payment.Status.PENDING, background_email=True,
+        {
+            "amount": amount,
+            "paid_on": timezone.localdate(),
+            "method": data["method"],
+            "transaction_ref": data["transaction_ref"],
+        },
+        user=None,
+        request=request,
+        status=Payment.Status.PENDING,
+        background_email=True,
     )
     owner = invoice.quote.owner if invoice.quote_id else None
     if owner is not None and owner.is_active and owner.email:
         notification = notifications.queue_notification(
-            notifications.STAFF_CLIENT_PAYMENT, owner.email,
-            {"company": client.name, "reference": invoice.reference, "amount": str(payment.amount),
-             "method_label": payment.get_method_display(), "transaction_ref": payment.transaction_ref},
+            notifications.STAFF_CLIENT_PAYMENT,
+            owner.email,
+            {
+                "company": client.name,
+                "reference": invoice.reference,
+                "amount": str(payment.amount),
+                "method_label": payment.get_method_display(),
+                "transaction_ref": payment.transaction_ref,
+            },
         )
         transaction.on_commit(lambda: notifications.deliver_in_background(notification.pk))
     return payment
@@ -424,10 +530,16 @@ def pay_invoice_by_client(client, invoice_id, data: dict, *, request) -> Payment
 @transaction.atomic
 def confirm_payment(payment_id, *, user, request) -> Payment:
     """Validation comptable d'un paiement déclaré depuis l'espace client."""
-    payment = get_object_or_404(visible_payments(user).select_for_update(of=("self",)), pk=payment_id)
+    payment = get_object_or_404(
+        visible_payments(user).select_for_update(of=("self",)), pk=payment_id
+    )
     if payment.status != Payment.Status.PENDING or payment.cancelled_at is not None:
         raise AppError(409, "PAYMENT_NOT_PENDING", "Seul un paiement en attente peut être validé.")
-    invoice = Invoice.objects.select_for_update().prefetch_related("credit_notes").get(pk=payment.invoice_id)
+    invoice = (
+        Invoice.objects.select_for_update()
+        .prefetch_related("credit_notes")
+        .get(pk=payment.invoice_id)
+    )
     _ensure_payable(invoice)
     if payment.amount > invoice.balance_due:
         raise AppError(
@@ -442,15 +554,25 @@ def confirm_payment(payment_id, *, user, request) -> Payment:
     recompute_invoice(invoice)
     _send_receipt_email(invoice, payment)
     write_audit(
-        "PAYMENT_CONFIRMED", entity="payment", entity_id=payment.id, user=user, request=request,
-        after={"reference": payment.reference, "invoice": invoice.reference, "amount": str(payment.amount)},
+        "PAYMENT_CONFIRMED",
+        entity="payment",
+        entity_id=payment.id,
+        user=user,
+        request=request,
+        after={
+            "reference": payment.reference,
+            "invoice": invoice.reference,
+            "amount": str(payment.amount),
+        },
     )
     return payment
 
 
 @transaction.atomic
 def cancel_payment(payment_id, reason: str, *, user, request) -> Payment:
-    payment = get_object_or_404(visible_payments(user).select_for_update(of=("self",)), pk=payment_id)
+    payment = get_object_or_404(
+        visible_payments(user).select_for_update(of=("self",)), pk=payment_id
+    )
     if payment.cancelled_at is not None or payment.status == Payment.Status.CANCELLED:
         raise AppError(409, "ALREADY_CANCELLED", "Ce paiement est déjà annulé.")
     payment.status = Payment.Status.CANCELLED
@@ -458,10 +580,22 @@ def cancel_payment(payment_id, reason: str, *, user, request) -> Payment:
     payment.cancelled_by = user
     payment.cancel_reason = reason.strip()
     payment.save(update_fields=["status", "cancelled_at", "cancelled_by", "cancel_reason"])
-    invoice = Invoice.objects.select_for_update().prefetch_related("credit_notes").get(pk=payment.invoice_id)
+    invoice = (
+        Invoice.objects.select_for_update()
+        .prefetch_related("credit_notes")
+        .get(pk=payment.invoice_id)
+    )
     recompute_invoice(invoice)
     write_audit(
-        "PAYMENT_CANCELLED", entity="payment", entity_id=payment.id, user=user, request=request,
-        after={"reference": payment.reference, "invoice": invoice.reference, "reason": payment.cancel_reason},
+        "PAYMENT_CANCELLED",
+        entity="payment",
+        entity_id=payment.id,
+        user=user,
+        request=request,
+        after={
+            "reference": payment.reference,
+            "invoice": invoice.reference,
+            "reason": payment.cancel_reason,
+        },
     )
     return payment

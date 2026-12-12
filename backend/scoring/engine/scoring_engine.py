@@ -19,7 +19,12 @@ from dataclasses import dataclass
 CRITERIA = ("affinite", "reach", "efficacite", "dispo")
 
 # Poids par défaut, utilisés seulement si aucun ScoringWeightSet actif n'est exploitable (M8).
-DEFAULT_WEIGHTS: dict[str, float] = {"affinite": 0.40, "reach": 0.30, "efficacite": 0.20, "dispo": 0.10}
+DEFAULT_WEIGHTS: dict[str, float] = {
+    "affinite": 0.40,
+    "reach": 0.30,
+    "efficacite": 0.20,
+    "dispo": 0.10,
+}
 
 # CPM de référence pour normaliser l'efficacité budgétaire [À REMPLIR PAR GTV].
 # NaN force le mode dégradé tant que ce n'est pas configuré (comportement de la version TS).
@@ -86,9 +91,7 @@ def _redistribute_weights(
 ) -> dict[str, float]:
     active = [k for k in weights if scores.get(k) is not None]
     total = sum(weights[k] for k in active)
-    return {
-        k: _round(weights[k] / total, 6) if k in active and total > 0 else 0 for k in weights
-    }
+    return {k: _round(weights[k] / total, 6) if k in active and total > 0 else 0 for k in weights}
 
 
 _REASON_LABELS = {

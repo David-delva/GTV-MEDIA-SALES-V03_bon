@@ -24,7 +24,15 @@ class AdminFormatSerializer(serializers.ModelSerializer):
     class Meta:
         model = Format
         fields = (
-            "id", "code", "label", "category", "duration_sec", "is_active", "created_at", "line_count", "image_url",
+            "id",
+            "code",
+            "label",
+            "category",
+            "duration_sec",
+            "is_active",
+            "created_at",
+            "line_count",
+            "image_url",
         )
         read_only_fields = fields
 
@@ -39,7 +47,9 @@ class FormatInputSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=50)
     label = serializers.CharField(max_length=100)
     category = serializers.ChoiceField(choices=Format.Category.choices)
-    duration_sec = serializers.IntegerField(min_value=1, max_value=86_400, required=False, allow_null=True)
+    duration_sec = serializers.IntegerField(
+        min_value=1, max_value=86_400, required=False, allow_null=True
+    )
     is_active = serializers.BooleanField(default=True)
 
     def validate_code(self, value: str) -> str:

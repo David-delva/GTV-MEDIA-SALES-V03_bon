@@ -26,7 +26,11 @@ def test_tableau_de_bord_admin():
     assert d["users"]["byRole"] == {"ADMIN": 1, "COMMERCIAL": 1, "DG": 1}
     assert d["projects"]["total"] == 3 and d["projects"]["open"] == 2
     assert d["projects"]["byStatus"]["CLOSED_LOST"] == 0
-    assert d["visitorRequests"] == {"total": 0, "open": 0, "byStatus": {**{k: 0 for k in d["visitorRequests"]["byStatus"]}}}
+    assert d["visitorRequests"] == {
+        "total": 0,
+        "open": 0,
+        "byStatus": {**{k: 0 for k in d["visitorRequests"]["byStatus"]}},
+    }
 
 
 def test_tableau_de_bord_reserve_aux_admins():

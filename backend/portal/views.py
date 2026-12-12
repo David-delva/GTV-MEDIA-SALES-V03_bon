@@ -43,9 +43,8 @@ Côté GTV :
     GET   /api/clients/:id/portal-users  /  POST  le compte de l'entreprise (voir ``staff_views``)
 """
 
-from decimal import Decimal
-
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
@@ -116,6 +115,7 @@ class PublicPortalView(APIView):
 
 # ── connexion ────────────────────────────────────────────────────────────────
 
+
 def _safe_next(value: str) -> str:
     """Page à rouvrir après connexion : chemin interne de l'espace client, ou le parcours campagne."""
     value = (value or "").strip()
@@ -129,10 +129,18 @@ def _after_auth(request, user, next_url: str = "") -> dict:
     found = accounts.companies(user)
     clear_pending(request._request)
     if not found:  # accès retiré entre-temps
-        raise AppError(403, "PORTAL_ACCESS_DISABLED", "Votre accès à l'espace client est désactivé : contactez GTV.")
+        raise AppError(
+            403,
+            "PORTAL_ACCESS_DISABLED",
+            "Votre accès à l'espace client est désactivé : contactez GTV.",
+        )
     portal_session = accounts.start_session(user, found[0], request=request)
     open_session(request._request, portal_session)
-    return {"step": "done", "next": next_url, "client": {"id": str(found[0].id), "name": found[0].name}}
+    return {
+        "step": "done",
+        "next": next_url,
+        "client": {"id": str(found[0].id), "name": found[0].name},
+    }
 
 
 def _mask(email: str) -> str:
@@ -163,18 +171,24 @@ class PortalLoginView(PublicPortalView):
             return Response(_after_auth(request, user, next_url))
         set_pending(request._request, user, "otp", next_url)
         accounts.send_otp(user, request=request, force=True)
-        return Response({"step": "otp", "email": _mask(user.email), "minutes": accounts.OTP_MINUTES})
+        return Response(
+            {"step": "otp", "email": _mask(user.email), "minutes": accounts.OTP_MINUTES}
+        )
 
 
 class OtpSerializer(serializers.Serializer):
-    code = serializers.RegexField(r"^\s*\d{6}\s*$", error_messages={"invalid": "Saisissez les 6 chiffres reçus."})
+    code = serializers.RegexField(
+        r"^\s*\d{6}\s*$", error_messages={"invalid": "Saisissez les 6 chiffres reçus."}
+    )
     remember = serializers.BooleanField(required=False, default=False)
 
 
 def _pending_or_error(request, step: str):
     user, next_url = get_pending(request._request, step)
     if user is None:
-        raise AppError(400, "LOGIN_EXPIRED", "La connexion a expiré : saisissez de nouveau vos identifiants.")
+        raise AppError(
+            400, "LOGIN_EXPIRED", "La connexion a expiré : saisissez de nouveau vos identifiants."
+        )
     return user, next_url
 
 
@@ -189,7 +203,11 @@ class PortalOtpVerifyView(PublicPortalView):
         serializer.is_valid(raise_exception=True)
         user, next_url = _pending_or_error(request, "otp")
         accounts.verify_otp(user, serializer.validated_data["code"], request=request)
-        device_token = accounts.remember_device(user, request=request) if serializer.validated_data["remember"] else None
+        device_token = (
+            accounts.remember_device(user, request=request)
+            if serializer.validated_data["remember"]
+            else None
+        )
         response = Response(_after_auth(request, user, next_url))
         if device_token:
             accounts.set_device_cookie(response, device_token)
@@ -203,7 +221,11 @@ class PortalOtpResendView(PublicPortalView):
         enforce_csrf(request._request)
         user, _ = _pending_or_error(request, "otp")
         if not accounts.send_otp(user, request=request):
-            raise AppError(429, "OTP_TOO_SOON", f"Patientez {accounts.OTP_RESEND_SECONDS} secondes avant de redemander un code.")
+            raise AppError(
+                429,
+                "OTP_TOO_SOON",
+                f"Patientez {accounts.OTP_RESEND_SECONDS} secondes avant de redemander un code.",
+            )
         return Response({"sent": True}, status=202)
 
 
@@ -222,8 +244,13 @@ class PortalActivateView(PublicPortalView):
         if user is None:
             raise AppError(400, "INVALID_LINK", "Ce lien est invalide, déjà utilisé ou expiré.")
         company = accounts.companies(user)
-        return Response({"email": user.email, "full_name": user.full_name,
-                         "company": company[0].name if company else None})
+        return Response(
+            {
+                "email": user.email,
+                "full_name": user.full_name,
+                "company": company[0].name if company else None,
+            }
+        )
 
     def post(self, request, token):
         enforce_csrf(request._request)
@@ -246,8 +273,12 @@ class PortalForgotPasswordView(PublicPortalView):
         serializer = ForgotSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         accounts.request_reset(serializer.validated_data["email"], request=request)
-        return Response({"message": "Si cette adresse a un accès, un lien de réinitialisation vient de lui être envoyé."},
-                        status=202)
+        return Response(
+            {
+                "message": "Si cette adresse a un accès, un lien de réinitialisation vient de lui être envoyé."
+            },
+            status=202,
+        )
 
 
 class PortalResetPasswordView(PublicPortalView):
@@ -279,35 +310,55 @@ class PortalLogoutView(PublicPortalView):
 
 # ── synthèse et entreprise ───────────────────────────────────────────────────
 
+
 def _summary(client: Client) -> dict:
     sales.expire_overdue_quotes()
-    invoices = list(services.client_invoices(client).filter(
-        kind=Invoice.Kind.INVOICE, status__in=(Invoice.Status.ISSUED, Invoice.Status.PARTIALLY_PAID)))
+    invoices = list(
+        services.client_invoices(client).filter(
+            kind=Invoice.Kind.INVOICE,
+            status__in=(Invoice.Status.ISSUED, Invoice.Status.PARTIALLY_PAID),
+        )
+    )
     return {
         "quotes_pending": services.client_quotes(client).filter(status=Quote.Status.SENT).count(),
         "invoices_unpaid": len(invoices),
         "balance_due": sum((i.balance_due for i in invoices), Decimal(0)),
         "invoices_overdue": sum(1 for i in invoices if overdue_days(i) > 0),
-        "unread_messages": Message.objects.filter(client=client, author_type=Message.AuthorType.SALES,
-                                                  is_internal=False, read_at__isnull=True).count(),
-        "total_paid": services.client_payments(client).filter(
-            status=Payment.Status.CONFIRMED, cancelled_at__isnull=True
-        ).aggregate(s=Sum("amount"))["s"] or Decimal(0),
+        "unread_messages": Message.objects.filter(
+            client=client,
+            author_type=Message.AuthorType.SALES,
+            is_internal=False,
+            read_at__isnull=True,
+        ).count(),
+        "total_paid": services.client_payments(client)
+        .filter(status=Payment.Status.CONFIRMED, cancelled_at__isnull=True)
+        .aggregate(s=Sum("amount"))["s"]
+        or Decimal(0),
     }
 
 
 class PortalMeView(PortalView):
     def get(self, request):
         manager = self.client.account_manager
-        contact = ({"name": manager.name, "email": manager.email}
-                   if manager is not None and manager.is_active else None)
+        contact = (
+            {"name": manager.name, "email": manager.email}
+            if manager is not None and manager.is_active
+            else None
+        )
         person = request.user.portal_user
-        return Response({
-            "client": ClientDetailSerializer(self.client).data, "summary": _summary(self.client),
-            "preview": request.user.preview, "account_manager": contact,
-            "user": ({"id": str(person.id), "email": person.email, "full_name": person.full_name}
-                     if person else None),
-        })
+        return Response(
+            {
+                "client": ClientDetailSerializer(self.client).data,
+                "summary": _summary(self.client),
+                "preview": request.user.preview,
+                "account_manager": contact,
+                "user": (
+                    {"id": str(person.id), "email": person.email, "full_name": person.full_name}
+                    if person
+                    else None
+                ),
+            }
+        )
 
 
 class PortalUpdatesView(PortalView):
@@ -319,12 +370,17 @@ class PortalCompanyView(PortalView):
     def patch(self, request):
         serializer = PortalCompanyUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        client = update_client(self.client.id, serializer.validated_data, request=request,
-                               action="CLIENT_UPDATED_BY_CLIENT")
+        client = update_client(
+            self.client.id,
+            serializer.validated_data,
+            request=request,
+            action="CLIENT_UPDATED_BY_CLIENT",
+        )
         return Response(ClientDetailSerializer(client).data)
 
 
 # ── mon compte (la personne connectée) ───────────────────────────────────────
+
 
 class AccountView(PortalView):
     permission_classes = [IsPortalMember]
@@ -343,23 +399,61 @@ class PortalAccountView(AccountView):
     def get(self, request):
         person, current = self.person, request.user.portal_session
         now = timezone.now()
-        devices = person.devices.filter(revoked_at__isnull=True, expires_at__gt=now).order_by("-last_used_at")
-        sessions = (person.sessions.filter(revoked_at__isnull=True,
-                                           created_at__gt=now - timedelta(hours=MAX_HOURS),
-                                           last_seen_at__gt=now - timedelta(minutes=IDLE_MINUTES))
-                    .select_related("client").order_by("-last_seen_at"))
-        return Response({
-            "profile": {"email": person.email, "full_name": person.full_name, "phone": person.phone,
-                        "password_changed_at": person.password_changed_at, "last_login_at": person.last_login_at},
-            "devices": [{"id": str(d.id), "label": d.label, "created_at": d.created_at, "last_used_at": d.last_used_at,
-                         "expires_at": d.expires_at} for d in devices],
-            "sessions": [{"id": str(x.id), "label": accounts.device_label(x.user_agent), "ip": x.ip,
-                          "company": x.client.name, "created_at": x.created_at, "last_seen_at": x.last_seen_at,
-                          "current": x.id == current.id} for x in sessions],
-            "events": [{"outcome": e.outcome, "label": e.get_outcome_display(), "ip": e.ip,
-                        "device": accounts.device_label(e.user_agent), "created_at": e.created_at}
-                       for e in person.events.all()[:20]],
-        })
+        devices = person.devices.filter(revoked_at__isnull=True, expires_at__gt=now).order_by(
+            "-last_used_at"
+        )
+        sessions = (
+            person.sessions.filter(
+                revoked_at__isnull=True,
+                created_at__gt=now - timedelta(hours=MAX_HOURS),
+                last_seen_at__gt=now - timedelta(minutes=IDLE_MINUTES),
+            )
+            .select_related("client")
+            .order_by("-last_seen_at")
+        )
+        return Response(
+            {
+                "profile": {
+                    "email": person.email,
+                    "full_name": person.full_name,
+                    "phone": person.phone,
+                    "password_changed_at": person.password_changed_at,
+                    "last_login_at": person.last_login_at,
+                },
+                "devices": [
+                    {
+                        "id": str(d.id),
+                        "label": d.label,
+                        "created_at": d.created_at,
+                        "last_used_at": d.last_used_at,
+                        "expires_at": d.expires_at,
+                    }
+                    for d in devices
+                ],
+                "sessions": [
+                    {
+                        "id": str(x.id),
+                        "label": accounts.device_label(x.user_agent),
+                        "ip": x.ip,
+                        "company": x.client.name,
+                        "created_at": x.created_at,
+                        "last_seen_at": x.last_seen_at,
+                        "current": x.id == current.id,
+                    }
+                    for x in sessions
+                ],
+                "events": [
+                    {
+                        "outcome": e.outcome,
+                        "label": e.get_outcome_display(),
+                        "ip": e.ip,
+                        "device": accounts.device_label(e.user_agent),
+                        "created_at": e.created_at,
+                    }
+                    for e in person.events.all()[:20]
+                ],
+            }
+        )
 
     def patch(self, request):
         serializer = AccountUpdateSerializer(data=request.data)
@@ -370,7 +464,9 @@ class PortalAccountView(AccountView):
         if not person.full_name:
             raise AppError(400, "VALIDATION_ERROR", "Indiquez votre nom.")
         person.save(update_fields=["full_name", "phone"])
-        return Response({"email": person.email, "full_name": person.full_name, "phone": person.phone})
+        return Response(
+            {"email": person.email, "full_name": person.full_name, "phone": person.phone}
+        )
 
 
 class PasswordChangeSerializer(serializers.Serializer):
@@ -385,8 +481,13 @@ class PortalPasswordView(AccountView):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        accounts.change_password(self.person, data["current_password"], data["new_password"],
-                                 keep_session_id=request.user.portal_session.id, request=request)
+        accounts.change_password(
+            self.person,
+            data["current_password"],
+            data["new_password"],
+            keep_session_id=request.user.portal_session.id,
+            request=request,
+        )
         return Response(status=204)
 
 
@@ -408,8 +509,12 @@ class PortalSessionsView(AccountView):
 class PortalSessionView(AccountView):
     def delete(self, request, session_id):
         if str(session_id) == str(request.user.portal_session.id):
-            raise AppError(400, "CURRENT_SESSION", "Utilisez « Se déconnecter » pour fermer cette session.")
-        closed = self.person.sessions.filter(pk=session_id, revoked_at__isnull=True).update(revoked_at=timezone.now())
+            raise AppError(
+                400, "CURRENT_SESSION", "Utilisez « Se déconnecter » pour fermer cette session."
+            )
+        closed = self.person.sessions.filter(pk=session_id, revoked_at__isnull=True).update(
+            revoked_at=timezone.now()
+        )
         if not closed:
             raise AppError(404, "NOT_FOUND", "Session introuvable.")
         return Response(status=204)
@@ -418,12 +523,22 @@ class PortalSessionView(AccountView):
 def _record_person(action: str, entity_id, request, **details) -> None:
     """Qui, dans l'entreprise, a fait l'action (en plus de l'entreprise elle-même)."""
     person = request.user.portal_user
-    write_audit(action, entity="portal_user", entity_id=person.id if person else None, request=request,
-                after={"object": str(entity_id), "email": person.email if person else None,
-                       "name": person.full_name if person else None, **details})
+    write_audit(
+        action,
+        entity="portal_user",
+        entity_id=person.id if person else None,
+        request=request,
+        after={
+            "object": str(entity_id),
+            "email": person.email if person else None,
+            "name": person.full_name if person else None,
+            **details,
+        },
+    )
 
 
 # ── devis ────────────────────────────────────────────────────────────────────
+
 
 class PortalQuoteListView(PortalView):
     def get(self, request):
@@ -445,62 +560,100 @@ class PortalQuoteDecisionView(PortalView):
         data = serializer.validated_data
         with transaction.atomic():
             quote = get_object_or_404(
-                services.client_quotes(self.client).select_for_update(of=("self",)).select_related("project__owner"),
+                services.client_quotes(self.client)
+                .select_for_update(of=("self",))
+                .select_related("project__owner"),
                 pk=quote_id,
             )
-            sales.apply_decision(quote, data["decision"], data.get("reason"), via=Quote.DecidedVia.PORTAL,
-                                 request=request)
+            sales.apply_decision(
+                quote,
+                data["decision"],
+                data.get("reason"),
+                via=Quote.DecidedVia.PORTAL,
+                request=request,
+            )
             _record_person("PORTAL_QUOTE_DECISION", quote.id, request, decision=data["decision"])
-        return Response(PortalQuoteSerializer(get_object_or_404(services.client_quotes(self.client), pk=quote_id)).data)
+        return Response(
+            PortalQuoteSerializer(
+                get_object_or_404(services.client_quotes(self.client), pk=quote_id)
+            ).data
+        )
 
 
 class PortalQuotePdfView(PortalView):
     def get(self, request, quote_id):
-        quote = get_object_or_404(services.client_quotes(self.client).select_related("client"), pk=quote_id)
-        return pdf_response(pdf.quote_pdf(quote), f"{quote.reference}.pdf",
-                            download=request.query_params.get("download") == "1")
+        quote = get_object_or_404(
+            services.client_quotes(self.client).select_related("client"), pk=quote_id
+        )
+        return pdf_response(
+            pdf.quote_pdf(quote),
+            f"{quote.reference}.pdf",
+            download=request.query_params.get("download") == "1",
+        )
 
 
 # ── factures et paiements ────────────────────────────────────────────────────
 
+
 class PortalInvoiceListView(PortalView):
     def get(self, request):
-        return Response(PortalInvoiceSerializer(services.client_invoices(self.client), many=True).data)
+        return Response(
+            PortalInvoiceSerializer(services.client_invoices(self.client), many=True).data
+        )
 
 
 class PortalInvoicePdfView(PortalView):
     def get(self, request, invoice_id):
         invoice = get_object_or_404(services.client_invoices(self.client), pk=invoice_id)
-        return pdf_response(pdf.invoice_pdf(invoice), f"{invoice.reference}.pdf",
-                            download=request.query_params.get("download") == "1")
+        return pdf_response(
+            pdf.invoice_pdf(invoice),
+            f"{invoice.reference}.pdf",
+            download=request.query_params.get("download") == "1",
+        )
 
 
 class PortalInvoicePayView(PortalView):
     def post(self, request, invoice_id):
         serializer = ClientPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        payment = billing.pay_invoice_by_client(self.client, invoice_id, serializer.validated_data, request=request)
+        payment = billing.pay_invoice_by_client(
+            self.client, invoice_id, serializer.validated_data, request=request
+        )
         _record_person("PORTAL_PAYMENT_DECLARED", payment.id, request, invoice=str(invoice_id))
         invoice = services.client_invoices(self.client).get(pk=invoice_id)
-        return Response({"invoice": PortalInvoiceSerializer(invoice).data,
-                         "payment": PortalPaymentSerializer(payment).data}, status=201)
+        return Response(
+            {
+                "invoice": PortalInvoiceSerializer(invoice).data,
+                "payment": PortalPaymentSerializer(payment).data,
+            },
+            status=201,
+        )
 
 
 class PortalPaymentListView(PortalView):
     def get(self, request):
-        return Response(PortalPaymentSerializer(services.client_payments(self.client), many=True).data)
+        return Response(
+            PortalPaymentSerializer(services.client_payments(self.client), many=True).data
+        )
 
 
 class PortalReceiptView(PortalView):
     def get(self, request, payment_id):
         payment = get_object_or_404(
-            services.client_payments(self.client).select_related("received_by").prefetch_related("invoice__payments"),
+            services.client_payments(self.client)
+            .select_related("received_by")
+            .prefetch_related("invoice__payments"),
             pk=payment_id,
         )
         if payment.status == Payment.Status.PENDING:
-            raise AppError(409, "PAYMENT_PENDING", "Le reçu officiel est disponible après validation par GTV.")
-        return pdf_response(pdf.receipt_pdf(payment), f"{payment.reference}.pdf",
-                            download=request.query_params.get("download") == "1")
+            raise AppError(
+                409, "PAYMENT_PENDING", "Le reçu officiel est disponible après validation par GTV."
+            )
+        return pdf_response(
+            pdf.receipt_pdf(payment),
+            f"{payment.reference}.pdf",
+            download=request.query_params.get("download") == "1",
+        )
 
 
 class PortalRequestSerializer(VisitorRequestSerializer):
@@ -509,17 +662,25 @@ class PortalRequestSerializer(VisitorRequestSerializer):
 
 def _portal_contact(client: Client, person=None) -> dict:
     """Le demandeur est la personne connectée ; la fiche de l'entreprise ne sert qu'en secours."""
-    last = (Contact.objects.filter(advertiser__client=client, deleted_at__isnull=True)
-            .order_by("-created_at").first())
+    last = (
+        Contact.objects.filter(advertiser__client=client, deleted_at__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
     email = (person.email if person else None) or client.email or (last.email if last else None)
     if not email:
         raise AppError(400, "EMAIL_REQUIRED", "Ajoutez une adresse e-mail dans « Mon entreprise ».")
     return {
         "company_name": client.name,
-        "full_name": ((person.full_name if person else "") or client.full_name
-                      or (last.full_name if last else client.name[:150])),
+        "full_name": (
+            (person.full_name if person else "")
+            or client.full_name
+            or (last.full_name if last else client.name[:150])
+        ),
         "email": email,
-        "phone": (person.phone if person else None) or client.phone or (last.phone if last else None),
+        "phone": (person.phone if person else None)
+        or client.phone
+        or (last.phone if last else None),
         "city": client.city,
         "consent_marketing": client.consent_marketing,
     }
@@ -532,25 +693,41 @@ class PortalCatalogView(PortalView):
 
 class PortalRequestListView(PortalView):
     def get(self, request):
-        return Response([
-            {"reference": qr.reference, "status": qr.status, "status_label": qr.get_status_display(),
-             "objective": qr.objective, "submitted_at": qr.submitted_at,
-             "project_title": qr.project.title if qr.project_id else None}
-            for qr in services.client_requests(self.client)
-        ])
+        return Response(
+            [
+                {
+                    "reference": qr.reference,
+                    "status": qr.status,
+                    "status_label": qr.get_status_display(),
+                    "objective": qr.objective,
+                    "submitted_at": qr.submitted_at,
+                    "project_title": qr.project.title if qr.project_id else None,
+                }
+                for qr in services.client_requests(self.client)
+            ]
+        )
 
     def post(self, request):
         serializer = PortalRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = {**serializer.validated_data, "contact": _portal_contact(self.client, request.user.portal_user)}
+        data = {
+            **serializer.validated_data,
+            "contact": _portal_contact(self.client, request.user.portal_user),
+        }
         with transaction.atomic():
             quote_request, _ = quote_services.create_visitor_request(data, client=self.client)
-            write_audit("PORTAL_REQUEST_CREATED", entity="quote_request", entity_id=quote_request.id,
-                        request=request, after={"reference": quote_request.reference, "client": self.client.name})
+            write_audit(
+                "PORTAL_REQUEST_CREATED",
+                entity="quote_request",
+                entity_id=quote_request.id,
+                request=request,
+                after={"reference": quote_request.reference, "client": self.client.name},
+            )
         return Response({"reference": quote_request.reference}, status=201)
 
 
 # ── messagerie ───────────────────────────────────────────────────────────────
+
 
 class MessageCreateSerializer(serializers.Serializer):
     body = serializers.CharField(max_length=4000)
@@ -566,12 +743,18 @@ class StaffMessageCreateSerializer(MessageCreateSerializer):
 
 
 def _author_names(messages) -> dict:
-    ids = {m.author_id for m in messages if m.author_type == Message.AuthorType.SALES and m.author_id}
+    ids = {
+        m.author_id for m in messages if m.author_type == Message.AuthorType.SALES and m.author_id
+    }
     return dict(User.objects.filter(pk__in=ids).values_list("id", "name"))
 
 
 def _client_author_names(messages) -> dict:
-    ids = {m.author_id for m in messages if m.author_type == Message.AuthorType.PROSPECT and m.author_id}
+    ids = {
+        m.author_id
+        for m in messages
+        if m.author_type == Message.AuthorType.PROSPECT and m.author_id
+    }
     return {u.id: u.display_name for u in PortalUser.objects.filter(pk__in=ids)}
 
 
@@ -581,13 +764,21 @@ def _present(messages, client: Client, *, staff: bool) -> list[dict]:
     out = []
     for m in messages:
         if m.author_type == Message.AuthorType.PROSPECT:
-            author = f"{people[m.author_id]} ({client.name})" if m.author_id in people else client.name
+            author = (
+                f"{people[m.author_id]} ({client.name})" if m.author_id in people else client.name
+            )
         elif m.author_type == Message.AuthorType.SALES:
             author = names.get(m.author_id, "GTV Media Sales") if staff else "GTV Media Sales"
         else:
             author = "Système"
-        item = {"id": m.id, "author_type": m.author_type, "author_name": author, "body": m.body,
-                "created_at": m.created_at, "read_at": m.read_at}
+        item = {
+            "id": m.id,
+            "author_type": m.author_type,
+            "author_name": author,
+            "body": m.body,
+            "created_at": m.created_at,
+            "read_at": m.read_at,
+        }
         if staff:
             item["is_internal"] = m.is_internal
         out.append(item)
@@ -604,9 +795,13 @@ class PortalMessagesView(PortalView):
     def post(self, request):
         serializer = MessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        message = services.post_message(self.client, serializer.validated_data["body"],
-                                        author_type=Message.AuthorType.PROSPECT, user=request.user.portal_user,
-                                        request=request)
+        message = services.post_message(
+            self.client,
+            serializer.validated_data["body"],
+            author_type=Message.AuthorType.PROSPECT,
+            user=request.user.portal_user,
+            request=request,
+        )
         return Response(_present([message], self.client, staff=False)[0], status=201)
 
 
@@ -622,8 +817,14 @@ class ClientPortalAccessView(APIView):
     def post(self, request, client_id):
         client = get_object_or_404(Client, pk=client_id, is_active=True)
         open_preview(request._request, client)
-        write_audit("PORTAL_PREVIEW_OPENED", entity="client", entity_id=client.id, user=request.user,
-                    request=request, after={"name": client.name})
+        write_audit(
+            "PORTAL_PREVIEW_OPENED",
+            entity="client",
+            entity_id=client.id,
+            user=request.user,
+            request=request,
+            after={"name": client.name},
+        )
         return Response({"client_id": client.id, "name": client.name})
 
 
@@ -637,15 +838,24 @@ class MessageThreadsView(APIView):
             .annotate(
                 last_at=Max("created_at"),
                 total=Count("id"),
-                unread=Count("id", filter=Q(author_type=Message.AuthorType.PROSPECT, read_at__isnull=True)),
+                unread=Count(
+                    "id", filter=Q(author_type=Message.AuthorType.PROSPECT, read_at__isnull=True)
+                ),
             )
             .order_by("-last_at")
         )
-        return Response([
-            {"client_id": r["client_id"], "client_name": r["client__name"], "last_at": r["last_at"],
-             "total": r["total"], "unread": r["unread"]}
-            for r in rows
-        ])
+        return Response(
+            [
+                {
+                    "client_id": r["client_id"],
+                    "client_name": r["client__name"],
+                    "last_at": r["last_at"],
+                    "total": r["total"],
+                    "unread": r["unread"],
+                }
+                for r in rows
+            ]
+        )
 
 
 class ClientMessagesView(APIView):
@@ -664,6 +874,12 @@ class ClientMessagesView(APIView):
         serializer = StaffMessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        message = services.post_message(client, data["body"], author_type=Message.AuthorType.SALES,
-                                        user=request.user, is_internal=data["is_internal"], request=request)
+        message = services.post_message(
+            client,
+            data["body"],
+            author_type=Message.AuthorType.SALES,
+            user=request.user,
+            is_internal=data["is_internal"],
+            request=request,
+        )
         return Response(_present([message], client, staff=True)[0], status=201)

@@ -110,13 +110,19 @@ class TestComputeSimulator:
         assert [w.message for w in under] == ["Budget sous-utilisé à 62.5%."]
 
     def test_pas_de_warning_under_budget_a_exactement_80_pour_cent(self):
-        assert not [w for w in compute_simulator([LINE_A, LINE_B], 625_000).warnings if w.type == "UNDER_BUDGET"]
+        assert not [
+            w
+            for w in compute_simulator([LINE_A, LINE_B], 625_000).warnings
+            if w.type == "UNDER_BUDGET"
+        ]
 
     def test_tolerance_d_un_xaf_sur_l_equilibre(self):
         almost = make_line("X", gross_price_unit=D("100000.5"), quantity=1)
         assert compute_simulator([almost], 100_000).is_balanced is True
         assert compute_simulator([almost], 99_998).is_balanced is False
-        assert not [w for w in compute_simulator([almost], 100_000).warnings if w.type == "OVER_BUDGET"]
+        assert not [
+            w for w in compute_simulator([almost], 100_000).warnings if w.type == "OVER_BUDGET"
+        ]
 
     def test_budget_nul_pas_de_division_par_zero(self):
         computed = compute_simulator([LINE_A], 0)
@@ -125,7 +131,11 @@ class TestComputeSimulator:
 
     def test_plan_vide_avec_budget(self):
         computed = compute_simulator([], BUDGET)
-        assert (computed.total_net, computed.budget_remaining, computed.can_rebalance) == (0, BUDGET, False)
+        assert (computed.total_net, computed.budget_remaining, computed.can_rebalance) == (
+            0,
+            BUDGET,
+            False,
+        )
         assert [w.type for w in computed.warnings] == ["NO_LINES", "UNDER_BUDGET"]
 
 

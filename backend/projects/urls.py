@@ -6,10 +6,14 @@ urlpatterns = [
     path("projects", views.ProjectListCreateView.as_view(), name="projects"),
     path("projects/<uuid:project_id>", views.ProjectDetailView.as_view(), name="project-detail"),
     path(
-        "projects/<uuid:project_id>/status", views.ProjectStatusView.as_view(), name="project-status"
+        "projects/<uuid:project_id>/status",
+        views.ProjectStatusView.as_view(),
+        name="project-status",
     ),
     path(
-        "projects/<uuid:project_id>/submit", views.ProjectSubmitView.as_view(), name="project-submit"
+        "projects/<uuid:project_id>/submit",
+        views.ProjectSubmitView.as_view(),
+        name="project-submit",
     ),
     path(
         "projects/<uuid:project_id>/follow-ups",

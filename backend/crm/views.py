@@ -101,7 +101,9 @@ def create_client(data: dict, *, request) -> Client:
     return client
 
 
-def update_client(client_id, data: dict, *, request, user=None, action: str = "CLIENT_UPDATED") -> Client:
+def update_client(
+    client_id, data: dict, *, request, user=None, action: str = "CLIENT_UPDATED"
+) -> Client:
     """Modifie une fiche (verrouillée) : nom unique, champs vides -> NULL. ``user`` : auteur à
     journaliser (``None`` pour une modification faite par le client depuis son espace)."""
     with transaction.atomic():
@@ -158,13 +160,20 @@ def _filter_manager(qs, request):
 
 class ClientListView(APIView):
     def get_permissions(self):
-        return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
+        return (
+            [IsAuthenticated()]
+            if self.request.method == "GET"
+            else [HasRole("ADMIN", "COMMERCIAL")()]
+        )
 
     def get(self, request):
-        active_clients = (Client.objects.filter(is_active=True).select_related("account_manager")
-                          .order_by("name"))
+        active_clients = (
+            Client.objects.filter(is_active=True).select_related("account_manager").order_by("name")
+        )
         active_clients = _filter_manager(active_clients, request)
-        if request.query_params.get("details") == "1":  # tableau des clients : fiches actives complètes
+        if (
+            request.query_params.get("details") == "1"
+        ):  # tableau des clients : fiches actives complètes
             clients = active_clients.annotate(project_count=Count("projects"))
             return Response(AdminClientSerializer(clients, many=True).data)
         return Response(ClientSerializer(active_clients, many=True).data)
@@ -178,7 +187,11 @@ class ClientListView(APIView):
 
 class ClientDetailView(APIView):
     def get_permissions(self):
-        return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
+        return (
+            [IsAuthenticated()]
+            if self.request.method == "GET"
+            else [HasRole("ADMIN", "COMMERCIAL")()]
+        )
 
     def get(self, request, client_id):
         return Response(ClientDetailSerializer(get_object_or_404(Client, pk=client_id)).data)
@@ -194,8 +207,11 @@ class AdminClientListCreateView(APIView):
     permission_classes = [HasRole("ADMIN")]
 
     def get(self, request):
-        clients = (Client.objects.select_related("account_manager")
-                   .annotate(project_count=Count("projects")).order_by("name"))
+        clients = (
+            Client.objects.select_related("account_manager")
+            .annotate(project_count=Count("projects"))
+            .order_by("name")
+        )
         return Response(AdminClientSerializer(_filter_manager(clients, request), many=True).data)
 
     def post(self, request):
@@ -245,11 +261,17 @@ class ClientContactListCreateView(APIView):
     """Liste et ajoute les contacts rattachés à une fiche client (accès espace client)."""
 
     def get_permissions(self):
-        return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
+        return (
+            [IsAuthenticated()]
+            if self.request.method == "GET"
+            else [HasRole("ADMIN", "COMMERCIAL")()]
+        )
 
     def get(self, request, client_id):
         client = get_object_or_404(Client, pk=client_id)
-        contacts = Contact.objects.filter(advertiser__client=client, deleted_at__isnull=True).order_by("-created_at")
+        contacts = Contact.objects.filter(
+            advertiser__client=client, deleted_at__isnull=True
+        ).order_by("-created_at")
         return Response(ClientContactSerializer(contacts, many=True).data)
 
     def post(self, request, client_id):
@@ -261,8 +283,14 @@ class ClientContactListCreateView(APIView):
             if Contact.objects.filter(
                 advertiser__client=client, deleted_at__isnull=True, email__iexact=data["email"]
             ).exists():
-                raise AppError(409, "CONTACT_ALREADY_EXISTS", "Un contact actif porte déjà cet e-mail.")
-            adv = Advertiser.objects.filter(client=client, deleted_at__isnull=True).order_by("created_at").first()
+                raise AppError(
+                    409, "CONTACT_ALREADY_EXISTS", "Un contact actif porte déjà cet e-mail."
+                )
+            adv = (
+                Advertiser.objects.filter(client=client, deleted_at__isnull=True)
+                .order_by("created_at")
+                .first()
+            )
             if adv is None:
                 adv = Advertiser.objects.create(
                     company_name=client.name,
@@ -285,7 +313,11 @@ class ClientContactListCreateView(APIView):
                 entity_id=client.id,
                 user=request.user,
                 request=request,
-                after={"contact_id": str(contact.id), "email": contact.email, "full_name": contact.full_name},
+                after={
+                    "contact_id": str(contact.id),
+                    "email": contact.email,
+                    "full_name": contact.full_name,
+                },
             )
         return Response(ClientContactSerializer(contact).data, status=201)
 
@@ -311,7 +343,11 @@ class ClientContactDetailView(APIView):
                 entity_id=client.id,
                 user=request.user,
                 request=request,
-                before={"contact_id": str(contact.id), "email": contact.email, "full_name": contact.full_name},
+                before={
+                    "contact_id": str(contact.id),
+                    "email": contact.email,
+                    "full_name": contact.full_name,
+                },
             )
         return Response(status=204)
 
@@ -327,15 +363,27 @@ def _portfolio_stats(manager_id) -> dict:
     from billing.models import Invoice
     from quotes.models import Quote
 
-    scope = ({"client__account_manager_id": manager_id} if manager_id
-             else {"client__account_manager__isnull": True})
+    scope = (
+        {"client__account_manager_id": manager_id}
+        if manager_id
+        else {"client__account_manager__isnull": True}
+    )
     year = timezone.localdate().year
     # facture annulée + son avoir négatif s'annulent : on somme tout pour obtenir le net
-    invoiced = (Invoice.objects.filter(**scope, issue_date__year=year)
-                .aggregate(total=Sum("total_ttc"))["total"] or 0)
-    pending = Quote.objects.filter(**scope, status="SENT").aggregate(total=Sum("total_ttc"), count=Count("id"))
-    return {"invoiced_year": float(invoiced), "pending_quotes": pending["count"] or 0,
-            "pending_amount": float(pending["total"] or 0)}
+    invoiced = (
+        Invoice.objects.filter(**scope, issue_date__year=year).aggregate(total=Sum("total_ttc"))[
+            "total"
+        ]
+        or 0
+    )
+    pending = Quote.objects.filter(**scope, status="SENT").aggregate(
+        total=Sum("total_ttc"), count=Count("id")
+    )
+    return {
+        "invoiced_year": float(invoiced),
+        "pending_quotes": pending["count"] or 0,
+        "pending_amount": float(pending["total"] or 0),
+    }
 
 
 def _manager(user_id):
@@ -353,14 +401,23 @@ class AccountManagerListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        rows = (User.objects.filter(is_active=True, role__in=MANAGER_ROLES)
-                .annotate(client_count=Count("managed_clients", filter=Q(managed_clients__is_active=True)))
-                .order_by("name"))
-        data = [{"id": str(u.id), "name": u.name, "role": u.role, "client_count": u.client_count} for u in rows]
+        rows = (
+            User.objects.filter(is_active=True, role__in=MANAGER_ROLES)
+            .annotate(
+                client_count=Count("managed_clients", filter=Q(managed_clients__is_active=True))
+            )
+            .order_by("name")
+        )
+        data = [
+            {"id": str(u.id), "name": u.name, "role": u.role, "client_count": u.client_count}
+            for u in rows
+        ]
         if request.query_params.get("stats") == "1" and request.user.role in ("ADMIN", "DG"):
             data = [row for row in data if row["client_count"]]
             orphans = Client.objects.filter(is_active=True, account_manager__isnull=True).count()
-            data.append({"id": None, "name": "Sans responsable", "role": None, "client_count": orphans})
+            data.append(
+                {"id": None, "name": "Sans responsable", "role": None, "client_count": orphans}
+            )
             for row in data:
                 row.update(_portfolio_stats(row["id"]))
         return Response(data)
@@ -373,7 +430,13 @@ class ClientAssignView(APIView):
         serializer = AssignClientSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        assign_client(client_id, _manager(data["user_id"]), by=request.user, reason=data["reason"], request=request)
+        assign_client(
+            client_id,
+            _manager(data["user_id"]),
+            by=request.user,
+            reason=data["reason"],
+            request=request,
+        )
         client = Client.objects.select_related("account_manager").get(pk=client_id)
         return Response(ClientDetailSerializer(client).data)
 
@@ -404,6 +467,12 @@ class AdminClientReassignView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         from_user = get_object_or_404(User, pk=data["from_user_id"])
-        moved = bulk_reassign(from_user, _manager(data["to_user_id"]), by=request.user,
-                              client_ids=data.get("client_ids"), reason=data["reason"], request=request)
+        moved = bulk_reassign(
+            from_user,
+            _manager(data["to_user_id"]),
+            by=request.user,
+            client_ids=data.get("client_ids"),
+            reason=data["reason"],
+            request=request,
+        )
         return Response({"moved": moved})

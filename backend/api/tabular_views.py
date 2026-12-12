@@ -48,21 +48,30 @@ class ExportParser(JSONParser):
     def parse(self, stream, media_type=None, parser_context=None):
         raw = stream.read(MAX_EXPORT_BYTES + 1)
         if len(raw) > MAX_EXPORT_BYTES:
-            raise AppError(413, "PAYLOAD_TOO_LARGE", "Tableau trop volumineux : filtrez-le avant de l'exporter.")
+            raise AppError(
+                413,
+                "PAYLOAD_TOO_LARGE",
+                "Tableau trop volumineux : filtrez-le avant de l'exporter.",
+            )
         return super().parse(io.BytesIO(raw), media_type, parser_context)
 
 
 class ExportSerializer(serializers.Serializer):
     format = serializers.ChoiceField(choices=("xlsx", "pdf"))
     title = serializers.CharField(max_length=100)
-    columns = serializers.ListField(child=serializers.CharField(max_length=100), min_length=1, max_length=30)
-    rows = serializers.ListField(child=serializers.ListField(child=serializers.JSONField(allow_null=True)),
-                                 max_length=5000)
+    columns = serializers.ListField(
+        child=serializers.CharField(max_length=100), min_length=1, max_length=30
+    )
+    rows = serializers.ListField(
+        child=serializers.ListField(child=serializers.JSONField(allow_null=True)), max_length=5000
+    )
 
     def validate(self, attrs):
         width = len(attrs["columns"])
         for row in attrs["rows"]:
-            if len(row) != width or any(isinstance(v, (dict, list)) or len(str(v)) > 4000 for v in row):
+            if len(row) != width or any(
+                isinstance(v, (dict, list)) or len(str(v)) > 4000 for v in row
+            ):
                 raise serializers.ValidationError({"rows": "Ligne invalide."})
         return attrs
 
@@ -76,12 +85,19 @@ class ExportView(APIView):
         serializer = ExportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        build, mime = (tabular.to_xlsx, XLSX) if data["format"] == "xlsx" else (tabular.to_pdf, "application/pdf")
+        build, mime = (
+            (tabular.to_xlsx, XLSX)
+            if data["format"] == "xlsx"
+            else (tabular.to_pdf, "application/pdf")
+        )
         try:
             content = build(data["title"], data["columns"], data["rows"])
         except Exception as exc:  # mise en page impossible (cellule plus haute qu'une page…)
             raise AppError(400, "EXPORT_FAILED", "Ce tableau n'a pas pu être exporté.") from exc
-        slug = re.sub(r"[^A-Za-z0-9]+", "-", tabular.ascii_text(data["title"])).strip("-").lower() or "export"
+        slug = (
+            re.sub(r"[^A-Za-z0-9]+", "-", tabular.ascii_text(data["title"])).strip("-").lower()
+            or "export"
+        )
         response = HttpResponse(content, content_type=mime)
         response["Content-Disposition"] = f'attachment; filename="{slug}.{data["format"]}"'
         response["Cache-Control"] = "private, no-store"
@@ -108,10 +124,19 @@ def _run(rows, handle) -> Response:
             problems.append({"row": number, "message": exc.message})
         except serializers.ValidationError as exc:
             field = next(iter(exc.detail), "") if isinstance(exc.detail, dict) else ""
-            problems.append({"row": number, "message": f"{field} : {_first_error(exc.detail)}".strip(" :")})
+            problems.append(
+                {"row": number, "message": f"{field} : {_first_error(exc.detail)}".strip(" :")}
+            )
         except IntegrityError:
             problems.append({"row": number, "message": "Doublon ou valeur incompatible."})
-    return Response({"created": created, "updated": updated, "errors": problems[:100], "error_count": len(problems)})
+    return Response(
+        {
+            "created": created,
+            "updated": updated,
+            "errors": problems[:100],
+            "error_count": len(problems),
+        }
+    )
 
 
 def _valid(serializer_class, data, **kwargs) -> dict:
@@ -152,10 +177,15 @@ class ClientImportView(ImportView):
 
         def handle(item):
             name = item.get("name") or item.get("legal_name") or item.get("full_name")
-            existing = (Client.objects.annotate(lname=Lower("name")).filter(lname=name.lower()).first()
-                        if name else None)
+            existing = (
+                Client.objects.annotate(lname=Lower("name")).filter(lname=name.lower()).first()
+                if name
+                else None
+            )
             if existing:  # complète la fiche : une cellule vide n'efface rien
-                data = _valid(ClientUpdateSerializer, {k: v for k, v in item.items() if k != "name"})
+                data = _valid(
+                    ClientUpdateSerializer, {k: v for k, v in item.items() if k != "name"}
+                )
                 update_client(existing.id, data, request=request, action="CLIENT_IMPORTED")
                 return "updated"
             create_client(_valid(ClientCreateSerializer, item), request=request)
@@ -187,8 +217,14 @@ class FormatImportView(ImportView):
             for field, value in data.items():
                 setattr(fmt, field, value)
             fmt.save()
-            write_audit("FORMAT_IMPORTED", entity="format", entity_id=fmt.id, user=request.user, request=request,
-                        after={"code": fmt.code, "label": fmt.label})
+            write_audit(
+                "FORMAT_IMPORTED",
+                entity="format",
+                entity_id=fmt.id,
+                user=request.user,
+                request=request,
+                after={"code": fmt.code, "label": fmt.label},
+            )
             return "updated" if existing else "created"
 
         return _run(rows, handle)
@@ -202,8 +238,14 @@ RATE_COLUMNS = {
     "discount_max_pct": ("Remise max (%)", "remise max", "remise maximale"),
     "currency": ("Devise",),
 }
-DAYPART_NAMES = {"journee": "DAY", "day": "DAY", "prime": "PRIME", "primetime": "PRIME", "nuit": "NUIT",
-                 "weekend": "WEEKEND"}
+DAYPART_NAMES = {
+    "journee": "DAY",
+    "day": "DAY",
+    "prime": "PRIME",
+    "primetime": "PRIME",
+    "nuit": "NUIT",
+    "weekend": "WEEKEND",
+}
 
 
 class RateLineImportView(ImportView):
@@ -225,20 +267,37 @@ class RateLineImportView(ImportView):
             if fmt is None:
                 raise AppError(400, "UNKNOWN_FORMAT", "Format inconnu ou inactif.")
             item["format_id"] = str(fmt.id)
-            item["daypart"] = DAYPART_NAMES.get(tabular.normalize(item.get("daypart")), item.get("daypart", ""))
+            item["daypart"] = DAYPART_NAMES.get(
+                tabular.normalize(item.get("daypart")), item.get("daypart", "")
+            )
             for field in ("gross_price", "discount_max_pct"):
                 if field in item:
                     item[field] = re.sub(r"[\s%]", "", item[field]).replace(",", ".")
             data = _valid(RateCardLineInputSerializer, item)
-            existing = RateCardLine.objects.filter(rate_card=locked, format=fmt, daypart=data["daypart"],
-                                                   channel=data["channel"], support__isnull=True).first()
+            existing = RateCardLine.objects.filter(
+                rate_card=locked,
+                format=fmt,
+                daypart=data["daypart"],
+                channel=data["channel"],
+                support__isnull=True,
+            ).first()
             line = existing or RateCardLine(rate_card=locked)
             for field, value in data.items():
                 setattr(line, field, value)
             line.save()
-            write_audit("RATE_CARD_LINE_IMPORTED", entity="rate_card", entity_id=locked.id, user=request.user,
-                        request=request, after={"format": fmt.code, "daypart": line.daypart,
-                                                "channel": line.channel, "gross_price": str(line.gross_price)})
+            write_audit(
+                "RATE_CARD_LINE_IMPORTED",
+                entity="rate_card",
+                entity_id=locked.id,
+                user=request.user,
+                request=request,
+                after={
+                    "format": fmt.code,
+                    "daypart": line.daypart,
+                    "channel": line.channel,
+                    "gross_price": str(line.gross_price),
+                },
+            )
             return "updated" if existing else "created"
 
         return _run(rows, handle)

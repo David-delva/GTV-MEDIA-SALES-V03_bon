@@ -19,17 +19,35 @@ class QuoteLineSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = QuoteLine
-        fields = ("id", "label", "format_id", "daypart", "channel", "quantity", "unit_price_ht",
-                  "discount_pct", "discount_max_pct", "total_ht", "start_date", "end_date",
-                  "ad_break_id", "air_time", "ad_break_label")
+        fields = (
+            "id",
+            "label",
+            "format_id",
+            "daypart",
+            "channel",
+            "quantity",
+            "unit_price_ht",
+            "discount_pct",
+            "discount_max_pct",
+            "total_ht",
+            "start_date",
+            "end_date",
+            "ad_break_id",
+            "air_time",
+            "ad_break_label",
+        )
         read_only_fields = fields
 
 
 def active_invoice(quote: Quote):
     for invoice in quote.invoices.all():
         if invoice.kind == "INVOICE" and invoice.status != "CANCELLED":
-            return {"id": invoice.id, "reference": invoice.reference, "status": invoice.status,
-                    "sent_at": invoice.sent_at}
+            return {
+                "id": invoice.id,
+                "reference": invoice.reference,
+                "status": invoice.status,
+                "sent_at": invoice.sent_at,
+            }
     return None
 
 
@@ -37,7 +55,9 @@ class QuoteSerializer(serializers.ModelSerializer):
     """Liste (espace commercial)."""
 
     project_id = serializers.UUIDField(read_only=True, allow_null=True)
-    project_reference = serializers.CharField(source="project.reference", read_only=True, allow_null=True)
+    project_reference = serializers.CharField(
+        source="project.reference", read_only=True, allow_null=True
+    )
     project_title = serializers.CharField(source="title", read_only=True)
     project_status = serializers.CharField(source="project.status", read_only=True, allow_null=True)
     client_id = serializers.UUIDField(read_only=True)
@@ -48,10 +68,33 @@ class QuoteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Quote
-        fields = ("id", "reference", "version", "status", "project_id", "project_reference", "project_title",
-                  "project_status", "client_id", "client_name", "client_email", "owner_name", "total_ht",
-                  "tva_rate", "total_tva", "total_ttc", "currency", "validity_days", "valid_until", "sent_at",
-                  "client_decision_at", "decision_reason", "decided_via", "created_at", "invoice")
+        fields = (
+            "id",
+            "reference",
+            "version",
+            "status",
+            "project_id",
+            "project_reference",
+            "project_title",
+            "project_status",
+            "client_id",
+            "client_name",
+            "client_email",
+            "owner_name",
+            "total_ht",
+            "tva_rate",
+            "total_tva",
+            "total_ttc",
+            "currency",
+            "validity_days",
+            "valid_until",
+            "sent_at",
+            "client_decision_at",
+            "decision_reason",
+            "decided_via",
+            "created_at",
+            "invoice",
+        )
         read_only_fields = fields
 
     def get_invoice(self, quote):
@@ -62,8 +105,13 @@ class QuoteDetailSerializer(QuoteSerializer):
     lines = QuoteLineSerializer(many=True, read_only=True)
 
     class Meta(QuoteSerializer.Meta):
-        fields = (*QuoteSerializer.Meta.fields, "conditions", "cancelled_at",
-                  "cancel_reason", "lines")
+        fields = (
+            *QuoteSerializer.Meta.fields,
+            "conditions",
+            "cancelled_at",
+            "cancel_reason",
+            "lines",
+        )
         read_only_fields = fields
 
 
@@ -71,16 +119,38 @@ class PortalQuoteSerializer(serializers.ModelSerializer):
     """Espace client : aucune donnée interne (commercial, motif saisi en interne…)."""
 
     project_title = serializers.CharField(source="title", read_only=True)
-    campaign_start = serializers.DateField(source="project.campaign_start", read_only=True, allow_null=True)
-    campaign_end = serializers.DateField(source="project.campaign_end", read_only=True, allow_null=True)
+    campaign_start = serializers.DateField(
+        source="project.campaign_start", read_only=True, allow_null=True
+    )
+    campaign_end = serializers.DateField(
+        source="project.campaign_end", read_only=True, allow_null=True
+    )
     lines = QuoteLineSerializer(many=True, read_only=True)
     can_decide = serializers.SerializerMethodField()
 
     class Meta:
         model = Quote
-        fields = ("id", "reference", "version", "status", "project_title", "campaign_start", "campaign_end",
-                  "total_ht", "tva_rate", "total_tva", "total_ttc", "currency", "valid_until", "sent_at",
-                  "client_decision_at", "decision_reason", "conditions", "lines", "can_decide")
+        fields = (
+            "id",
+            "reference",
+            "version",
+            "status",
+            "project_title",
+            "campaign_start",
+            "campaign_end",
+            "total_ht",
+            "tva_rate",
+            "total_tva",
+            "total_ttc",
+            "currency",
+            "valid_until",
+            "sent_at",
+            "client_decision_at",
+            "decision_reason",
+            "conditions",
+            "lines",
+            "can_decide",
+        )
         read_only_fields = fields
 
     def get_can_decide(self, quote):
@@ -90,7 +160,9 @@ class PortalQuoteSerializer(serializers.ModelSerializer):
 class QuoteLineUpdateSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
-    discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
+    discount_pct = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100
+    )
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     ad_break_id = serializers.UUIDField(required=False, allow_null=True)
@@ -103,10 +175,13 @@ class DirectQuoteLineSerializer(serializers.Serializer):
     daypart = serializers.CharField(max_length=20, required=False, allow_blank=True)
     channel = serializers.CharField(max_length=50, required=False, allow_blank=True)
     label = serializers.CharField(max_length=200, required=False, allow_blank=True)
-    unit_price_ht = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False,
-                                             allow_null=True)
+    unit_price_ht = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=0, required=False, allow_null=True
+    )
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
-    discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0)
+    discount_pct = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, default=0
+    )
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     ad_break_id = serializers.UUIDField(required=False, allow_null=True)
@@ -114,7 +189,9 @@ class DirectQuoteLineSerializer(serializers.Serializer):
     def validate(self, attrs):
         if not attrs.get("format_id"):
             if not (attrs.get("label") or "").strip() or attrs.get("unit_price_ht") is None:
-                raise serializers.ValidationError("Choisissez un format de la grille, ou saisissez désignation et prix.")
+                raise serializers.ValidationError(
+                    "Choisissez un format de la grille, ou saisissez désignation et prix."
+                )
             if attrs.get("channel") or attrs.get("daypart") or attrs.get("ad_break_id"):
                 raise serializers.ValidationError(
                     "Une diffusion sur une chaîne ou tranche doit référencer un format de la grille tarifaire."
@@ -126,14 +203,22 @@ class DirectQuoteSerializer(serializers.Serializer):
     client_id = serializers.UUIDField()
     subject = serializers.CharField(max_length=200)
     lines = DirectQuoteLineSerializer(many=True, allow_empty=False, max_length=200)
-    tva_rate = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False)
+    tva_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False
+    )
     validity_days = serializers.IntegerField(min_value=1, max_value=365, required=False)
-    conditions = serializers.CharField(max_length=5000, required=False, allow_blank=True, allow_null=True)
+    conditions = serializers.CharField(
+        max_length=5000, required=False, allow_blank=True, allow_null=True
+    )
 
 
 class QuoteUpdateSerializer(serializers.Serializer):
-    tva_rate = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False)
-    conditions = serializers.CharField(max_length=5000, required=False, allow_blank=True, allow_null=True)
+    tva_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False
+    )
+    conditions = serializers.CharField(
+        max_length=5000, required=False, allow_blank=True, allow_null=True
+    )
     validity_days = serializers.IntegerField(min_value=1, max_value=365, required=False)
     lines = QuoteLineUpdateSerializer(many=True, required=False, max_length=200)
 
@@ -146,7 +231,9 @@ class QuoteUpdateSerializer(serializers.Serializer):
 
 class QuoteDecisionSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=("ACCEPT", "REFUSE"))
-    reason = serializers.CharField(max_length=1000, required=False, allow_blank=True, allow_null=True)
+    reason = serializers.CharField(
+        max_length=1000, required=False, allow_blank=True, allow_null=True
+    )
 
 
 class ScheduleLineSerializer(serializers.Serializer):

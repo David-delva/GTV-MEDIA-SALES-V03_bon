@@ -20,7 +20,8 @@ def ctx():
 
 def make_request(ctx, email="awa@acme.ga", expires_in=timedelta(days=2), status="SOUMISE"):
     body = {
-        "rateCardId": None, "selections": [],
+        "rateCardId": None,
+        "selections": [],
         "brief": {"objective": "NOTORIETE"},
         "contact": {"companyName": "ACME", "fullName": "Awa Mbala", "email": email},
     }
@@ -52,9 +53,9 @@ def test_rappel_envoye_une_seule_fois_sans_le_lien(ctx, mailoutbox):
 
 
 def test_fenetre_expires_et_demandes_closes_ignores(ctx, mailoutbox):
-    make_request(ctx, email="loin@x.ga", expires_in=timedelta(days=10))      # trop tôt
-    make_request(ctx, email="expire@x.ga", expires_in=timedelta(hours=-1))   # déjà expiré
-    make_request(ctx, email="clos@x.ga", status="CLOS")                      # demande close
+    make_request(ctx, email="loin@x.ga", expires_in=timedelta(days=10))  # trop tôt
+    make_request(ctx, email="expire@x.ga", expires_in=timedelta(hours=-1))  # déjà expiré
+    make_request(ctx, email="clos@x.ga", status="CLOS")  # demande close
     make_request(ctx, email="refus@x.ga", status="REFUSE")
     ok, _ = make_request(ctx, email="ok@x.ga", expires_in=timedelta(days=3) - timedelta(minutes=1))
     assert run() == "1 rappel(s) mis en file."
@@ -85,7 +86,9 @@ def test_option_days(ctx, mailoutbox):
 
 def test_echec_denvoi_consigne_mais_le_rappel_est_marque(ctx, monkeypatch):
     qr, _ = make_request(ctx)
-    monkeypatch.setattr("quotes.notifications.send_mail", lambda *a, **k: (_ for _ in ()).throw(OSError("SMTP")))
+    monkeypatch.setattr(
+        "quotes.notifications.send_mail", lambda *a, **k: (_ for _ in ()).throw(OSError("SMTP"))
+    )
     assert run() == "1 rappel(s) mis en file."
     assert Notification.objects.get().status == "FAILED"
     assert TrackingToken.objects.get(subject_id=qr.id).reminder_sent_at is not None

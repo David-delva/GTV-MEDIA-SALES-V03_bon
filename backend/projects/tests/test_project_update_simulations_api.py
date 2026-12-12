@@ -37,8 +37,13 @@ def test_proprietaire_modifie_son_brouillon(ctx):
     new_client = create_client("Autre annonceur")
     r = client_for(ctx["owner"]).patch(
         f"/api/projects/{ctx['project'].id}",
-        {"title": "Titre revu", "clientId": str(new_client.id), "budgetTarget": 1500000,
-         "campaignStart": "2026-03-01", "campaignEnd": "2026-03-31"},
+        {
+            "title": "Titre revu",
+            "clientId": str(new_client.id),
+            "budgetTarget": 1500000,
+            "campaignStart": "2026-03-01",
+            "campaignEnd": "2026-03-31",
+        },
     )
     assert r.status_code == 200, r.content
     body = r.json()["data"]
@@ -64,7 +69,9 @@ def test_projet_soumis_non_modifiable(ctx):
 
 
 def test_autre_commercial_ne_voit_pas_le_projet(ctx):
-    r = client_for(create_user(Role.COMMERCIAL)).patch(f"/api/projects/{ctx['project'].id}", {"title": "x"})
+    r = client_for(create_user(Role.COMMERCIAL)).patch(
+        f"/api/projects/{ctx['project'].id}", {"title": "x"}
+    )
     assert r.status_code == 404
 
 
@@ -74,10 +81,13 @@ def test_enregistrement_prix_relus_dans_la_grille_et_totaux(ctx):
     scoring = {"score": 72, "mode": "COMPLET", "missingCriteria": []}
     r = client_for(ctx["owner"]).post(
         f"/api/projects/{ctx['project'].id}/simulations",
-        {"label": "Version 1", "lines": [
-            _line(ctx, "a", discountPct=10, isLocked=True, scoring=scoring),
-            _line(ctx, "b", quantity=3),
-        ]},
+        {
+            "label": "Version 1",
+            "lines": [
+                _line(ctx, "a", discountPct=10, isLocked=True, scoring=scoring),
+                _line(ctx, "b", quantity=3),
+            ],
+        },
     )
     assert r.status_code == 201, r.content
     body = r.json()["data"]
@@ -86,7 +96,9 @@ def test_enregistrement_prix_relus_dans_la_grille_et_totaux(ctx):
     assert body["totalTtc"] == 2_124_000 and body["tvaRate"] == 18
     first = body["lines"][0]
     assert first["formatLabel"] == "Spot 30 s" and first["grossPriceUnit"] == 500_000
-    assert first["discountMaxPct"] == 15 and first["isLocked"] is True and first["netTotal"] == 900_000
+    assert (
+        first["discountMaxPct"] == 15 and first["isLocked"] is True and first["netTotal"] == 900_000
+    )
     assert first["scoring"]["missingCriteria"] == []  # restitué en camelCase
     sim = Simulation.objects.get()
     assert sim.rate_card_id == ctx["card"].id and sim.total_ht == Decimal("1800000.00")

@@ -108,7 +108,9 @@ class Quote(UUIDModel):
         "crm.Client", on_delete=models.PROTECT, null=True, blank=True, related_name="quotes"
     )
     version = models.PositiveIntegerField(default=1)
-    subject = models.CharField(max_length=200, blank=True, default="")  # objet d'un devis sans projet
+    subject = models.CharField(
+        max_length=200, blank=True, default=""
+    )  # objet d'un devis sans projet
     total_ht = models.DecimalField(max_digits=14, decimal_places=2)
     tva_rate = models.DecimalField(max_digits=5, decimal_places=2)  # paramétré par GTV (RG-11)
     total_tva = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -145,14 +147,19 @@ class Quote(UUIDModel):
             models.UniqueConstraint(fields=["quote_request", "version"], name="uq_quote_version"),
             models.UniqueConstraint(fields=["project", "version"], name="uq_quote_project_version"),
             models.CheckConstraint(
-                condition=Q(project__isnull=False) | Q(quote_request__isnull=False) | Q(client__isnull=False),
+                condition=Q(project__isnull=False)
+                | Q(quote_request__isnull=False)
+                | Q(client__isnull=False),
                 name="chk_quote_has_origin",
             ),
         ]
         indexes = [models.Index(fields=["client", "status"], name="quote_client_status_idx")]
 
     def __str__(self) -> str:
-        return self.reference or f"{self.project_id or self.quote_request_id or self.client_id} v{self.version}"
+        return (
+            self.reference
+            or f"{self.project_id or self.quote_request_id or self.client_id} v{self.version}"
+        )
 
     @property
     def title(self) -> str:
@@ -177,7 +184,9 @@ class QuoteLine(UUIDModel):
     daypart = models.CharField(max_length=20, blank=True, null=True)
     channel = models.CharField(max_length=50, blank=True, null=True)
     # écran publicitaire choisi (facultatif) : heure de passage prévue
-    ad_break = models.ForeignKey("AdBreak", on_delete=models.PROTECT, null=True, blank=True, related_name="lines")
+    ad_break = models.ForeignKey(
+        "AdBreak", on_delete=models.PROTECT, null=True, blank=True, related_name="lines"
+    )
     start_date = models.DateField(null=True, blank=True)  # période de diffusion
     end_date = models.DateField(null=True, blank=True)
     quantity = models.PositiveIntegerField()
@@ -198,7 +207,9 @@ class QuoteLine(UUIDModel):
                 name="chk_quote_line_period",
             ),
         ]
-        indexes = [models.Index(fields=["channel", "start_date", "end_date"], name="quote_line_period_idx")]
+        indexes = [
+            models.Index(fields=["channel", "start_date", "end_date"], name="quote_line_period_idx")
+        ]
 
 
 class AdBreak(UUIDModel):
@@ -208,14 +219,18 @@ class AdBreak(UUIDModel):
     daypart = models.CharField(max_length=20)
     label = models.CharField(max_length=100)
     air_time = models.TimeField()  # heure indicative (heures et minutes)
-    days = models.JSONField(default=list, blank=True)  # 0 = lundi … 6 = dimanche ; vide : tous les jours
+    days = models.JSONField(
+        default=list, blank=True
+    )  # 0 = lundi … 6 = dimanche ; vide : tous les jours
     duration_s = models.PositiveIntegerField()
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["channel", "air_time", "label"]
-        constraints = [models.CheckConstraint(condition=Q(duration_s__gt=0), name="chk_ad_break_duration")]
+        constraints = [
+            models.CheckConstraint(condition=Q(duration_s__gt=0), name="chk_ad_break_duration")
+        ]
 
     def __str__(self) -> str:
         return f"{self.channel} {self.air_time:%H:%M} {self.label}"
@@ -231,7 +246,9 @@ class SlotCapacity(UUIDModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["channel", "daypart"], name="uq_slot_capacity"),
-            models.CheckConstraint(condition=Q(spots_per_day__gt=0), name="chk_slot_capacity_positive"),
+            models.CheckConstraint(
+                condition=Q(spots_per_day__gt=0), name="chk_slot_capacity_positive"
+            ),
         ]
 
     def __str__(self) -> str:

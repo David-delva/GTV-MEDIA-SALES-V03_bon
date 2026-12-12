@@ -29,8 +29,12 @@ def _xlsx(rows) -> SimpleUploadedFile:
 
 
 def test_export_excel_et_pdf(ctx):
-    payload = {"format": "xlsx", "title": "Clients", "columns": ["Nom", "Montant"],
-               "rows": [["=1+1", 1500.5], [None, 2]]}
+    payload = {
+        "format": "xlsx",
+        "title": "Clients",
+        "columns": ["Nom", "Montant"],
+        "rows": [["=1+1", 1500.5], [None, 2]],
+    }
     r = ctx["api"].post("/api/export", payload, format="json")
     assert r.status_code == 200, r.content
     sheet = load_workbook(BytesIO(r.content)).active
@@ -55,9 +59,16 @@ def test_import_des_clients_cree_complete_et_signale(ctx):
     assert (body["created"], body["updated"], body["errorCount"]) == (1, 1, 1)
     assert body["errors"][0]["row"] == 4
     awa = Client.objects.get(name="Ndong SARL")
-    assert (awa.full_name, awa.postal_code, awa.legal_form, awa.vat_number) == ("Awa Ndong", "241", "SARL", "TVA-1")
+    assert (awa.full_name, awa.postal_code, awa.legal_form, awa.vat_number) == (
+        "Awa Ndong",
+        "241",
+        "SARL",
+        "TVA-1",
+    )
     ctx["client"].refresh_from_db()
-    assert ctx["client"].postal_code == "BP 12" and ctx["client"].email == "compta@banque.ga"  # rien d'effacé
+    assert (
+        ctx["client"].postal_code == "BP 12" and ctx["client"].email == "compta@banque.ga"
+    )  # rien d'effacé
 
 
 def test_import_refuse_un_fichier_illisible_et_le_lecteur(ctx):
@@ -65,12 +76,20 @@ def test_import_refuse_un_fichier_illisible_et_le_lecteur(ctx):
     r = ctx["api"].post("/api/import/clients", {"file": bad}, format="multipart")
     assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_FILE"
     viewer = client_for(create_user(Role.DG))
-    assert viewer.post("/api/import/clients", {"file": _xlsx([["Nom"]])}, format="multipart").status_code == 403
+    assert (
+        viewer.post(
+            "/api/import/clients", {"file": _xlsx([["Nom"]])}, format="multipart"
+        ).status_code
+        == 403
+    )
 
 
 def test_creation_client_sans_nom_affiche(ctx):
-    r = ctx["api"].post("/api/clients", {"fullName": "Jean Obame", "civility": "M.", "clientType": "Particulier"},
-                        format="json")
+    r = ctx["api"].post(
+        "/api/clients",
+        {"fullName": "Jean Obame", "civility": "M.", "clientType": "Particulier"},
+        format="json",
+    )
     assert r.status_code == 201, r.content
     assert r.json()["data"]["name"] == "Jean Obame"
     assert ctx["api"].post("/api/clients", {"city": "Libreville"}, format="json").status_code == 400
@@ -80,9 +99,17 @@ def test_creation_client_sans_nom_affiche(ctx):
 
 def test_devis_sans_projet_jusqu_a_la_facture(ctx, django_capture_on_commit_callbacks):
     payload = {
-        "clientId": str(ctx["client"].id), "subject": "Campagne directe", "tvaRate": 18,
+        "clientId": str(ctx["client"].id),
+        "subject": "Campagne directe",
+        "tvaRate": 18,
         "lines": [
-            {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 2, "discountPct": 0},
+            {
+                "formatId": str(ctx["fmt_a"].id),
+                "daypart": "PRIME",
+                "channel": "GTV1",
+                "quantity": 2,
+                "discountPct": 0,
+            },
             {"label": "Frais de production", "unitPriceHt": 100000, "quantity": 1},
         ],
     }
@@ -90,13 +117,24 @@ def test_devis_sans_projet_jusqu_a_la_facture(ctx, django_capture_on_commit_call
     assert r.status_code == 201, r.content
     quote = r.json()["data"]
     assert quote["projectId"] is None and quote["projectTitle"] == "Campagne directe"
-    assert (quote["totalHt"], quote["totalTva"], quote["totalTtc"]) == (1_100_000, 198_000, 1_298_000)
+    assert (quote["totalHt"], quote["totalTva"], quote["totalTtc"]) == (
+        1_100_000,
+        198_000,
+        1_298_000,
+    )
     assert ctx["api"].get(f"/api/quotes/{quote['id']}/pdf").content[:4] == b"%PDF"
     with django_capture_on_commit_callbacks(execute=True):
         assert ctx["api"].post(f"/api/quotes/{quote['id']}/send", {}).status_code == 200
-        assert ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"}).status_code == 200
+        assert (
+            ctx["api"]
+            .post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
+            .status_code
+            == 200
+        )
         # accepté : le devis quitte le tableau des devis et entre dans les commandes
-        listed = lambda scope: [q["id"] for q in ctx["api"].get(f"/api/quotes{scope}").json()["data"]]  # noqa: E731
+        listed = lambda scope: [
+            q["id"] for q in ctx["api"].get(f"/api/quotes{scope}").json()["data"]
+        ]  # noqa: E731
         assert quote["id"] not in listed("") and quote["id"] in listed("?scope=orders")
         assert quote["id"] in listed("?scope=all")
         r = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {})
@@ -111,9 +149,21 @@ def test_devis_sans_projet_jusqu_a_la_facture(ctx, django_capture_on_commit_call
 
 
 def test_devis_direct_refuse_une_remise_hors_plafond(ctx):
-    r = ctx["api"].post("/api/quotes", {
-        "clientId": str(ctx["client"].id), "subject": "X",
-        "lines": [{"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 1,
-                   "discountPct": 99}],
-    }, format="json")
+    r = ctx["api"].post(
+        "/api/quotes",
+        {
+            "clientId": str(ctx["client"].id),
+            "subject": "X",
+            "lines": [
+                {
+                    "formatId": str(ctx["fmt_a"].id),
+                    "daypart": "PRIME",
+                    "channel": "GTV1",
+                    "quantity": 1,
+                    "discountPct": 99,
+                }
+            ],
+        },
+        format="json",
+    )
     assert r.status_code == 400 and r.json()["error"]["code"] == "DISCOUNT_EXCEEDED"

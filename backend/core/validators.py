@@ -20,7 +20,9 @@ def full_name(value: str) -> str:
         return value
     letters_only(value)
     if len(value.strip()) < FULL_NAME_MIN:
-        raise serializers.ValidationError(f"Le nom complet doit comporter au moins {FULL_NAME_MIN} caractères.")
+        raise serializers.ValidationError(
+            f"Le nom complet doit comporter au moins {FULL_NAME_MIN} caractères."
+        )
     return value
 
 

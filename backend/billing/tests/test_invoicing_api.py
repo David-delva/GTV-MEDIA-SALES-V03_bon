@@ -28,19 +28,34 @@ def _pay(ctx, invoice_id, amount, **extra):
 
 
 # ── montant en lettres ───────────────────────────────────────────────────────
-@pytest.mark.parametrize(("n", "words"), [
-    (0, "zéro"), (21, "vingt et un"), (71, "soixante et onze"), (80, "quatre-vingts"),
-    (81, "quatre-vingt-un"), (99, "quatre-vingt-dix-neuf"), (200, "deux cents"), (201, "deux cent un"),
-    (1000, "mille"), (80000, "quatre-vingt mille"), (200000, "deux cent mille"),
-    (1_000_000, "un million"), (2_832_000, "deux millions huit cent trente-deux mille"),
-    (80_000_000, "quatre-vingts millions"),
-])
+@pytest.mark.parametrize(
+    ("n", "words"),
+    [
+        (0, "zéro"),
+        (21, "vingt et un"),
+        (71, "soixante et onze"),
+        (80, "quatre-vingts"),
+        (81, "quatre-vingt-un"),
+        (99, "quatre-vingt-dix-neuf"),
+        (200, "deux cents"),
+        (201, "deux cent un"),
+        (1000, "mille"),
+        (80000, "quatre-vingt mille"),
+        (200000, "deux cent mille"),
+        (1_000_000, "un million"),
+        (2_832_000, "deux millions huit cent trente-deux mille"),
+        (80_000_000, "quatre-vingts millions"),
+    ],
+)
 def test_nombres_en_lettres(n, words):
     assert number_to_words(n) == words
 
 
 def test_montant_en_lettres():
-    assert amount_to_words(Decimal("2832000")) == "Deux millions huit cent trente-deux mille francs CFA"
+    assert (
+        amount_to_words(Decimal("2832000"))
+        == "Deux millions huit cent trente-deux mille francs CFA"
+    )
     assert amount_to_words(Decimal("1000000")) == "Un million de francs CFA"
     assert amount_to_words(Decimal("1.50")) == "Un franc CFA et cinquante centimes"
 
@@ -53,7 +68,10 @@ def test_facture_d_un_devis_accepte(ctx, mailoutbox, django_capture_on_commit_ca
     assert r.status_code == 201, r.content
     inv = r.json()["data"]
     assert inv["reference"].startswith("FAC-") and inv["status"] == "ISSUED"
-    assert Decimal(str(inv["totalTtc"])) == EXPECTED_TTC and Decimal(str(inv["balanceDue"])) == EXPECTED_TTC
+    assert (
+        Decimal(str(inv["totalTtc"])) == EXPECTED_TTC
+        and Decimal(str(inv["balanceDue"])) == EXPECTED_TTC
+    )
     assert inv["dueDate"] == (timezone.localdate() + timedelta(days=30)).isoformat()
     assert inv["billingSnapshot"]["taxId"] == "NIF-123"
     assert len(inv["lines"]) == 2
@@ -112,7 +130,9 @@ def test_paiements_partiels_puis_solde(ctx, mailoutbox, django_capture_on_commit
     assert payment["reference"].startswith("REC-") and payment["methodLabel"] == "Virement bancaire"
     assert mailoutbox[-1].attachments[0][0] == f"{payment['reference']}.pdf"
     body = ctx["api"].get(f"/api/invoices/{inv['id']}").json()["data"]
-    assert body["status"] == "PARTIALLY_PAID" and Decimal(str(body["balanceDue"])) == Decimal("1832000.00")
+    assert body["status"] == "PARTIALLY_PAID" and Decimal(str(body["balanceDue"])) == Decimal(
+        "1832000.00"
+    )
     r = _pay(ctx, inv["id"], 2000000)
     assert r.status_code == 400 and r.json()["error"]["code"] == "AMOUNT_EXCEEDS_BALANCE"
     assert _pay(ctx, inv["id"], 1832000).status_code == 201
@@ -138,7 +158,10 @@ def test_recu_pdf_et_annulation_par_admin(ctx):
     payment = _pay(ctx, inv["id"], 500000).json()["data"]
     r = ctx["api"].get(f"/api/payments/{payment['id']}/receipt")
     assert r.status_code == 200 and r.content[:4] == b"%PDF"
-    assert ctx["api"].post(f"/api/payments/{payment['id']}/cancel", {"reason": "Erreur"}).status_code == 403
+    assert (
+        ctx["api"].post(f"/api/payments/{payment['id']}/cancel", {"reason": "Erreur"}).status_code
+        == 403
+    )
     admin = client_for(ctx["admin"])
     r = admin.post(f"/api/payments/{payment['id']}/cancel", {"reason": "Chèque rejeté"})
     assert r.status_code == 200 and r.json()["data"]["cancelReason"] == "Chèque rejeté"
@@ -165,7 +188,9 @@ def test_avoir_annule_la_facture_et_permet_de_refacturer(ctx):
 def test_avoir_solde_la_facture_annulee_et_peut_etre_renvoye(ctx):
     inv = make_invoice(ctx)
     admin = client_for(ctx["admin"])
-    credit = admin.post(f"/api/invoices/{inv['id']}/credit-note", {"reason": "Erreur de remise"}).json()["data"]
+    credit = admin.post(
+        f"/api/invoices/{inv['id']}/credit-note", {"reason": "Erreur de remise"}
+    ).json()["data"]
     assert credit["balanceDue"] == 0 and credit["sentAt"]
     original = admin.get(f"/api/invoices/{inv['id']}").json()["data"]
     assert original["balanceDue"] == 0
@@ -195,8 +220,10 @@ def test_avoir_total_sur_facture_payee_sans_annuler_le_paiement(ctx):
 def test_avoir_partiel_reduit_le_reste_du(ctx):
     inv = make_invoice(ctx)
     admin = client_for(ctx["admin"])
-    r = admin.post(f"/api/invoices/{inv['id']}/credit-note",
-                   {"reason": "Remise commerciale", "amountTtc": 832000})
+    r = admin.post(
+        f"/api/invoices/{inv['id']}/credit-note",
+        {"reason": "Remise commerciale", "amountTtc": 832000},
+    )
     assert r.status_code == 201, r.content
     credit = r.json()["data"]
     assert Decimal(str(credit["totalTtc"])) == Decimal("-832000.00")
@@ -204,9 +231,12 @@ def test_avoir_partiel_reduit_le_reste_du(ctx):
     assert original["status"] == "ISSUED"
     assert Decimal(str(original["balanceDue"])) == Decimal("2000000.00")
     # Un second avoir ne peut pas dépasser le solde créditable.
-    too_much = admin.post(f"/api/invoices/{inv['id']}/credit-note",
-                          {"reason": "Trop", "amountTtc": 2000001})
-    assert too_much.status_code == 400 and too_much.json()["error"]["code"] == "AMOUNT_EXCEEDS_INVOICE"
+    too_much = admin.post(
+        f"/api/invoices/{inv['id']}/credit-note", {"reason": "Trop", "amountTtc": 2000001}
+    )
+    assert (
+        too_much.status_code == 400 and too_much.json()["error"]["code"] == "AMOUNT_EXCEEDS_INVOICE"
+    )
 
 
 def test_numerotation_continue(ctx):
@@ -221,7 +251,8 @@ def test_filtres_impayees_et_en_retard(ctx):
     assert [i["id"] for i in api.get("/api/invoices?unpaid=1").json()["data"]] == [inv["id"]]
     assert api.get("/api/invoices?overdue=1").json()["data"] == []
     Invoice.objects.filter(pk=inv["id"]).update(
-        issue_date=timezone.localdate() - timedelta(days=60), due_date=timezone.localdate() - timedelta(days=30)
+        issue_date=timezone.localdate() - timedelta(days=60),
+        due_date=timezone.localdate() - timedelta(days=30),
     )
     overdue = api.get("/api/invoices?overdue=1").json()["data"]
     assert overdue[0]["daysOverdue"] == 30 and overdue[0]["isOverdue"] is True
@@ -231,8 +262,13 @@ def test_un_autre_commercial_ne_voit_pas_la_facture(ctx):
     inv = make_invoice(ctx)
     other = client_for(create_user(Role.COMMERCIAL))
     assert other.get(f"/api/invoices/{inv['id']}").status_code == 404
-    assert other.post(f"/api/invoices/{inv['id']}/payments", {"amount": 1, "paidOn": "2026-01-01",
-                                                               "method": "CASH"}).status_code == 403  # saisie réservée à l'admin
+    assert (
+        other.post(
+            f"/api/invoices/{inv['id']}/payments",
+            {"amount": 1, "paidOn": "2026-01-01", "method": "CASH"},
+        ).status_code
+        == 403
+    )  # saisie réservée à l'admin
 
 
 def test_parametres_de_facturation(ctx):

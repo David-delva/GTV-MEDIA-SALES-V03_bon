@@ -26,7 +26,7 @@ def active_weights() -> dict[str, float]:
     raw = weight_set.weights if weight_set and isinstance(weight_set.weights, dict) else {}
     try:
         weights = {k: float(raw[k]) for k in CRITERIA}
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return dict(DEFAULT_WEIGHTS)
     if not all(math.isfinite(w) and w >= 0 for w in weights.values()):
         return dict(DEFAULT_WEIGHTS)

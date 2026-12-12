@@ -16,11 +16,18 @@ ACTIVATION = re.compile(r"/espace-client/activation/([\w-]+)")
 RESET = re.compile(r"/espace-client/mot-de-passe/([\w-]+)")
 
 
-def portal_member(client, email: str | None = None, *, full_name: str = "Awa Test", password: str | None = PASSWORD):
+def portal_member(
+    client,
+    email: str | None = None,
+    *,
+    full_name: str = "Awa Test",
+    password: str | None = PASSWORD,
+):
     """Personne rattachée à ``client`` (compte activé si ``password``)."""
     email = (email or client.email).lower()
     user = PortalUser.objects.filter(email__iexact=email).first() or PortalUser.objects.create(
-        email=email, full_name=full_name)
+        email=email, full_name=full_name
+    )
     if password:
         user.password_hash = make_password(password)
         user.password_changed_at = user.email_verified_at = timezone.now()
@@ -32,9 +39,11 @@ def portal_member(client, email: str | None = None, *, full_name: str = "Awa Tes
 def trust_device(api: APIClient, user: PortalUser) -> None:
     """Pose un cookie d'appareil de confiance : la connexion ne demande plus de code."""
     token = f"appareil-de-test-{user.id}"
-    PortalDevice.objects.update_or_create(user=user, token_hash=accounts._digest(token),
-                                          defaults={"expires_at": timezone.now() + timedelta(days=30),
-                                                    "revoked_at": None})
+    PortalDevice.objects.update_or_create(
+        user=user,
+        token_hash=accounts._digest(token),
+        defaults={"expires_at": timezone.now() + timedelta(days=30), "revoked_at": None},
+    )
     api.cookies[accounts.DEVICE_COOKIE] = token
 
 
@@ -47,7 +56,9 @@ def portal_api(client, email: str | None = None, *, company=None) -> APIClient:
     assert r.status_code == 200, r.content
     data = r.json()["data"]
     if data["step"] == "company":
-        r = api.post("/api/portal/select-company", {"clientId": str((company or client).id)}, format="json")
+        r = api.post(
+            "/api/portal/select-company", {"clientId": str((company or client).id)}, format="json"
+        )
         assert r.status_code == 200, r.content
     else:
         assert data["step"] == "done", data

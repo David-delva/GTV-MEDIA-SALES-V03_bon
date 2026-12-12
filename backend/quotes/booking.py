@@ -36,15 +36,18 @@ def slot_label(channel: str, daypart: str) -> str:
     return f"{channel} · {DAYPART_LABELS.get(daypart, daypart)}"
 
 
-def broadcast_days(daypart: str | None, start: date, end: date, weekdays: list | None = None) -> list[date]:
+def broadcast_days(
+    daypart: str | None, start: date, end: date, weekdays: list | None = None
+) -> list[date]:
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     if daypart == WEEKEND:
         days = [d for d in days if d.weekday() >= 5]
     return [d for d in days if d.weekday() in weekdays] if weekdays else days
 
 
-def spread(daypart: str | None, quantity: int, start: date, end: date,
-           weekdays: list | None = None) -> dict[date, int]:
+def spread(
+    daypart: str | None, quantity: int, start: date, end: date, weekdays: list | None = None
+) -> dict[date, int]:
     """Passages par jour : la quantité répartie le plus également possible sur la période."""
     days = broadcast_days(daypart, start, end, weekdays)
     if not days or quantity <= 0:
@@ -61,32 +64,55 @@ def line_spread(line) -> dict[date, int]:
     return spread(line.daypart, line.quantity, line.start_date, line.end_date, weekdays)
 
 
-def check_period(daypart: str | None, start: date | None, end: date | None, ad_break: AdBreak | None = None) -> None:
+def check_period(
+    daypart: str | None, start: date | None, end: date | None, ad_break: AdBreak | None = None
+) -> None:
     if start is None and end is None:
         return
     if start is None or end is None:
-        raise AppError(400, "INVALID_PERIOD", "Indiquez la date de début et la date de fin de diffusion.")
+        raise AppError(
+            400, "INVALID_PERIOD", "Indiquez la date de début et la date de fin de diffusion."
+        )
     if end < start:
-        raise AppError(400, "INVALID_PERIOD", "La date de fin de diffusion précède la date de début.")
+        raise AppError(
+            400, "INVALID_PERIOD", "La date de fin de diffusion précède la date de début."
+        )
     if (end - start).days >= MAX_PERIOD_DAYS:
-        raise AppError(400, "INVALID_PERIOD", "Une période de diffusion ne peut pas dépasser un an.")
+        raise AppError(
+            400, "INVALID_PERIOD", "Une période de diffusion ne peut pas dépasser un an."
+        )
     if not broadcast_days(daypart, start, end):
-        raise AppError(400, "INVALID_PERIOD", "La tranche « Week-end » exige une période contenant un samedi "
-                       "ou un dimanche.")
+        raise AppError(
+            400,
+            "INVALID_PERIOD",
+            "La tranche « Week-end » exige une période contenant un samedi ou un dimanche.",
+        )
     if ad_break is not None and not broadcast_days(daypart, start, end, ad_break.days):
-        raise AppError(400, "INVALID_PERIOD", f"L'écran « {ad_break.label} » ne passe aucun jour de cette période.")
+        raise AppError(
+            400,
+            "INVALID_PERIOD",
+            f"L'écran « {ad_break.label} » ne passe aucun jour de cette période.",
+        )
 
 
 def resolve_break(break_id, channel: str | None, daypart: str | None, fmt) -> AdBreak:
     """Écran choisi pour une offre : actif, sur la même chaîne et tranche, pour un format à durée."""
     row = AdBreak.objects.filter(pk=break_id, is_active=True).first()
     if row is None or (row.channel, row.daypart) != (channel, daypart):
-        raise AppError(400, "INVALID_AD_BREAK", "Cet écran publicitaire n'est pas proposé pour cette offre.")
+        raise AppError(
+            400, "INVALID_AD_BREAK", "Cet écran publicitaire n'est pas proposé pour cette offre."
+        )
     if fmt is None or not fmt.duration_sec:
-        raise AppError(400, "INVALID_AD_BREAK", "Seuls les formats ayant une durée se placent dans un écran.")
+        raise AppError(
+            400, "INVALID_AD_BREAK", "Seuls les formats ayant une durée se placent dans un écran."
+        )
     if fmt.duration_sec > row.duration_s:
-        raise AppError(400, "INVALID_AD_BREAK", f"Un spot de {fmt.duration_sec} s ne tient pas dans l'écran "
-                       f"« {row.label} » ({row.duration_s} s).")
+        raise AppError(
+            400,
+            "INVALID_AD_BREAK",
+            f"Un spot de {fmt.duration_sec} s ne tient pas dans l'écran "
+            f"« {row.label} » ({row.duration_s} s).",
+        )
     return row
 
 
@@ -96,10 +122,13 @@ def break_label(row: AdBreak) -> str:
 
 def holding_lines(start: date, end: date):
     """Lignes qui occupent des places entre ``start`` et ``end``."""
-    option = Q(quote__status=S.SENT) & (Q(quote__valid_until__isnull=True)
-                                        | Q(quote__valid_until__gte=timezone.localdate()))
+    option = Q(quote__status=S.SENT) & (
+        Q(quote__valid_until__isnull=True) | Q(quote__valid_until__gte=timezone.localdate())
+    )
     return QuoteLine.objects.filter(
-        option | Q(quote__status=S.ACCEPTED), start_date__lte=end, end_date__gte=start,
+        option | Q(quote__status=S.ACCEPTED),
+        start_date__lte=end,
+        end_date__gte=start,
     )
 
 
@@ -138,8 +167,14 @@ def _capacities_for(wanted: set) -> dict[tuple[str, str], int]:
     wanted = {(c, d) for c, d in wanted if c and d}
     if not wanted:
         return {}
-    rows = SlotCapacity.objects.select_for_update().filter(channel__in={c for c, _ in wanted}).order_by("pk")
-    return {(r.channel, r.daypart): r.spots_per_day for r in rows if (r.channel, r.daypart) in wanted}
+    rows = (
+        SlotCapacity.objects.select_for_update()
+        .filter(channel__in={c for c, _ in wanted})
+        .order_by("pk")
+    )
+    return {
+        (r.channel, r.daypart): r.spots_per_day for r in rows if (r.channel, r.daypart) in wanted
+    }
 
 
 def _breaks_for(ids: set) -> dict:
@@ -154,11 +189,22 @@ def _overflow(demand: dict, capacity: dict, used: dict, label, unit: str) -> lis
     for (key, day), wanted in demand.items():
         free = max(0, capacity[key] - sum(used.get((key, day), (0, 0))))
         if wanted > free:
-            found.append({"key": key, "label": label(key), "day": day, "wanted": wanted, "free": free, "unit": unit})
+            found.append(
+                {
+                    "key": key,
+                    "label": label(key),
+                    "day": day,
+                    "wanted": wanted,
+                    "free": free,
+                    "unit": unit,
+                }
+            )
     return found
 
 
-def _all_overflows(slot_demand: dict, capacities: dict, break_demand: dict, breaks: dict, exclude_quote=None) -> list:
+def _all_overflows(
+    slot_demand: dict, capacities: dict, break_demand: dict, breaks: dict, exclude_quote=None
+) -> list:
     found = []
     if slot_demand:
         days = [day for _, day in slot_demand]
@@ -167,8 +213,13 @@ def _all_overflows(slot_demand: dict, capacities: dict, break_demand: dict, brea
     if break_demand:
         days = [day for _, day in break_demand]
         used = break_occupancy(set(breaks), min(days), max(days), exclude_quote=exclude_quote)
-        found += _overflow(break_demand, {pk: r.duration_s for pk, r in breaks.items()}, used,
-                           lambda k: break_label(breaks[k]), "seconde(s)")
+        found += _overflow(
+            break_demand,
+            {pk: r.duration_s for pk, r in breaks.items()},
+            used,
+            lambda k: break_label(breaks[k]),
+            "seconde(s)",
+        )
     return sorted(found, key=lambda f: (f["day"], f["label"]))
 
 
@@ -186,8 +237,12 @@ def conflicts(quote: Quote) -> list[dict]:
             continue
         if line.start_date is None or line.end_date is None:
             where = break_label(line.ad_break) if line.ad_break_id else slot_label(*key)
-            raise AppError(409, "PERIOD_REQUIRED", f"Indiquez la période de diffusion de « {line.label} » "
-                           f"({where}), puis enregistrez le devis.")
+            raise AppError(
+                409,
+                "PERIOD_REQUIRED",
+                f"Indiquez la période de diffusion de « {line.label} » "
+                f"({where}), puis enregistrez le devis.",
+            )
         for day, count in line_spread(line).items():
             if day < timezone.localdate():
                 continue
@@ -199,8 +254,10 @@ def conflicts(quote: Quote) -> list[dict]:
 
 
 def describe(found: list) -> str:
-    parts = [f"{f['label']} le {f['day']:%d/%m/%Y} ({f['wanted']} {f['unit']} demandé(es), {f['free']} libre(s))"
-             for f in found[:MAX_CONFLICTS_SHOWN]]
+    parts = [
+        f"{f['label']} le {f['day']:%d/%m/%Y} ({f['wanted']} {f['unit']} demandé(es), {f['free']} libre(s))"
+        for f in found[:MAX_CONFLICTS_SHOWN]
+    ]
     more = len(found) - len(parts)
     suffix = f" ; et {more} autre(s) cas" if more > 0 else ""
     return "Créneau complet : " + " ; ".join(parts) + suffix + "."
@@ -211,7 +268,9 @@ def ensure_available(quote: Quote) -> None:
     found = conflicts(quote)
     if not found:
         return
-    raise AppError(409, "SLOT_FULL", f"Veuillez s'il vous plaît choisir un autre créneau. {describe(found)}")
+    raise AppError(
+        409, "SLOT_FULL", f"Veuillez s'il vous plaît choisir un autre créneau. {describe(found)}"
+    )
 
 
 def ensure_scheduled_if_limited(quote: Quote) -> None:
@@ -220,7 +279,9 @@ def ensure_scheduled_if_limited(quote: Quote) -> None:
     capacities = _capacities_for({(ln.channel, ln.daypart) for ln in lines})
     for line in lines:
         key = (line.channel, line.daypart)
-        if (key in capacities or line.ad_break_id) and (line.start_date is None or line.end_date is None):
+        if (key in capacities or line.ad_break_id) and (
+            line.start_date is None or line.end_date is None
+        ):
             where = break_label(line.ad_break) if line.ad_break_id else slot_label(*key)
             raise AppError(
                 409,
@@ -233,8 +294,13 @@ def validate_break_update(row: AdBreak, *, new_duration_s: int, new_days: list[i
     """Empêche de réduire la durée ou les jours d'un écran si cela invalide ou sature des
     devis actifs (brouillon, envoyé non expiré ou accepté)."""
     today = timezone.localdate()
-    active_q = Q(quote__status=S.DRAFT) | Q(quote__status=S.ACCEPTED) | (
-        Q(quote__status=S.SENT) & (Q(quote__valid_until__isnull=True) | Q(quote__valid_until__gte=today))
+    active_q = (
+        Q(quote__status=S.DRAFT)
+        | Q(quote__status=S.ACCEPTED)
+        | (
+            Q(quote__status=S.SENT)
+            & (Q(quote__valid_until__isnull=True) | Q(quote__valid_until__gte=today))
+        )
     )
     active_lines = list(row.lines.filter(active_q).select_related("quote", "format"))
     if not active_lines:
@@ -248,7 +314,11 @@ def validate_break_update(row: AdBreak, *, new_duration_s: int, new_days: list[i
                 f"Impossible de réduire la durée à {new_duration_s} s : le devis {line.quote.reference} "
                 f"contient un spot de {dur} s.",
             )
-        if line.start_date and line.end_date and not broadcast_days(line.daypart, line.start_date, line.end_date, new_days):
+        if (
+            line.start_date
+            and line.end_date
+            and not broadcast_days(line.daypart, line.start_date, line.end_date, new_days)
+        ):
             raise AppError(
                 409,
                 "AD_BREAK_IN_USE",
@@ -256,13 +326,16 @@ def validate_break_update(row: AdBreak, *, new_duration_s: int, new_days: list[i
                 "jour de diffusion sur cet écran.",
             )
     holding = [
-        ln for ln in active_lines
+        ln
+        for ln in active_lines
         if ln.quote.status != S.DRAFT and ln.start_date is not None and ln.end_date is not None
     ]
     demand: dict[date, int] = defaultdict(int)
     for line in holding:
         dur = (line.format.duration_sec or 0) if line.format_id else 0
-        for day, count in spread(line.daypart, line.quantity, line.start_date, line.end_date, new_days).items():
+        for day, count in spread(
+            line.daypart, line.quantity, line.start_date, line.end_date, new_days
+        ).items():
             if day >= today:
                 demand[day] += count * dur
     for day, wanted in sorted(demand.items()):
@@ -275,20 +348,32 @@ def validate_break_update(row: AdBreak, *, new_duration_s: int, new_days: list[i
             )
 
 
-def check_request(selections: list[dict], start: date | None, end: date | None) -> dict[int, AdBreak]:
+def check_request(
+    selections: list[dict], start: date | None, end: date | None
+) -> dict[int, AdBreak]:
     """Demande de devis (site public et espace client) : refusée si la période choisie ne laisse pas
     assez de places. Une demande ne réserve rien : seul le devis envoyé retient les créneaux.
     Retourne les écrans choisis, par position de la sélection."""
-    chosen = {index: resolve_break(s["ad_break_id"], s["channel"], s["daypart"], s["format"])
-              for index, s in enumerate(selections) if s.get("ad_break_id")}
+    chosen = {
+        index: resolve_break(s["ad_break_id"], s["channel"], s["daypart"], s["format"])
+        for index, s in enumerate(selections)
+        if s.get("ad_break_id")
+    }
     capacities = _capacities_for({(s["channel"], s["daypart"]) for s in selections})
-    limited = [(i, s) for i, s in enumerate(selections)
-               if (s["channel"], s["daypart"]) in capacities or i in chosen]
+    limited = [
+        (i, s)
+        for i, s in enumerate(selections)
+        if (s["channel"], s["daypart"]) in capacities or i in chosen
+    ]
     if not limited:
         return chosen
     if start is None or end is None:
-        raise AppError(400, "PERIOD_REQUIRED", "Indiquez les dates de début et de fin souhaitées : les places "
-                       "des créneaux choisis sont limitées.")
+        raise AppError(
+            400,
+            "PERIOD_REQUIRED",
+            "Indiquez les dates de début et de fin souhaitées : les places "
+            "des créneaux choisis sont limitées.",
+        )
     today = timezone.localdate()
     if end < today:
         raise AppError(400, "INVALID_PERIOD", "La période souhaitée est déjà passée.")
@@ -314,16 +399,23 @@ def check_request(selections: list[dict], start: date | None, end: date | None) 
     found = _all_overflows(slot_demand, capacities, break_demand, breaks)
     if found:
         names = sorted({label for f in found for label in offers[f["key"]]})
-        raise AppError(409, "SLOT_FULL", f"Veuillez s'il vous plaît choisir un autre créneau. {describe(found)} "
-                       f"Offre(s) concernée(s) : {', '.join(names)}.")
+        raise AppError(
+            409,
+            "SLOT_FULL",
+            f"Veuillez s'il vous plaît choisir un autre créneau. {describe(found)} "
+            f"Offre(s) concernée(s) : {', '.join(names)}.",
+        )
     return chosen
 
 
 def delete_break(row: AdBreak, *, user) -> None:
     """Un écran déjà utilisé sur un devis se désactive ; sinon il part à la corbeille."""
     if row.lines.exists():
-        raise AppError(409, "AD_BREAK_USED", "Cet écran figure sur des devis : désactivez-le plutôt que de le "
-                       "supprimer.")
+        raise AppError(
+            409,
+            "AD_BREAK_USED",
+            "Cet écran figure sur des devis : désactivez-le plutôt que de le supprimer.",
+        )
     move_to_trash([row], kind=TrashItem.Kind.AD_BREAK, label=break_label(row), user=user)
 
 
@@ -333,6 +425,7 @@ def limited_slots() -> list[dict]:
 
 
 # ── écran « Disponibilités » ─────────────────────────────────────────────────
+
 
 def _cells(dates: list, used: dict, key, closed) -> list[dict]:
     cells = []
@@ -351,7 +444,8 @@ def calendar(start: date, days: int) -> dict:
     sold = set(
         holding_lines(dates[0], dates[-1])
         .filter(channel__isnull=False, daypart__isnull=False)
-        .exclude(channel="").exclude(daypart="")
+        .exclude(channel="")
+        .exclude(daypart="")
         .values_list("channel", "daypart")
         .distinct()
     )
@@ -361,15 +455,31 @@ def calendar(start: date, days: int) -> dict:
     slots = []
     for key in keys:
         channel, daypart = key
-        slots.append({
-            "channel": channel, "daypart": daypart, "daypart_label": DAYPART_LABELS.get(daypart, daypart),
-            "capacity": capacities.get(key),  # None : tranche sans limite de passages
-            "cells": _cells(dates, used, key, lambda d, p=daypart: not broadcast_days(p, d, d)),
-            "breaks": [{
-                "id": b.pk, "label": b.label, "air_time": f"{b.air_time:%H:%M}", "duration_s": b.duration_s,
-                "cells": _cells(dates, used_s, b.pk, lambda d, b=b: not broadcast_days(b.daypart, d, d, b.days)),
-            } for b in breaks if (b.channel, b.daypart) == key],
-        })
+        slots.append(
+            {
+                "channel": channel,
+                "daypart": daypart,
+                "daypart_label": DAYPART_LABELS.get(daypart, daypart),
+                "capacity": capacities.get(key),  # None : tranche sans limite de passages
+                "cells": _cells(dates, used, key, lambda d, p=daypart: not broadcast_days(p, d, d)),
+                "breaks": [
+                    {
+                        "id": b.pk,
+                        "label": b.label,
+                        "air_time": f"{b.air_time:%H:%M}",
+                        "duration_s": b.duration_s,
+                        "cells": _cells(
+                            dates,
+                            used_s,
+                            b.pk,
+                            lambda d, b=b: not broadcast_days(b.daypart, d, d, b.days),
+                        ),
+                    }
+                    for b in breaks
+                    if (b.channel, b.daypart) == key
+                ],
+            }
+        )
     return {"start": dates[0], "dates": dates, "slots": slots}
 
 
@@ -380,7 +490,11 @@ def day_detail(user, channel: str, daypart: str, day: date, ad_break=None) -> li
 
     visible = set(visible_quotes(user).values_list("pk", flat=True))
     totals: dict = {}
-    lines = _lines_between(day, day).filter(channel=channel, daypart=daypart).select_related("quote__client")
+    lines = (
+        _lines_between(day, day)
+        .filter(channel=channel, daypart=daypart)
+        .select_related("quote__client")
+    )
     if ad_break:
         lines = lines.filter(ad_break_id=ad_break)
     for line in lines:
@@ -389,30 +503,50 @@ def day_detail(user, channel: str, daypart: str, day: date, ad_break=None) -> li
             continue
         quote = line.quote
         mine = quote.pk in visible
-        row = totals.setdefault(quote.pk, {
-            "quote_id": quote.pk if mine else None,
-            "reference": quote.reference if mine else None,
-            "client_name": (quote.client.name if quote.client_id else None) if mine else None,
-            "firm": quote.status == S.ACCEPTED,
-            "spots": 0,
-        })
+        row = totals.setdefault(
+            quote.pk,
+            {
+                "quote_id": quote.pk if mine else None,
+                "reference": quote.reference if mine else None,
+                "client_name": (quote.client.name if quote.client_id else None) if mine else None,
+                "firm": quote.status == S.ACCEPTED,
+                "spots": 0,
+            },
+        )
         row["spots"] += count
     return sorted(totals.values(), key=lambda r: (not r["firm"], r["client_name"] or ""))
 
 
-def break_options(channel: str, daypart: str, fmt, quantity: int, start: date | None, end: date | None,
-                  *, exclude_quote=None) -> list[dict]:
+def break_options(
+    channel: str,
+    daypart: str,
+    fmt,
+    quantity: int,
+    start: date | None,
+    end: date | None,
+    *,
+    exclude_quote=None,
+) -> list[dict]:
     """Écrans proposables pour une offre. ``fits`` : la quantité tient sur la période (``None`` tant
     que la période n'est pas choisie)."""
     if fmt is None or not fmt.duration_sec:
         return []
-    rows = [r for r in AdBreak.objects.filter(is_active=True, channel=channel, daypart=daypart)
-            .order_by("air_time", "label") if r.duration_s >= fmt.duration_sec]
+    rows = [
+        r
+        for r in AdBreak.objects.filter(is_active=True, channel=channel, daypart=daypart).order_by(
+            "air_time", "label"
+        )
+        if r.duration_s >= fmt.duration_sec
+    ]
     dated = bool(start and end and 0 <= (end - start).days < MAX_PERIOD_DAYS)
     if dated:
         start = max(start, timezone.localdate())
         dated = start <= end
-    used = break_occupancy({r.pk for r in rows}, start, end, exclude_quote=exclude_quote) if dated else {}
+    used = (
+        break_occupancy({r.pk for r in rows}, start, end, exclude_quote=exclude_quote)
+        if dated
+        else {}
+    )
     options = []
     for row in rows:
         fits = None
@@ -420,13 +554,22 @@ def break_options(channel: str, daypart: str, fmt, quantity: int, start: date | 
             shares = spread(daypart, quantity, start, end, row.days)
             fits = bool(shares) and all(
                 count * fmt.duration_sec <= row.duration_s - sum(used.get((row.pk, day), (0, 0)))
-                for day, count in shares.items())
-        options.append({"id": row.pk, "label": row.label, "air_time": f"{row.air_time:%H:%M}",
-                        "days": row.days, "fits": fits})
+                for day, count in shares.items()
+            )
+        options.append(
+            {
+                "id": row.pk,
+                "label": row.label,
+                "air_time": f"{row.air_time:%H:%M}",
+                "days": row.days,
+                "fits": fits,
+            }
+        )
     return options
 
 
 # ── conducteur de diffusion ──────────────────────────────────────────────────
+
 
 def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
     """Ce qui doit passer un jour donné, chaîne par chaîne : les écrans à leur heure, puis les
@@ -440,8 +583,9 @@ def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
         lines = lines.filter(quote__status=S.ACCEPTED)
     in_breaks: dict = defaultdict(list)
     loose: dict = defaultdict(list)
-    for line in lines.select_related("quote__client", "quote__project", "quote__quote_request",
-                                     "format").order_by("quote__reference", "sort_order"):
+    for line in lines.select_related(
+        "quote__client", "quote__project", "quote__quote_request", "format"
+    ).order_by("quote__reference", "sort_order"):
         count = line_spread(line).get(day, 0)
         if not count:
             continue
@@ -454,8 +598,11 @@ def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
             "format_label": line.label,
             # de quoi parle la diffusion : l'objet du devis (titre du projet) et l'objectif du client
             "subject": quote.title if mine else None,
-            "objective": (quote.quote_request.objective if quote.quote_request_id else None) if mine else None,
-            "start_date": line.start_date, "end_date": line.end_date,
+            "objective": (quote.quote_request.objective if quote.quote_request_id else None)
+            if mine
+            else None,
+            "start_date": line.start_date,
+            "end_date": line.end_date,
             "duration_s": line.format.duration_sec if line.format_id else None,
             "spots": count,
             "firm": quote.status == S.ACCEPTED,
@@ -465,43 +612,83 @@ def day_rundown(user, day: date, *, include_options: bool = False) -> dict:
         else:
             loose[(line.channel, line.daypart)].append(spot)
 
-    breaks = [b for b in AdBreak.objects.order_by("air_time", "label")
-              if b.pk in in_breaks or (b.is_active and broadcast_days(b.daypart, day, day, b.days))]
+    breaks = [
+        b
+        for b in AdBreak.objects.order_by("air_time", "label")
+        if b.pk in in_breaks or (b.is_active and broadcast_days(b.daypart, day, day, b.days))
+    ]
     channels = []
     for channel in sorted({b.channel for b in breaks} | {c for c, _ in loose}):
-        channels.append({
-            "channel": channel,
-            "breaks": [{
-                "id": b.pk, "air_time": f"{b.air_time:%H:%M}", "label": b.label, "duration_s": b.duration_s,
-                "used_s": sum(x["spots"] * (x["duration_s"] or 0) for x in in_breaks.get(b.pk, [])),
-                "spots": in_breaks.get(b.pk, []),
-            } for b in breaks if b.channel == channel],
-            "unslotted": [{
-                "daypart": daypart, "daypart_label": DAYPART_LABELS.get(daypart, daypart or "Sans tranche"),
-                "spots": spots,
-            } for (c, daypart), spots in sorted(loose.items(), key=lambda kv: (kv[0][0], str(kv[0][1])))
-                if c == channel],
-        })
+        channels.append(
+            {
+                "channel": channel,
+                "breaks": [
+                    {
+                        "id": b.pk,
+                        "air_time": f"{b.air_time:%H:%M}",
+                        "label": b.label,
+                        "duration_s": b.duration_s,
+                        "used_s": sum(
+                            x["spots"] * (x["duration_s"] or 0) for x in in_breaks.get(b.pk, [])
+                        ),
+                        "spots": in_breaks.get(b.pk, []),
+                    }
+                    for b in breaks
+                    if b.channel == channel
+                ],
+                "unslotted": [
+                    {
+                        "daypart": daypart,
+                        "daypart_label": DAYPART_LABELS.get(daypart, daypart or "Sans tranche"),
+                        "spots": spots,
+                    }
+                    for (c, daypart), spots in sorted(
+                        loose.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))
+                    )
+                    if c == channel
+                ],
+            }
+        )
 
     # commandes sans dates : elles n'apparaissent dans aucun jour tant qu'elles ne sont pas programmées
-    undated = (QuoteLine.objects.filter(quote__status=S.ACCEPTED, quote_id__in=visible, start_date__isnull=True,
-                                        channel__isnull=False)
-               .exclude(channel="").select_related("quote__client").order_by("quote__reference"))
-    unscheduled = {ln.quote_id: {"quote_id": ln.quote_id, "reference": ln.quote.reference,
-                                 "client_name": ln.quote.client.name if ln.quote.client_id else None}
-                   for ln in undated}
+    undated = (
+        QuoteLine.objects.filter(
+            quote__status=S.ACCEPTED,
+            quote_id__in=visible,
+            start_date__isnull=True,
+            channel__isnull=False,
+        )
+        .exclude(channel="")
+        .select_related("quote__client")
+        .order_by("quote__reference")
+    )
+    unscheduled = {
+        ln.quote_id: {
+            "quote_id": ln.quote_id,
+            "reference": ln.quote.reference,
+            "client_name": ln.quote.client.name if ln.quote.client_id else None,
+        }
+        for ln in undated
+    }
     return {"date": day, "channels": channels, "unscheduled": list(unscheduled.values())}
 
 
 # ── capacités ────────────────────────────────────────────────────────────────
 
+
 def list_capacities() -> list[dict]:
     """Tous les couples chaîne + tranche des grilles tarifaires, avec leur capacité (``None`` : illimité)."""
     known = {(c, d) for c, d in RateCardLine.objects.values_list("channel", "daypart").distinct()}
     current = {(r.channel, r.daypart): r.spots_per_day for r in SlotCapacity.objects.all()}
-    return [{"channel": c, "daypart": d, "daypart_label": DAYPART_LABELS.get(d, d),
-             "spots_per_day": current.get((c, d))}
-            for c, d in sorted(known | set(current))]
+    return [
+        {
+            "channel": c,
+            "daypart": d,
+            "daypart_label": DAYPART_LABELS.get(d, d),
+            "spots_per_day": current.get((c, d)),
+        }
+        for c, d in sorted(known | set(current))
+    ]
 
 
 def set_capacity(channel: str, daypart: str, spots: int | None) -> None:
@@ -509,5 +696,11 @@ def set_capacity(channel: str, daypart: str, spots: int | None) -> None:
         SlotCapacity.objects.filter(channel=channel, daypart=daypart).delete()
         return
     if (channel, daypart) not in {(r["channel"], r["daypart"]) for r in list_capacities()}:
-        raise AppError(400, "UNKNOWN_SLOT", "Cette chaîne et cette tranche n'existent dans aucune grille tarifaire.")
-    SlotCapacity.objects.update_or_create(channel=channel, daypart=daypart, defaults={"spots_per_day": spots})
+        raise AppError(
+            400,
+            "UNKNOWN_SLOT",
+            "Cette chaîne et cette tranche n'existent dans aucune grille tarifaire.",
+        )
+    SlotCapacity.objects.update_or_create(
+        channel=channel, daypart=daypart, defaults={"spots_per_day": spots}
+    )

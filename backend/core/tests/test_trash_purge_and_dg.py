@@ -20,10 +20,17 @@ pytestmark = pytest.mark.django_db
 
 def _request(reference="DEM-2026-0100"):
     adv = Advertiser.objects.create(company_name="Hôtel Okoumé", city="Libreville", tax_id="NIF-1")
-    contact = Contact.objects.create(advertiser=adv, full_name="M. Nzé", email="d@okoume.ga", phone="+241 077")
+    contact = Contact.objects.create(
+        advertiser=adv, full_name="M. Nzé", email="d@okoume.ga", phone="+241 077"
+    )
     return QuoteRequest.objects.create(
-        reference=reference, advertiser=adv, contact=contact, objective="NOTORIETE",
-        status=QuoteRequest.Status.SOUMISE, submitted_at=timezone.now(), plan_snapshot={"plan": []},
+        reference=reference,
+        advertiser=adv,
+        contact=contact,
+        objective="NOTORIETE",
+        status=QuoteRequest.Status.SOUMISE,
+        submitted_at=timezone.now(),
+        plan_snapshot={"plan": []},
     )
 
 
@@ -55,7 +62,10 @@ def test_vider_une_zone_ne_touche_pas_aux_autres():
     qr = _request()
     assert api.delete(f"/api/visitor/quote-requests/{qr.reference}").status_code == 204
     assert TrashItem.objects.count() == 2
-    assert api.post("/api/trash/empty", {"zone": "requests"}, format="json").json()["data"]["deleted"] == 1
+    assert (
+        api.post("/api/trash/empty", {"zone": "requests"}, format="json").json()["data"]["deleted"]
+        == 1
+    )
     assert list(TrashItem.objects.values_list("kind", flat=True)) == ["rate_card_line"]
 
 
@@ -89,8 +99,15 @@ def test_demande_avec_devis_envoye_ne_se_supprime_pas():
     api = client_for(create_user(Role.ADMIN))
     qr = _request()
     client = Client.objects.create(name="Okoumé")
-    Quote.objects.create(reference="DEV-2026-0001", quote_request=qr, client=client, total_ht=1, tva_rate=0,
-                         total_ttc=1, status=Quote.Status.SENT)
+    Quote.objects.create(
+        reference="DEV-2026-0001",
+        quote_request=qr,
+        client=client,
+        total_ht=1,
+        tva_rate=0,
+        total_ttc=1,
+        status=Quote.Status.SENT,
+    )
     r = api.delete(f"/api/visitor/quote-requests/{qr.reference}")
     assert r.status_code == 409 and r.json()["error"]["code"] == "REQUEST_IN_USE"
 
@@ -104,7 +121,9 @@ def test_le_dg_lit_tout_mais_ne_modifie_rien():
     assert dg.get("/api/dashboard").status_code == 200
     for response in (
         dg.delete(f"/api/visitor/quote-requests/{qr.reference}"),
-        dg.patch(f"/api/visitor/quote-requests/{qr.reference}/status", {"status": "CLOS"}, format="json"),
+        dg.patch(
+            f"/api/visitor/quote-requests/{qr.reference}/status", {"status": "CLOS"}, format="json"
+        ),
         dg.post("/api/trash/empty", {}, format="json"),
         dg.post("/api/quotes", {}, format="json"),
         dg.post(f"/api/clients/{Client.objects.create(name='X').id}/portal-access"),
@@ -118,9 +137,17 @@ def test_le_dg_ne_marque_pas_les_messages_comme_lus():
 
     client = Client.objects.create(name="Okoumé")
     Message.objects.create(client=client, author_type=Message.AuthorType.PROSPECT, body="Bonjour")
-    assert client_for(create_user(Role.DG)).get(f"/api/clients/{client.id}/messages").status_code == 200
+    assert (
+        client_for(create_user(Role.DG)).get(f"/api/clients/{client.id}/messages").status_code
+        == 200
+    )
     assert Message.objects.get().read_at is None
-    assert client_for(create_user(Role.COMMERCIAL)).get(f"/api/clients/{client.id}/messages").status_code == 200
+    assert (
+        client_for(create_user(Role.COMMERCIAL))
+        .get(f"/api/clients/{client.id}/messages")
+        .status_code
+        == 200
+    )
     assert Message.objects.get().read_at is not None
 
 
@@ -139,4 +166,9 @@ def test_l_admin_ouvre_l_espace_client_en_consultation_seule():
 
 def test_un_commercial_n_ouvre_pas_l_espace_client():
     client = Client.objects.create(name="Okoumé")
-    assert client_for(create_user(Role.COMMERCIAL)).post(f"/api/clients/{client.id}/portal-access").status_code == 403
+    assert (
+        client_for(create_user(Role.COMMERCIAL))
+        .post(f"/api/clients/{client.id}/portal-access")
+        .status_code
+        == 403
+    )

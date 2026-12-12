@@ -246,10 +246,14 @@ class RateCardLineDetailView(APIView):
             card = get_object_or_404(RateCard.objects.select_for_update(), pk=card_id)
             if self.draft_only:
                 ensure_draft(card)
-            line = get_object_or_404(RateCardLine.objects.select_related("format"), pk=line_id, rate_card=card)
+            line = get_object_or_404(
+                RateCardLine.objects.select_related("format"), pk=line_id, rate_card=card
+            )
             before = _line_audit(line)
             label = f"{line.format.label} · {line.channel} · {line.get_daypart_display()} — grille « {card.name} »"
-            move_to_trash([line], kind=TrashItem.Kind.RATE_CARD_LINE, label=label, user=request.user)
+            move_to_trash(
+                [line], kind=TrashItem.Kind.RATE_CARD_LINE, label=label, user=request.user
+            )
             write_audit(
                 "RATE_CARD_LINE_REMOVED",
                 entity="rate_card",

@@ -54,6 +54,6 @@ def get_secret_key() -> str:
     if len(key) < SECRET_KEY_MIN_LENGTH:
         raise ImproperlyConfigured(
             f"DJANGO_SECRET_KEY est absent ou trop court (minimum {SECRET_KEY_MIN_LENGTH} caractères). "
-            "Générer : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+            'Générer : python -c "import secrets; print(secrets.token_urlsafe(64))"'
         )
     return key

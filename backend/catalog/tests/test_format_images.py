@@ -29,8 +29,13 @@ def admin():
 def test_creation_avec_image(admin, kind):
     r = client_for(admin).post(
         "/api/admin/formats",
-        {"code": "spot_img", "label": "Spot illustré", "category": "SPOT", "durationSec": "20",
-         "image": picture(kind)},
+        {
+            "code": "spot_img",
+            "label": "Spot illustré",
+            "category": "SPOT",
+            "durationSec": "20",
+            "image": picture(kind),
+        },
         format="multipart",
     )
     assert r.status_code == 201, r.content
@@ -44,8 +49,12 @@ def test_creation_avec_image(admin, kind):
 def test_creation_avec_fichier_non_image_ne_cree_rien(admin):
     r = client_for(admin).post(
         "/api/admin/formats",
-        {"code": "SPOT_X", "label": "X", "category": "SPOT",
-         "image": SimpleUploadedFile("faux.png", b"<script>alert(1)</script>")},
+        {
+            "code": "SPOT_X",
+            "label": "X",
+            "category": "SPOT",
+            "image": SimpleUploadedFile("faux.png", b"<script>alert(1)</script>"),
+        },
         format="multipart",
     )
     assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_IMAGE"

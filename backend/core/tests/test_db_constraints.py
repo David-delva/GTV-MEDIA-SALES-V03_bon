@@ -74,7 +74,9 @@ class TestRateCardConstraints:
             create_rate_card(admin, valid_from=date(2026, 6, 1), valid_to=date(2026, 5, 31))
 
     def test_validite_valide_ou_ouverte(self, admin):
-        create_rate_card(admin, is_default=False, valid_from=date(2026, 6, 1), valid_to=date(2026, 6, 2))
+        create_rate_card(
+            admin, is_default=False, valid_from=date(2026, 6, 1), valid_to=date(2026, 6, 2)
+        )
         create_rate_card(admin, is_default=False, valid_from=date(2026, 6, 1), valid_to=None)
 
 
@@ -212,7 +214,9 @@ class TestDateChecks:
         return create_project(ctx["owner"], ctx["card"], client=ctx["client"], **extra)
 
     def test_projet_fin_de_campagne_apres_ou_egale_au_debut(self, ctx):
-        self.project(ctx, campaign_start=date(2026, 12, 1), campaign_end=date(2026, 12, 1))  # égalité permise
+        self.project(
+            ctx, campaign_start=date(2026, 12, 1), campaign_end=date(2026, 12, 1)
+        )  # égalité permise
         self.project(ctx, campaign_start=date(2026, 12, 1), campaign_end=date(2026, 12, 31))
         with violates("chk_project_campaign_dates"), transaction.atomic():
             self.project(ctx, campaign_start=date(2026, 12, 2), campaign_end=date(2026, 12, 1))
@@ -225,13 +229,17 @@ class TestDateChecks:
 
     def test_audience_periode_fin_strictement_apres_debut(self):
         fmt = create_format()
-        base = dict(format=fmt, daypart="PRIME", channel="GTV1", target_segment="F", source="DEMO_FICTIF")
+        base = dict(
+            format=fmt, daypart="PRIME", channel="GTV1", target_segment="F", source="DEMO_FICTIF"
+        )
         AudienceDataset.objects.create(
             period_start=date(2026, 1, 1), period_end=date(2026, 1, 2), **base
         )
         for end in (date(2026, 1, 1), date(2025, 12, 31)):  # égalité refusée
             with violates("chk_audience_period"), transaction.atomic():
-                AudienceDataset.objects.create(period_start=date(2026, 1, 1), period_end=end, **base)
+                AudienceDataset.objects.create(
+                    period_start=date(2026, 1, 1), period_end=end, **base
+                )
 
     @pytest.mark.parametrize("reach", ["-0.1", "100.1", "250"])
     def test_audience_couverture_entre_0_et_100(self, reach):
@@ -245,10 +253,15 @@ class TestDateChecks:
 
     def test_rendez_vous_fin_strictement_apres_debut(self):
         advertiser = Advertiser.objects.create(company_name="ACME")
-        contact = Contact.objects.create(advertiser=advertiser, full_name="Jeanne", email="j@acme.ga")
+        contact = Contact.objects.create(
+            advertiser=advertiser, full_name="Jeanne", email="j@acme.ga"
+        )
         start = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         Appointment.objects.create(
-            contact=contact, type=Appointment.Type.values[0], slot_start=start, slot_end=start + timedelta(hours=1)
+            contact=contact,
+            type=Appointment.Type.values[0],
+            slot_start=start,
+            slot_end=start + timedelta(hours=1),
         )
         for end in (start, start - timedelta(minutes=1)):
             with violates("chk_appointment_slot"), transaction.atomic():
@@ -258,7 +271,9 @@ class TestDateChecks:
 
     def test_ics_uid_unique_mais_plusieurs_null_permis(self):
         advertiser = Advertiser.objects.create(company_name="ACME")
-        contact = Contact.objects.create(advertiser=advertiser, full_name="Jeanne", email="j@acme.ga")
+        contact = Contact.objects.create(
+            advertiser=advertiser, full_name="Jeanne", email="j@acme.ga"
+        )
         start = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         make = lambda uid: Appointment.objects.create(  # noqa: E731
             contact=contact, type=Appointment.Type.values[0], slot_start=start,
@@ -277,13 +292,16 @@ def test_les_contraintes_declarees_existent_toutes_en_base(admin):
     declared = {
         constraint.name
         for model in apps.get_models()
-        if model._meta.app_label in {"accounts", "pricing", "audience", "projects", "quotes", "scoring", "crm"}
+        if model._meta.app_label
+        in {"accounts", "pricing", "audience", "projects", "quotes", "scoring", "crm"}
         for constraint in model._meta.constraints
     }
     with connection.cursor() as cursor:
         cursor.execute("SELECT conname FROM pg_constraint UNION SELECT indexname FROM pg_indexes")
         existing = {row[0] for row in cursor.fetchall()}
-    assert not (declared - existing), f"Contraintes manquantes en base : {sorted(declared - existing)}"
+    assert not (declared - existing), (
+        f"Contraintes manquantes en base : {sorted(declared - existing)}"
+    )
 
 
 def test_client_nom_unique_insensible_a_la_casse_en_base():

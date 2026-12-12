@@ -50,7 +50,9 @@ def _snapshot(fmt: Format) -> dict:
 
 def _admin_response(fmt: Format) -> Response:
     fmt.line_count = fmt.rate_card_lines.count()
-    fmt.image_digest = FormatImage.objects.filter(format=fmt).values_list("digest", flat=True).first()
+    fmt.image_digest = (
+        FormatImage.objects.filter(format=fmt).values_list("digest", flat=True).first()
+    )
     return Response(AdminFormatSerializer(fmt).data)
 
 

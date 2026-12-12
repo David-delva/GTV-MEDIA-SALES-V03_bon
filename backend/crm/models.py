@@ -39,7 +39,11 @@ class Client(UUIDModel):
     # L'accès à l'espace client se fait par un compte unique par entreprise : voir ``portal.models``.
     # Portefeuille : commercial responsable de la relation (voir ``crm.assignment``).
     account_manager = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="managed_clients"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="managed_clients",
     )
     account_manager_since = models.DateTimeField(null=True, blank=True)
 

@@ -132,7 +132,12 @@ class ScoringResultFull:
             "is_excluded": self.is_excluded,
             "exclusion_reason": self.exclusion_reason,
             "criteria_scores": {
-                k: {"value": c.value, "weight": c.weight, "is_neutral": c.is_neutral, "label": c.label}
+                k: {
+                    "value": c.value,
+                    "weight": c.weight,
+                    "is_neutral": c.is_neutral,
+                    "label": c.label,
+                }
                 for k, c in self.criteria_scores.items()
             },
             "reasons": list(self.reasons),
@@ -174,7 +179,9 @@ def apply_elimination_filters(
 
     # Secteur interdit ou incompatible
     if brief.sector_code in candidate.sector_exclusions:
-        return EliminationResult(False, f"Incompatibilité sectorielle déclarée : {brief.sector_code}")
+        return EliminationResult(
+            False, f"Incompatibilité sectorielle déclarée : {brief.sector_code}"
+        )
 
     # L'exclusivité sectorielle est appliquée au niveau du catalogue, pas ici.
 
@@ -207,7 +214,7 @@ def _score_c1(
         label=(
             "Adéquation à l'objectif non définie pour ce format"
             if is_neutral
-            else f"Adéquation à l'objectif \"{brief.objective}\" : {int(js_round(value * 100))}%"
+            else f'Adéquation à l\'objectif "{brief.objective}" : {int(js_round(value * 100))}%'
         ),
     )
 
@@ -222,7 +229,10 @@ def _score_c2(candidate: ScoringCandidate) -> CriterionScore:
     # Normalisation : base 100 → [0, 1], plage [50, 150]
     value = max(0, min(1, (candidate.affinity_index - 50) / 100))
     return CriterionScore(
-        value, 0, False, f"Affinité cible : indice {fmt_number(candidate.affinity_index)} (base 100)"
+        value,
+        0,
+        False,
+        f"Affinité cible : indice {fmt_number(candidate.affinity_index)} (base 100)",
     )
 
 
@@ -269,7 +279,9 @@ def _score_c4(candidate: ScoringCandidate, campaign_duration_days: float) -> Cri
         value,
         0,
         False,
-        "Disponible sur votre période de campagne" if value == 1 else "Délai de livraison incompatible",
+        "Disponible sur votre période de campagne"
+        if value == 1
+        else "Délai de livraison incompatible",
     )
 
 
@@ -278,7 +290,12 @@ def _score_c5(
 ) -> CriterionScore:
     """C5 — potentiel de répétition : passages finançables / passages recommandés, plafonné à 1."""
     unit_price = candidate.gross_price_unit  # brut, sans remise à ce stade
-    if not unit_price.is_finite() or unit_price <= 0 or not brief.budget_ht.is_finite() or brief.budget_ht <= 0:
+    if (
+        not unit_price.is_finite()
+        or unit_price <= 0
+        or not brief.budget_ht.is_finite()
+        or brief.budget_ht <= 0
+    ):
         return CriterionScore(
             None, 0, True, "Potentiel de répétition non calculable avec les données disponibles"
         )
@@ -346,11 +363,11 @@ def score_campaign_option_full(
     active_weight_sum = sum(weight_of(k) for k in active)
 
     for k in CRITERIA:
-        raw[k].weight = weight_of(k) / active_weight_sum if k in active and active_weight_sum > 0 else 0
+        raw[k].weight = (
+            weight_of(k) / active_weight_sum if k in active and active_weight_sum > 0 else 0
+        )
 
-    score = (
-        100 * sum(raw[k].weight * raw[k].value for k in active) if active_weight_sum > 0 else 0
-    )
+    score = 100 * sum(raw[k].weight * raw[k].value for k in active) if active_weight_sum > 0 else 0
 
     # Drapeaux de données manquantes
     flags: list[str] = []
@@ -389,7 +406,9 @@ def recommend(
         score_campaign_option_full(c, brief, weight_set, campaign_duration_days) for c in candidates
     ]
 
-    eligible = sorted((r for r in results if not r.is_excluded), key=lambda r: r.score, reverse=True)
+    eligible = sorted(
+        (r for r in results if not r.is_excluded), key=lambda r: r.score, reverse=True
+    )
     for index, result in enumerate(eligible, start=1):
         result.rank = index
 

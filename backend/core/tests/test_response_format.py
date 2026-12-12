@@ -159,13 +159,19 @@ ERROR_CASES = [
 )
 def test_erreur_au_format_error_code_message(ctx, who, method, url, payload, status, code):
     client = client_for(ctx[who] if who else None)
-    response = getattr(client, method)(url, payload) if payload is not None else getattr(client, method)(url)
+    response = (
+        getattr(client, method)(url, payload)
+        if payload is not None
+        else getattr(client, method)(url)
+    )
     assert response.status_code == status, response.content
     assert response["Content-Type"].startswith("application/json")
     body = response.json()
     assert set(body) == {"error"}
     # ``details`` (erreurs par champ) n'existe que pour VALIDATION_ERROR
-    expected_keys = {"code", "message", "details"} if code == "VALIDATION_ERROR" else {"code", "message"}
+    expected_keys = (
+        {"code", "message", "details"} if code == "VALIDATION_ERROR" else {"code", "message"}
+    )
     assert set(body["error"]) == expected_keys
     assert body["error"]["code"] == code
     assert isinstance(body["error"]["message"], str) and body["error"]["message"]
@@ -181,7 +187,7 @@ def test_methode_non_autorisee_au_meme_format(ctx):
 def test_les_erreurs_ne_fuient_ni_trace_ni_detail_interne(ctx):
     for url in ("/api/projects/pas-un-uuid", "/api/cette-route-n-existe-pas"):
         text = client_for(ctx["admin"]).get(url).content.decode()
-        for forbidden in ("Traceback", "django.", "File \"", "psycopg", "SELECT "):
+        for forbidden in ("Traceback", "django.", 'File "', "psycopg", "SELECT "):
             assert forbidden not in text, f"{url} : « {forbidden} » dans la réponse"
 
 

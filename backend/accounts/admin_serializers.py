@@ -37,7 +37,9 @@ class AdminUserCreateSerializer(serializers.Serializer):
     def validate(self, attrs):
         # Mêmes validateurs que la commande create_user et que l'admin Django (AUTH_PASSWORD_VALIDATORS)
         try:
-            validate_password(attrs["password"], user=User(email=attrs["email"], name=attrs["name"]))
+            validate_password(
+                attrs["password"], user=User(email=attrs["email"], name=attrs["name"])
+            )
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"password": list(exc.messages)}) from None
         return attrs

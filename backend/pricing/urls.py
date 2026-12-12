@@ -16,7 +16,11 @@ urlpatterns = [
         views.RateCardDuplicateView.as_view(),
         name="rate-cards-duplicate",
     ),
-    path("rate-cards/<uuid:card_id>/offers", views.AssistantOfferListView.as_view(), name="assistant-offers"),
+    path(
+        "rate-cards/<uuid:card_id>/offers",
+        views.AssistantOfferListView.as_view(),
+        name="assistant-offers",
+    ),
     path(
         "rate-cards/<uuid:card_id>/offers/<uuid:line_id>",
         views.AssistantOfferDetailView.as_view(),

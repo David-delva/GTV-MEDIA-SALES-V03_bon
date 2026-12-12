@@ -59,7 +59,16 @@ class AdminRateCardSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RateCard
-        fields = ("id", "name", "valid_from", "valid_to", "status", "is_default", "created_at", "lines")
+        fields = (
+            "id",
+            "name",
+            "valid_from",
+            "valid_to",
+            "status",
+            "is_default",
+            "created_at",
+            "lines",
+        )
         read_only_fields = fields
 
 
@@ -92,7 +101,9 @@ class RateCardLineInputSerializer(serializers.Serializer):
     )
     currency = serializers.CharField(max_length=4, default="FCFA")
     is_negotiable = serializers.BooleanField(default=True)
-    duration_s = serializers.IntegerField(min_value=1, max_value=86_400, required=False, allow_null=True)
+    duration_s = serializers.IntegerField(
+        min_value=1, max_value=86_400, required=False, allow_null=True
+    )
 
     def validate_currency(self, value: str) -> str:
         if not CURRENCY_RE.match(value):

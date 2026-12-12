@@ -8,7 +8,17 @@ from .models import Setting
 _HUNDRED = Decimal(100)
 
 DEFAULT_COMPANY_NAME = "Gabon Télévisions — GTV Media Sales"
-COMPANY_INFO_KEYS = ("name", "address", "city", "country", "tax_id", "rccm", "phone", "email", "bank_details")
+COMPANY_INFO_KEYS = (
+    "name",
+    "address",
+    "city",
+    "country",
+    "tax_id",
+    "rccm",
+    "phone",
+    "email",
+    "bank_details",
+)
 
 
 def get_setting(key: str, default: Any = None) -> Any:
@@ -20,7 +30,7 @@ def tva_rate() -> Decimal:
     """Taux de TVA (%) ; 0 si absent ou invalide."""
     try:
         rate = Decimal(str(get_setting("tva_rate", 0)))
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         return Decimal(0)
     return rate if Decimal(0) <= rate <= _HUNDRED else Decimal(0)
 
@@ -28,7 +38,7 @@ def tva_rate() -> Decimal:
 def int_setting(key: str, default: int, *, minimum: int = 0, maximum: int = 3650) -> int:
     try:
         value = int(get_setting(key, default))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
     return value if minimum <= value <= maximum else default
 
@@ -81,7 +91,7 @@ def required_billing_fields() -> list[str]:
 def free_line_discount_max_pct() -> Decimal:
     try:
         rate = Decimal(str(get_setting("free_line_discount_max_pct", 0)))
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         return Decimal(0)
     return rate if Decimal(0) <= rate <= _HUNDRED else Decimal(0)
 
@@ -92,7 +102,7 @@ def cpm_ref() -> Decimal | None:
         return None
     try:
         value = Decimal(str(raw))
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         return None
     return value if value > 0 else None
 

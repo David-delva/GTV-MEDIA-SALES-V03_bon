@@ -25,5 +25,8 @@ def test_grille_archivee_lisible_par_un_commercial():
 def test_brouillon_reserve_a_l_admin():
     admin = create_user(Role.ADMIN)
     draft = create_rate_card(admin, status="DRAFT")
-    assert client_for(create_user(Role.COMMERCIAL)).get(f"/api/rate-cards/{draft.id}").status_code == 404
+    assert (
+        client_for(create_user(Role.COMMERCIAL)).get(f"/api/rate-cards/{draft.id}").status_code
+        == 404
+    )
     assert client_for(admin).get(f"/api/rate-cards/{draft.id}").status_code == 200

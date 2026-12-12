@@ -1,17 +1,18 @@
 #!/usr/bin/env python
 """Django's command-line utility for administrative tasks."""
+
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-VENV = Path(__file__).resolve().parent / '.venv'
-VENV_PYTHON = VENV / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+VENV = Path(__file__).resolve().parent / ".venv"
+VENV_PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'gtvmediasales.settings.dev')
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "gtvmediasales.settings.dev")
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -26,5 +27,5 @@ def main():
     execute_from_command_line(sys.argv)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

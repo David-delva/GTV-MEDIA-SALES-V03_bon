@@ -84,10 +84,14 @@ class VisitorRequestSerializer(serializers.Serializer):
     def validate(self, attrs):
         selections = attrs["selections"]
         if selections and not attrs.get("rate_card_id"):
-            raise serializers.ValidationError({"rate_card_id": "Une grille est requise avec des sélections."})
+            raise serializers.ValidationError(
+                {"rate_card_id": "Une grille est requise avec des sélections."}
+            )
         keys = [(s["format_id"], s["daypart"], s["channel"]) for s in selections]
         if len(keys) != len(set(keys)):
-            raise serializers.ValidationError({"selections": "Une même option ne peut être choisie deux fois."})
+            raise serializers.ValidationError(
+                {"selections": "Une même option ne peut être choisie deux fois."}
+            )
         return attrs
 
 

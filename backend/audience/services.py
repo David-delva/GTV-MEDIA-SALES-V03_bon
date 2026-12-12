@@ -37,7 +37,9 @@ def segment_choices(rate_card_id) -> list[str]:
     """Choix des menus « Segment cible » / « Audience recherchée » : les segments créés à la main,
     plus ceux mesurés sur la grille. Une grille sans aucune mesure propose tous les segments
     connus plutôt qu'aucun."""
-    known = AudienceDataset.objects.order_by("target_segment").values_list("target_segment", flat=True)
+    known = AudienceDataset.objects.order_by("target_segment").values_list(
+        "target_segment", flat=True
+    )
     measured = segments_for_rate_card(rate_card_id) or list(known.distinct())
     return sorted(set(measured) | set(custom_segments()), key=str.casefold)
 
@@ -45,11 +47,17 @@ def segment_choices(rate_card_id) -> list[str]:
 @transaction.atomic
 def add_segment(name: str, *, user) -> tuple[str, bool]:
     """Ajoute un segment. Retourne ``(nom, créé)`` ; un nom déjà connu (casse ignorée) est repris."""
-    Setting.objects.get_or_create(key=SEGMENTS_KEY, defaults={"value": [], "label": "Segments cibles"})
+    Setting.objects.get_or_create(
+        key=SEGMENTS_KEY, defaults={"value": [], "label": "Segments cibles"}
+    )
     row = Setting.objects.select_for_update().get(pk=SEGMENTS_KEY)
     current = custom_segments()
-    measured = AudienceDataset.objects.filter(target_segment__iexact=name).values_list("target_segment", flat=True)
-    existing = next((v for v in current if v.casefold() == name.casefold()), None) or measured.first()
+    measured = AudienceDataset.objects.filter(target_segment__iexact=name).values_list(
+        "target_segment", flat=True
+    )
+    existing = (
+        next((v for v in current if v.casefold() == name.casefold()), None) or measured.first()
+    )
     if existing:
         return existing, False
     row.value = [*current, name]

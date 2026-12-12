@@ -32,8 +32,11 @@ class InviteSerializer(serializers.Serializer):
 
 
 def _membership(client_id, user_id) -> PortalMembership:
-    return get_object_or_404(PortalMembership.objects.select_related("user", "client"),
-                             client_id=client_id, user_id=user_id)
+    return get_object_or_404(
+        PortalMembership.objects.select_related("user", "client"),
+        client_id=client_id,
+        user_id=user_id,
+    )
 
 
 class ClientPortalUsersView(APIView):
@@ -48,7 +51,9 @@ class ClientPortalUsersView(APIView):
         serializer = InviteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        accounts.invite(client, data["email"], data["full_name"], staff=request.user, request=request)
+        accounts.invite(
+            client, data["email"], data["full_name"], staff=request.user, request=request
+        )
         return Response(accounts.members(client), status=201)
 
 

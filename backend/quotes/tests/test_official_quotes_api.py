@@ -43,12 +43,19 @@ def test_modifier_un_brouillon_recalcule_et_plafonne(ctx):
     quote = make_quote(ctx, send=False)
     first, second = quote["lines"]
     api = ctx["api"]
-    r = api.patch(f"/api/quotes/{quote['id']}", {"lines": [{"id": first["id"], "quantity": 2, "discountPct": 50}]})
+    r = api.patch(
+        f"/api/quotes/{quote['id']}",
+        {"lines": [{"id": first["id"], "quantity": 2, "discountPct": 50}]},
+    )
     assert r.status_code == 400 and r.json()["error"]["code"] == "DISCOUNT_EXCEEDED"
-    r = api.patch(f"/api/quotes/{quote['id']}", {
-        "conditions": "Paiement à 30 jours", "validityDays": 15,
-        "lines": [{"id": first["id"], "quantity": 2, "discountPct": 15}],
-    })
+    r = api.patch(
+        f"/api/quotes/{quote['id']}",
+        {
+            "conditions": "Paiement à 30 jours",
+            "validityDays": 15,
+            "lines": [{"id": first["id"], "quantity": 2, "discountPct": 15}],
+        },
+    )
     assert r.status_code == 200, r.content
     body = r.json()["data"]
     assert len(body["lines"]) == 1  # la ligne omise est retirée
@@ -56,7 +63,9 @@ def test_modifier_un_brouillon_recalcule_et_plafonne(ctx):
     assert body["validityDays"] == 15 and body["conditions"] == "Paiement à 30 jours"
 
 
-def test_envoi_fixe_la_validite_passe_en_negociation_et_envoie_le_pdf(ctx, mailoutbox, django_capture_on_commit_callbacks):
+def test_envoi_fixe_la_validite_passe_en_negociation_et_envoie_le_pdf(
+    ctx, mailoutbox, django_capture_on_commit_callbacks
+):
     quote = make_quote(ctx, send=False)
     with django_capture_on_commit_callbacks(execute=True):
         r = ctx["api"].post(f"/api/quotes/{quote['id']}/send", {})
@@ -70,7 +79,9 @@ def test_envoi_fixe_la_validite_passe_en_negociation_et_envoie_le_pdf(ctx, mailo
     mail = mailoutbox[0]
     assert mail.to == ["compta@banque.ga"] and quote["reference"] in mail.subject
     name, content, mime = mail.attachments[0]
-    assert name == f"{quote['reference']}.pdf" and mime == "application/pdf" and content[:4] == b"%PDF"
+    assert (
+        name == f"{quote['reference']}.pdf" and mime == "application/pdf" and content[:4] == b"%PDF"
+    )
     # un devis envoyé reste modifiable : il repasse en brouillon, à renvoyer au client
     r = ctx["api"].patch(f"/api/quotes/{quote['id']}", {"validityDays": 10})
     assert r.status_code == 200 and r.json()["data"]["status"] == "DRAFT"
@@ -87,7 +98,9 @@ def test_acceptation_gagne_le_projet(ctx):
 
 def test_refus_puis_nouvelle_version_rouvre_le_projet(ctx):
     quote = make_quote(ctx)
-    r = ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "REFUSE", "reason": "Trop cher"})
+    r = ctx["api"].post(
+        f"/api/quotes/{quote['id']}/decision", {"decision": "REFUSE", "reason": "Trop cher"}
+    )
     assert r.status_code == 200 and r.json()["data"]["decisionReason"] == "Trop cher"
     ctx["project"].refresh_from_db()
     assert ctx["project"].status == Project.Status.CLOSED_LOST
@@ -105,7 +118,9 @@ def test_nouvelle_version_remplace_le_devis_envoye(ctx):
 
 def test_devis_expire_ne_peut_plus_etre_accepte(ctx):
     quote = make_quote(ctx)
-    Quote.objects.filter(pk=quote["id"]).update(valid_until=timezone.localdate() - timedelta(days=1))
+    Quote.objects.filter(pk=quote["id"]).update(
+        valid_until=timezone.localdate() - timedelta(days=1)
+    )
     r = ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "QUOTE_EXPIRED"
     assert ctx["api"].get(f"/api/quotes/{quote['id']}").json()["data"]["status"] == "EXPIRED"
@@ -135,7 +150,11 @@ def test_devis_accepte_quitte_le_tableau_des_devis_et_devient_commande(ctx):
     quote = make_quote(ctx, accept=True)
     ids = [q["id"] for q in ctx["api"].get("/api/quotes").json()["data"]]
     assert quote["id"] not in ids
-    project = next(p for p in ctx["api"].get("/api/projects").json()["data"] if p["id"] == str(ctx["project"].id))
+    project = next(
+        p
+        for p in ctx["api"].get("/api/projects").json()["data"]
+        if p["id"] == str(ctx["project"].id)
+    )
     assert project["order"]["quoteId"] == quote["id"] and project["order"]["invoice"] is None
 
 
@@ -164,7 +183,10 @@ def test_version_remplacee_ne_se_supprime_pas(ctx):
 def test_modifier_un_devis_envoye_le_repasse_en_brouillon(ctx):
     quote = make_quote(ctx, send=True)
     line = quote["lines"][0]
-    r = ctx["api"].patch(f"/api/quotes/{quote['id']}", {"lines": [{"id": line["id"], "quantity": 1, "discountPct": 0}]})
+    r = ctx["api"].patch(
+        f"/api/quotes/{quote['id']}",
+        {"lines": [{"id": line["id"], "quantity": 1, "discountPct": 0}]},
+    )
     assert r.status_code == 200, r.content
     body = r.json()["data"]
     assert body["status"] == "DRAFT" and body["sentAt"] is None and body["validUntil"] is None

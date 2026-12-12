@@ -44,7 +44,9 @@ class PortalUser(UUIDModel):
 
 class PortalMembership(UUIDModel):
     user = models.ForeignKey(PortalUser, on_delete=models.CASCADE, related_name="memberships")
-    client = models.ForeignKey("crm.Client", on_delete=models.CASCADE, related_name="portal_memberships")
+    client = models.ForeignKey(
+        "crm.Client", on_delete=models.CASCADE, related_name="portal_memberships"
+    )
     invited_by_staff = models.ForeignKey(
         "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -55,10 +57,16 @@ class PortalMembership(UUIDModel):
         constraints = [
             models.UniqueConstraint(fields=["user", "client"], name="uq_portal_membership"),
             # une entreprise = un compte ; une adresse e-mail (un compte) = une entreprise
-            models.UniqueConstraint(fields=["client"], condition=models.Q(revoked_at__isnull=True),
-                                    name="uq_portal_one_account_per_client"),
-            models.UniqueConstraint(fields=["user"], condition=models.Q(revoked_at__isnull=True),
-                                    name="uq_portal_one_client_per_account"),
+            models.UniqueConstraint(
+                fields=["client"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="uq_portal_one_account_per_client",
+            ),
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="uq_portal_one_client_per_account",
+            ),
         ]
 
 
@@ -122,7 +130,9 @@ class PortalLoginEvent(UUIDModel):
         ACTIVATED = "ACTIVATED", "Compte activé"
         PASSWORD_RESET = "PASSWORD_RESET", "Mot de passe réinitialisé"
 
-    user = models.ForeignKey(PortalUser, on_delete=models.CASCADE, null=True, blank=True, related_name="events")
+    user = models.ForeignKey(
+        PortalUser, on_delete=models.CASCADE, null=True, blank=True, related_name="events"
+    )
     email_tried = models.CharField(max_length=150, blank=True, default="")
     ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.CharField(max_length=300, blank=True, default="")

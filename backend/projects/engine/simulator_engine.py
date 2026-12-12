@@ -110,14 +110,18 @@ def compute_simulator(lines: Sequence[SimulatorLine], budget_target: Number) -> 
     # Avertissements
     if total_net > budget_target + BALANCE_TOLERANCE:
         warnings.append(
-            SimulatorWarning("OVER_BUDGET", f"Dépassement de {_fmt(total_net - budget_target)} FCFA.")
+            SimulatorWarning(
+                "OVER_BUDGET", f"Dépassement de {_fmt(total_net - budget_target)} FCFA."
+            )
         )
     if budget_target > 0 and total_net < budget_target * Decimal("0.8"):
         usage = round_half_up(budget_usage_pct, "0.1")
         warnings.append(SimulatorWarning("UNDER_BUDGET", f"Budget sous-utilisé à {usage}%."))
     if len(lines) > 0 and not can_rebalance:
         warnings.append(
-            SimulatorWarning("ALL_LOCKED", "Toutes les lignes sont verrouillées. Rééquilibrage impossible.")
+            SimulatorWarning(
+                "ALL_LOCKED", "Toutes les lignes sont verrouillées. Rééquilibrage impossible."
+            )
         )
 
     return SimulatorComputed(
@@ -212,7 +216,9 @@ def rebalance_lines(
 
         # qty = net / (prix unitaire × (1 − remise/100))
         updated_free.append(
-            replace(line, quantity=_quantity_for(new_net, _effective_unit_price(line), line.quantity))
+            replace(
+                line, quantity=_quantity_for(new_net, _effective_unit_price(line), line.quantity)
+            )
         )
 
     # Reconstruction : la dernière ligne libre absorbe le résidu des quantités réellement arrondies

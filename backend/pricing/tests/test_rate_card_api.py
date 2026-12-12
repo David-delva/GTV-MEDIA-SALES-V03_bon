@@ -25,8 +25,14 @@ def admin():
 
 def line_payload(fmt, **over):
     return {
-        "formatId": str(fmt.id), "daypart": "PRIME", "channel": "GTV1", "grossPrice": 450000,
-        "discountMaxPct": 10, "currency": "xaf", "isNegotiable": True, **over,
+        "formatId": str(fmt.id),
+        "daypart": "PRIME",
+        "channel": "GTV1",
+        "grossPrice": 450000,
+        "discountMaxPct": 10,
+        "currency": "xaf",
+        "isNegotiable": True,
+        **over,
     }
 
 
@@ -40,8 +46,13 @@ def test_grille_active_format_dto_camelcase(admin):
     assert data["id"] == str(ctx["card"].id)
     line = next(ln for ln in data["lines"] if ln["formatId"] == str(ctx["fmt_a"].id))
     assert line == {
-        "id": str(ctx["line_a"].id), "formatId": str(ctx["fmt_a"].id), "daypart": "PRIME",
-        "channel": "GTV1", "grossPrice": 500000.0, "discountMaxPct": 15.0, "currency": "FCFA",
+        "id": str(ctx["line_a"].id),
+        "formatId": str(ctx["fmt_a"].id),
+        "daypart": "PRIME",
+        "channel": "GTV1",
+        "grossPrice": 500000.0,
+        "discountMaxPct": 15.0,
+        "currency": "FCFA",
         "isNegotiable": True,
     }
     assert isinstance(line["grossPrice"], (int, float))  # un nombre JSON, pas une chaîne
@@ -65,16 +76,29 @@ def test_liste_admin_reservee_aux_admins(admin):
     r = client_for(admin).get("/api/admin/rate-cards")
     assert r.status_code == 200
     card = r.json()["data"][0]
-    assert {"id", "name", "validFrom", "validTo", "status", "isDefault", "createdAt", "lines"} <= set(card)
+    assert {
+        "id",
+        "name",
+        "validFrom",
+        "validTo",
+        "status",
+        "isDefault",
+        "createdAt",
+        "lines",
+    } <= set(card)
 
 
 # ── création ─────────────────────────────────────────────────────────────────
 def test_creation_en_brouillon_avec_audit(admin):
-    r = client_for(admin).post("/api/rate-cards", {"name": "Grille 2027", "validFrom": "2027-01-01"})
+    r = client_for(admin).post(
+        "/api/rate-cards", {"name": "Grille 2027", "validFrom": "2027-01-01"}
+    )
     assert r.status_code == 201
     card = RateCard.objects.get(pk=r.json()["data"]["id"])
     assert (card.status, card.is_default, card.created_by) == ("DRAFT", False, admin)
-    assert AuditLog.objects.filter(action="RATE_CARD_CREATED", entity_id=card.id, user=admin).exists()
+    assert AuditLog.objects.filter(
+        action="RATE_CARD_CREATED", entity_id=card.id, user=admin
+    ).exists()
 
 
 def test_creation_refuse_une_fin_avant_le_debut(admin):
@@ -86,7 +110,9 @@ def test_creation_refuse_une_fin_avant_le_debut(admin):
 
 
 def test_creation_reservee_aux_admins(admin):
-    r = client_for(create_user(Role.COMMERCIAL)).post("/api/rate-cards", {"name": "X", "validFrom": "2027-01-01"})
+    r = client_for(create_user(Role.COMMERCIAL)).post(
+        "/api/rate-cards", {"name": "X", "validFrom": "2027-01-01"}
+    )
     assert r.status_code == 403
 
 
@@ -138,8 +164,14 @@ def test_grille_non_brouillon_est_immuable(admin):
 
 @pytest.mark.parametrize(
     "over",
-    [{"grossPrice": -1}, {"discountMaxPct": 101}, {"daypart": "MATIN"}, {"currency": "EURO"}, {"channel": ""},
-     {"formatId": "00000000-0000-0000-0000-000000000000"}],
+    [
+        {"grossPrice": -1},
+        {"discountMaxPct": 101},
+        {"daypart": "MATIN"},
+        {"currency": "EURO"},
+        {"channel": ""},
+        {"formatId": "00000000-0000-0000-0000-000000000000"},
+    ],
 )
 def test_validation_des_lignes(admin, over):
     card, fmt = create_rate_card(admin, status="DRAFT"), create_format()
@@ -154,7 +186,10 @@ def test_format_inactif_refuse(admin):
 
 
 def test_ligne_dune_autre_grille_introuvable(admin):
-    card_a, card_b = create_rate_card(admin, status="DRAFT"), create_rate_card(admin, status="DRAFT")
+    card_a, card_b = (
+        create_rate_card(admin, status="DRAFT"),
+        create_rate_card(admin, status="DRAFT"),
+    )
     line = create_line(card_b, create_format())
     r = client_for(admin).delete(f"/api/admin/rate-cards/{card_a.id}/lines/{line.id}")
     assert r.status_code == 404
@@ -264,7 +299,9 @@ def test_grille_expiree_refusee_a_l_activation_et_au_defaut(admin):
     c = client_for(admin)
     r = c.patch(f"/api/rate-cards/{draft.id}/activate")
     assert r.status_code == 409 and r.json()["error"]["code"] == "RATE_CARD_EXPIRED"
-    expired_active = create_rate_card(admin, status="ACTIVE", valid_from=date(2020, 1, 1), valid_to=yesterday)
+    expired_active = create_rate_card(
+        admin, status="ACTIVE", valid_from=date(2020, 1, 1), valid_to=yesterday
+    )
     assert expired_active.is_default is True
     assert c.get("/api/rate-cards/active").status_code == 404
 
@@ -277,13 +314,26 @@ def test_duplication_cree_un_brouillon_modifiable_sans_toucher_l_original(admin)
     assert r.status_code == 201, r.content
     copy = RateCard.objects.get(pk=r.json()["data"]["id"])
     assert copy.status == "DRAFT" and not copy.is_default and copy.name == "Grille 2026 (copie)"
-    prices = sorted(copy.lines.values_list("channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"))
-    assert prices == sorted(ctx["card"].lines.values_list("channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"))
+    prices = sorted(
+        copy.lines.values_list(
+            "channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"
+        )
+    )
+    assert prices == sorted(
+        ctx["card"].lines.values_list(
+            "channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"
+        )
+    )
     assert AuditLog.objects.filter(action="RATE_CARD_DUPLICATED", entity_id=copy.id).exists()
 
     # Le brouillon se modifie et s'active ; l'original est archivé, ses prix intacts.
     line = copy.lines.get(format=ctx["fmt_a"])
-    assert c.patch(f"/api/admin/rate-cards/{copy.id}/lines/{line.id}", {"grossPrice": 650000}).status_code == 200
+    assert (
+        c.patch(
+            f"/api/admin/rate-cards/{copy.id}/lines/{line.id}", {"grossPrice": 650000}
+        ).status_code
+        == 200
+    )
     assert c.patch(f"/api/rate-cards/{copy.id}/activate").status_code == 200
     ctx["card"].refresh_from_db()
     ctx["line_a"].refresh_from_db()

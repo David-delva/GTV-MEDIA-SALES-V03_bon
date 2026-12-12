@@ -30,7 +30,9 @@ class FormatImage(models.Model):
     une table à part pour ne pas charger les octets à chaque lecture des formats.
     """
 
-    format = models.OneToOneField(Format, on_delete=models.CASCADE, primary_key=True, related_name="image")
+    format = models.OneToOneField(
+        Format, on_delete=models.CASCADE, primary_key=True, related_name="image"
+    )
     content = models.BinaryField()  # WEBP normalisé : voir catalog.images
     digest = models.CharField(max_length=64)  # SHA-256 : version dans l'URL (cache navigateur)
     updated_at = models.DateTimeField(auto_now=True)

@@ -39,14 +39,18 @@ def prepare_image(upload) -> bytes:
             picture.thumbnail((MAX_SIDE, MAX_SIDE))
             output = io.BytesIO()
             picture.save(output, "WEBP", quality=85)
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        raise _invalid("Fichier illisible : envoyez une image JPG, PNG, WEBP, GIF ou BMP.") from None
+    except OSError, ValueError, SyntaxError, Image.DecompressionBombError:
+        raise _invalid(
+            "Fichier illisible : envoyez une image JPG, PNG, WEBP, GIF ou BMP."
+        ) from None
     return output.getvalue()
 
 
 def save_image(fmt: Format, content: bytes) -> str:
     digest = hashlib.sha256(content).hexdigest()
-    FormatImage.objects.update_or_create(format=fmt, defaults={"content": content, "digest": digest})
+    FormatImage.objects.update_or_create(
+        format=fmt, defaults={"content": content, "digest": digest}
+    )
     return digest
 
 

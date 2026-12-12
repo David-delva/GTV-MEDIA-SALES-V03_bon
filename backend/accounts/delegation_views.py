@@ -38,8 +38,12 @@ class DelegationCreateSerializer(serializers.Serializer):
 
 def _present(row: AccessDelegation) -> dict:
     return {
-        "id": row.id, "grantor_name": row.grantor.name, "delegate_name": row.delegate.name,
-        "can_write": row.can_write, "created_at": row.created_at, "expires_at": row.expires_at,
+        "id": row.id,
+        "grantor_name": row.grantor.name,
+        "delegate_name": row.delegate.name,
+        "can_write": row.can_write,
+        "created_at": row.created_at,
+        "expires_at": row.expires_at,
     }
 
 
@@ -48,10 +52,16 @@ class DelegationListView(APIView):
 
     def get(self, request):
         rows = active_delegations().select_related("grantor", "delegate")
-        return Response({
-            "given": [_present(r) for r in rows.filter(grantor=request.user).order_by("expires_at")],
-            "received": [_present(r) for r in rows.filter(delegate=request.user).order_by("expires_at")],
-        })
+        return Response(
+            {
+                "given": [
+                    _present(r) for r in rows.filter(grantor=request.user).order_by("expires_at")
+                ],
+                "received": [
+                    _present(r) for r in rows.filter(delegate=request.user).order_by("expires_at")
+                ],
+            }
+        )
 
     def post(self, request):
         serializer = DelegationCreateSerializer(data=request.data)
@@ -65,17 +75,31 @@ class DelegationListView(APIView):
                 User, pk=data["delegate_id"], role=Role.COMMERCIAL, is_active=True
             )
             if delegate.pk == user.pk:
-                raise AppError(400, "VALIDATION_ERROR", "Vous ne pouvez pas vous donner accès à vous-même.")
+                raise AppError(
+                    400, "VALIDATION_ERROR", "Vous ne pouvez pas vous donner accès à vous-même."
+                )
             # un seul accès en cours par collègue : le nouveau remplace l'ancien
-            AccessDelegation.objects.filter(grantor=user, delegate=delegate, revoked_at__isnull=True).update(
-                revoked_at=timezone.now())
+            AccessDelegation.objects.filter(
+                grantor=user, delegate=delegate, revoked_at__isnull=True
+            ).update(revoked_at=timezone.now())
             row = AccessDelegation.objects.create(
-                grantor=user, delegate=delegate, can_write=data["can_write"],
+                grantor=user,
+                delegate=delegate,
+                can_write=data["can_write"],
                 expires_at=timezone.now() + timedelta(hours=data["duration_hours"]),
             )
-            write_audit("DELEGATION_GRANTED", entity="user", entity_id=user.id, user=user, request=request,
-                        after={"delegate": delegate.email, "can_write": row.can_write,
-                               "expires_at": row.expires_at.isoformat()})
+            write_audit(
+                "DELEGATION_GRANTED",
+                entity="user",
+                entity_id=user.id,
+                user=user,
+                request=request,
+                after={
+                    "delegate": delegate.email,
+                    "can_write": row.can_write,
+                    "expires_at": row.expires_at.isoformat(),
+                },
+            )
         return Response(_present(row), status=201)
 
 
@@ -83,7 +107,11 @@ class DelegationColleaguesView(APIView):
     permission_classes = [COMMERCIAL]
 
     def get(self, request):
-        rows = User.objects.filter(role=Role.COMMERCIAL, is_active=True).exclude(pk=request.user.pk).order_by("name")
+        rows = (
+            User.objects.filter(role=Role.COMMERCIAL, is_active=True)
+            .exclude(pk=request.user.pk)
+            .order_by("name")
+        )
         return Response([{"id": u.id, "name": u.name} for u in rows])
 
 
@@ -93,12 +121,21 @@ class DelegationDetailView(APIView):
     def delete(self, request, delegation_id):
         with transaction.atomic():
             row = get_object_or_404(
-                active_delegations().select_for_update(of=("self",)).filter(
-                    pk=delegation_id).filter(models_q(request.user)))
+                active_delegations()
+                .select_for_update(of=("self",))
+                .filter(pk=delegation_id)
+                .filter(models_q(request.user))
+            )
             row.revoked_at = timezone.now()
             row.save(update_fields=["revoked_at"])
-            write_audit("DELEGATION_REVOKED", entity="user", entity_id=row.grantor_id, user=request.user,
-                        request=request, before={"delegate_id": str(row.delegate_id)})
+            write_audit(
+                "DELEGATION_REVOKED",
+                entity="user",
+                entity_id=row.grantor_id,
+                user=request.user,
+                request=request,
+                before={"delegate_id": str(row.delegate_id)},
+            )
         return Response(status=204)
 
 

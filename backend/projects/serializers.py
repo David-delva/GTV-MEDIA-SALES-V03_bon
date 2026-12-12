@@ -47,13 +47,25 @@ class ProjectSerializer(serializers.ModelSerializer):
         accepted = next((q for q in project.quotes.all() if q.status == "ACCEPTED"), None)
         if accepted is None:
             return None
-        invoice = next((i for i in accepted.invoices.all() if i.kind == "INVOICE" and i.status != "CANCELLED"), None)
+        invoice = next(
+            (i for i in accepted.invoices.all() if i.kind == "INVOICE" and i.status != "CANCELLED"),
+            None,
+        )
         return {
-            "quote_id": accepted.id, "quote_reference": accepted.reference, "total_ttc": accepted.total_ttc,
-            "currency": accepted.currency, "accepted_at": accepted.client_decision_at,
-            "invoice": None if invoice is None else {
-                "id": invoice.id, "reference": invoice.reference, "status": invoice.status,
-                "sent_at": invoice.sent_at, "total_ttc": invoice.total_ttc, "amount_paid": invoice.amount_paid,
+            "quote_id": accepted.id,
+            "quote_reference": accepted.reference,
+            "total_ttc": accepted.total_ttc,
+            "currency": accepted.currency,
+            "accepted_at": accepted.client_decision_at,
+            "invoice": None
+            if invoice is None
+            else {
+                "id": invoice.id,
+                "reference": invoice.reference,
+                "status": invoice.status,
+                "sent_at": invoice.sent_at,
+                "total_ttc": invoice.total_ttc,
+                "amount_paid": invoice.amount_paid,
             },
         }
 
@@ -161,7 +173,9 @@ class SimulationCreateSerializer(serializers.Serializer):
     def validate_lines(self, lines):
         keys = [(str(i["format_id"]), i["daypart"], i["channel"]) for i in lines]
         if len(keys) != len(set(keys)):
-            raise serializers.ValidationError("Une même option ne peut figurer deux fois dans le plan.")
+            raise serializers.ValidationError(
+                "Une même option ne peut figurer deux fois dans le plan."
+            )
         return lines
 
 

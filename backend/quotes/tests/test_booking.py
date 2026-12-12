@@ -32,10 +32,17 @@ def ctx():
 
 def _direct(ctx, quantity, start=None, end=None, api=None):
     api = api or ctx["api"]
-    line = {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": quantity}
+    line = {
+        "formatId": str(ctx["fmt_a"].id),
+        "daypart": "PRIME",
+        "channel": "GTV1",
+        "quantity": quantity,
+    }
     if start:
         line |= {"startDate": start.isoformat(), "endDate": end.isoformat()}
-    r = api.post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]})
+    r = api.post(
+        "/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]}
+    )
     assert r.status_code == 201, r.content
     return r.json()["data"]
 
@@ -47,7 +54,9 @@ def _send(api, quote, **payload):
 def _cell(ctx, day):
     r = ctx["api"].get(f"/api/availability?start={day.isoformat()}&days=1")
     assert r.status_code == 200, r.content
-    slot = next(s for s in r.json()["data"]["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "PRIME"))
+    slot = next(
+        s for s in r.json()["data"]["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "PRIME")
+    )
     cell = slot["cells"][0]
     return cell["optioned"], cell["booked"]
 
@@ -70,24 +79,34 @@ def test_la_periode_de_campagne_est_reprise_et_option_puis_ferme(ctx):
     assert _cell(ctx, ctx["start"]) == (0, 2)
 
 
-
 def test_une_vente_sur_tranche_illimitee_apparait_dans_les_disponibilites(ctx):
-    line = {"formatId": str(ctx["fmt_b"].id), "daypart": "DAY", "channel": "GTV1", "quantity": 2,
-            "startDate": ctx["start"].isoformat(), "endDate": ctx["start"].isoformat()}
-    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]})
+    line = {
+        "formatId": str(ctx["fmt_b"].id),
+        "daypart": "DAY",
+        "channel": "GTV1",
+        "quantity": 2,
+        "startDate": ctx["start"].isoformat(),
+        "endDate": ctx["start"].isoformat(),
+    }
+    r = ctx["api"].post(
+        "/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]}
+    )
     assert r.status_code == 201, r.content
     quote = r.json()["data"]
     day = ctx["start"].isoformat()
 
     def slot():
         data = ctx["api"].get(f"/api/availability?start={day}&days=1").json()["data"]
-        return next((s for s in data["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "DAY")), None)
+        return next(
+            (s for s in data["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "DAY")), None
+        )
 
     assert slot() is None  # un brouillon ne réserve rien
     assert _send(ctx["api"], quote).status_code == 200
     assert slot()["capacity"] is None and slot()["cells"][0]["optioned"] == 2
     ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
     assert slot()["cells"][0]["booked"] == 2
+
 
 def test_creneau_complet_refuse_l_envoi_meme_avec_un_motif(ctx):
     first = _direct(ctx, 4, ctx["start"], ctx["end"])
@@ -106,10 +125,14 @@ def test_refus_expiration_et_suppression_liberent_les_places(ctx):
     quote = _direct(ctx, 6, ctx["start"], ctx["end"])
     _send(ctx["api"], quote)
     assert _cell(ctx, ctx["start"]) == (3, 0)
-    Quote.objects.filter(pk=quote["id"]).update(valid_until=timezone.localdate() - timedelta(days=1))
+    Quote.objects.filter(pk=quote["id"]).update(
+        valid_until=timezone.localdate() - timedelta(days=1)
+    )
     assert _cell(ctx, ctx["start"]) == (0, 0)
     Quote.objects.filter(pk=quote["id"]).update(valid_until=ctx["end"])
-    ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "REFUSE", "reason": "Budget"})
+    ctx["api"].post(
+        f"/api/quotes/{quote['id']}/decision", {"decision": "REFUSE", "reason": "Budget"}
+    )
     assert _cell(ctx, ctx["start"]) == (0, 0)
 
 
@@ -130,8 +153,13 @@ def test_periode_exigee_sur_un_creneau_limite_seulement(ctx):
     r = _send(ctx["api"], quote)
     assert r.status_code == 409 and r.json()["error"]["code"] == "PERIOD_REQUIRED"
     line = quote["lines"][0]
-    patch = {"id": line["id"], "quantity": 1, "discountPct": 0, "startDate": ctx["end"].isoformat(),
-             "endDate": ctx["start"].isoformat()}
+    patch = {
+        "id": line["id"],
+        "quantity": 1,
+        "discountPct": 0,
+        "startDate": ctx["end"].isoformat(),
+        "endDate": ctx["start"].isoformat(),
+    }
     r = ctx["api"].patch(f"/api/quotes/{quote['id']}", {"lines": [patch]})
     assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_PERIOD"
     SlotCapacity.objects.all().delete()  # sans capacité : illimité
@@ -154,17 +182,28 @@ def test_capacites_et_confidentialite_entre_commerciaux(ctx):
     assert SlotCapacity.objects.get(daypart="DAY").spots_per_day == 8
     admin.put("/api/availability/capacities", body | {"spotsPerDay": None})
     assert not SlotCapacity.objects.filter(daypart="DAY").exists()
-    assert admin.put("/api/availability/capacities", body | {"channel": "Inconnue"}).status_code == 400
+    assert (
+        admin.put("/api/availability/capacities", body | {"channel": "Inconnue"}).status_code == 400
+    )
 
 
 def _request_body(ctx, quantity, start, end):
     return {
         "rateCardId": str(ctx["card"].id),
-        "brief": {"objective": "NOTORIETE", "periodStart": start and start.isoformat(),
-                  "periodEnd": end and end.isoformat()},
+        "brief": {
+            "objective": "NOTORIETE",
+            "periodStart": start and start.isoformat(),
+            "periodEnd": end and end.isoformat(),
+        },
         "contact": {"companyName": "Acme", "fullName": "Awa Mboumba", "email": "awa@acme.ga"},
-        "selections": [{"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1",
-                        "quantity": quantity}],
+        "selections": [
+            {
+                "formatId": str(ctx["fmt_a"].id),
+                "daypart": "PRIME",
+                "channel": "GTV1",
+                "quantity": quantity,
+            }
+        ],
     }
 
 
@@ -188,7 +227,13 @@ def test_demande_refusee_sur_creneau_complet_site_public_et_espace_client(ctx):
 def test_demande_week_end_et_periode_passee(ctx):
     SlotCapacity.objects.filter(channel="GTV1").update(daypart="WEEKEND")
     monday = ctx["start"] - timedelta(days=ctx["start"].weekday()) + timedelta(days=7)
-    item = {"channel": "GTV1", "daypart": "WEEKEND", "quantity": 1, "format_label": "Spot", "format": None}
+    item = {
+        "channel": "GTV1",
+        "daypart": "WEEKEND",
+        "quantity": 1,
+        "format_label": "Spot",
+        "format": None,
+    }
     with pytest.raises(AppError, match="Week-end"):
         booking.check_request([item], monday, monday + timedelta(days=1))
     booking.check_request([item], monday, monday + timedelta(days=6))
@@ -198,29 +243,42 @@ def test_demande_week_end_et_periode_passee(ctx):
 
 
 def test_les_dates_demandees_sont_reprises_sur_le_devis(ctx):
-    r = APIClient().post("/api/public/quote-requests", _request_body(ctx, 2, ctx["start"], ctx["end"]),
-                         format="json")
+    r = APIClient().post(
+        "/api/public/quote-requests", _request_body(ctx, 2, ctx["start"], ctx["end"]), format="json"
+    )
     assert r.status_code == 201, r.content
     quote, _ = sales.create_quote_from_visitor_request(
-        r.json()["data"]["reference"], {}, user=ctx["admin"], request=None)
+        r.json()["data"]["reference"], {}, user=ctx["admin"], request=None
+    )
     line = quote.lines.get()
     assert (line.start_date, line.end_date) == (ctx["start"], ctx["end"])
 
 
 # ── écrans publicitaires ─────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def screen(ctx):
     ctx["fmt_a"].duration_sec = 30
     ctx["fmt_a"].save()
-    return AdBreak.objects.create(channel="GTV1", daypart="PRIME", label="Avant le journal", air_time="19:55",
-                                  duration_s=45)
+    return AdBreak.objects.create(
+        channel="GTV1", daypart="PRIME", label="Avant le journal", air_time="19:55", duration_s=45
+    )
 
 
 def _with_screen(ctx, screen, quantity=2):
-    line = {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": quantity,
-            "adBreakId": str(screen.id), "startDate": ctx["start"].isoformat(), "endDate": ctx["end"].isoformat()}
-    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]})
+    line = {
+        "formatId": str(ctx["fmt_a"].id),
+        "daypart": "PRIME",
+        "channel": "GTV1",
+        "quantity": quantity,
+        "adBreakId": str(screen.id),
+        "startDate": ctx["start"].isoformat(),
+        "endDate": ctx["end"].isoformat(),
+    }
+    r = ctx["api"].post(
+        "/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]}
+    )
     assert r.status_code == 201, r.content
     return r.json()["data"]
 
@@ -232,13 +290,21 @@ def test_un_ecran_se_remplit_en_secondes(ctx, screen):
     second = _with_screen(ctx, screen)
     r = _send(ctx["api"], second)
     assert r.status_code == 409 and "15 libre(s)" in r.json()["error"]["message"]
-    data = ctx["api"].get(f"/api/availability?start={ctx['start'].isoformat()}&days=1").json()["data"]
+    data = (
+        ctx["api"].get(f"/api/availability?start={ctx['start'].isoformat()}&days=1").json()["data"]
+    )
     assert data["slots"][0]["breaks"][0]["cells"][0]["optioned"] == 30
-    query = (f"channel=GTV1&daypart=PRIME&formatId={ctx['fmt_a'].id}&quantity=2"
-             f"&start={ctx['start'].isoformat()}&end={ctx['end'].isoformat()}")
+    query = (
+        f"channel=GTV1&daypart=PRIME&formatId={ctx['fmt_a'].id}&quantity=2"
+        f"&start={ctx['start'].isoformat()}&end={ctx['end'].isoformat()}"
+    )
     option = APIClient().get(f"/api/public/ad-breaks?{query}").json()["data"][0]
     assert option["fits"] is False and "freeS" not in option
-    mine = ctx["api"].get(f"/api/ad-breaks/options?{query}&excludeQuote={first['id']}").json()["data"][0]
+    mine = (
+        ctx["api"]
+        .get(f"/api/ad-breaks/options?{query}&excludeQuote={first['id']}")
+        .json()["data"][0]
+    )
     assert mine["fits"] is True
 
 
@@ -248,7 +314,8 @@ def test_ecran_sur_une_demande_repris_sur_le_devis(ctx, screen):
     r = APIClient().post("/api/public/quote-requests", body, format="json")
     assert r.status_code == 201, r.content
     quote, _ = sales.create_quote_from_visitor_request(
-        r.json()["data"]["reference"], {}, user=ctx["admin"], request=None)
+        r.json()["data"]["reference"], {}, user=ctx["admin"], request=None
+    )
     assert quote.lines.get().ad_break_id == screen.id
     sales.send_quote(quote.id, user=ctx["admin"], request=None)
     r = APIClient().post("/api/public/quote-requests", body, format="json")
@@ -259,8 +326,14 @@ def test_ecran_sur_une_demande_repris_sur_le_devis(ctx, screen):
 
 def test_gestion_des_ecrans_et_corbeille(ctx, screen):
     admin = client_for(ctx["admin"])
-    body = {"channel": "GTV1", "daypart": "DAY", "label": "Midi", "airTime": "12:55", "durationS": 120,
-            "days": [4, 0, 0]}
+    body = {
+        "channel": "GTV1",
+        "daypart": "DAY",
+        "label": "Midi",
+        "airTime": "12:55",
+        "durationS": 120,
+        "days": [4, 0, 0],
+    }
     assert ctx["api"].post("/api/ad-breaks", body).status_code == 403
     r = admin.post("/api/ad-breaks", body)
     assert r.status_code == 201, r.content
@@ -278,6 +351,7 @@ def test_gestion_des_ecrans_et_corbeille(ctx, screen):
 
 # ── commande : annulation, programmation, conducteur ─────────────────────────
 
+
 def _accepted(ctx, screen, quantity=2):
     quote = _with_screen(ctx, screen, quantity)
     assert _send(ctx["api"], quote).status_code == 200
@@ -287,7 +361,9 @@ def _accepted(ctx, screen, quantity=2):
 
 
 def _used(ctx, screen):
-    cell = booking.break_occupancy({screen.id}, ctx["start"], ctx["start"])[(screen.id, ctx["start"])]
+    cell = booking.break_occupancy({screen.id}, ctx["start"], ctx["start"])[
+        (screen.id, ctx["start"])
+    ]
     return sum(cell)
 
 
@@ -297,8 +373,10 @@ def test_un_avoir_peut_annuler_la_commande_et_rendre_les_places(ctx, screen):
     invoice = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {}).json()["data"]
     r = admin.post(f"/api/quotes/{quote['id']}/cancel", {"reason": "Campagne abandonnée"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "INVOICE_EXISTS"
-    r = admin.post(f"/api/invoices/{invoice['id']}/credit-note", {"reason": "Campagne abandonnée",
-                                                                  "cancelOrder": True})
+    r = admin.post(
+        f"/api/invoices/{invoice['id']}/credit-note",
+        {"reason": "Campagne abandonnée", "cancelOrder": True},
+    )
     assert r.status_code == 201, r.content
     assert Quote.objects.get(pk=quote["id"]).status == Quote.Status.CANCELLED
     assert _used(ctx, screen) == 0
@@ -309,7 +387,9 @@ def test_un_avoir_peut_annuler_la_commande_et_rendre_les_places(ctx, screen):
 def test_un_avoir_simple_garde_la_commande(ctx, screen):
     quote = _accepted(ctx, screen)
     invoice = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {}).json()["data"]
-    r = client_for(ctx["admin"]).post(f"/api/invoices/{invoice['id']}/credit-note", {"reason": "Erreur"})
+    r = client_for(ctx["admin"]).post(
+        f"/api/invoices/{invoice['id']}/credit-note", {"reason": "Erreur"}
+    )
     assert r.status_code == 201, r.content
     assert Quote.objects.get(pk=quote["id"]).status == Quote.Status.ACCEPTED
     assert _used(ctx, screen) == 30
@@ -317,11 +397,17 @@ def test_un_avoir_simple_garde_la_commande(ctx, screen):
 
 def test_programmer_une_commande_sans_dates(ctx, screen):
     quote = _accepted(ctx, screen)
-    QuoteLine.objects.filter(quote_id=quote["id"]).update(start_date=None, end_date=None, ad_break=None)
+    QuoteLine.objects.filter(quote_id=quote["id"]).update(
+        start_date=None, end_date=None, ad_break=None
+    )
     rundown = ctx["api"].get(f"/api/rundown?date={ctx['start'].isoformat()}").json()["data"]
     assert [u["reference"] for u in rundown["unscheduled"]] == [quote["reference"]]
-    line = {"id": quote["lines"][0]["id"], "startDate": ctx["start"].isoformat(),
-            "endDate": ctx["end"].isoformat(), "adBreakId": str(screen.id)}
+    line = {
+        "id": quote["lines"][0]["id"],
+        "startDate": ctx["start"].isoformat(),
+        "endDate": ctx["end"].isoformat(),
+        "adBreakId": str(screen.id),
+    }
     r = ctx["api"].put(f"/api/quotes/{quote['id']}/schedule", {"lines": [line]})
     assert r.status_code == 200, r.content
     assert r.json()["data"]["status"] == "ACCEPTED"
@@ -334,8 +420,12 @@ def test_programmer_une_commande_sans_dates(ctx, screen):
 def test_programmation_refusee_si_ecran_complet(ctx, screen):
     _accepted(ctx, screen)
     other = _accepted_without_dates(ctx)
-    line = {"id": other["lines"][0]["id"], "startDate": ctx["start"].isoformat(),
-            "endDate": ctx["end"].isoformat(), "adBreakId": str(screen.id)}
+    line = {
+        "id": other["lines"][0]["id"],
+        "startDate": ctx["start"].isoformat(),
+        "endDate": ctx["end"].isoformat(),
+        "adBreakId": str(screen.id),
+    }
     r = ctx["api"].put(f"/api/quotes/{other['id']}/schedule", {"lines": [line]})
     assert r.status_code == 409 and r.json()["error"]["code"] == "SLOT_FULL"
     assert QuoteLine.objects.get(pk=line["id"]).start_date is None
@@ -343,7 +433,9 @@ def test_programmation_refusee_si_ecran_complet(ctx, screen):
 
 def _accepted_without_dates(ctx):
     line = {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 2}
-    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Sans dates", "lines": [line]})
+    r = ctx["api"].post(
+        "/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Sans dates", "lines": [line]}
+    )
     quote = r.json()["data"]
     # commande ancienne, acceptée avant que les dates ne soient exigées
     Quote.objects.filter(pk=quote["id"]).update(status=Quote.Status.ACCEPTED)

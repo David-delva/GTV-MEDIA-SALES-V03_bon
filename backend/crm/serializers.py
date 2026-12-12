@@ -5,8 +5,22 @@ from core import validators
 
 from .models import Client, Contact
 
-BILLING_FIELDS = ("legal_name", "tax_id", "rccm", "address", "city", "country", "email", "phone",
-                  "full_name", "civility", "client_type", "postal_code", "vat_number", "legal_form")
+BILLING_FIELDS = (
+    "legal_name",
+    "tax_id",
+    "rccm",
+    "address",
+    "city",
+    "country",
+    "email",
+    "phone",
+    "full_name",
+    "civility",
+    "client_type",
+    "postal_code",
+    "vat_number",
+    "legal_form",
+)
 
 
 class AccountManagerField(serializers.Field):
@@ -42,8 +56,16 @@ class AdminClientSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Client
-        fields = ("id", "name", "sector", "is_active", "created_at", "project_count", *BILLING_FIELDS,
-                  *MANAGER_FIELDS)
+        fields = (
+            "id",
+            "name",
+            "sector",
+            "is_active",
+            "created_at",
+            "project_count",
+            *BILLING_FIELDS,
+            *MANAGER_FIELDS,
+        )
         read_only_fields = fields
 
 
@@ -55,8 +77,18 @@ class ClientDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Client
-        fields = ("id", "name", "sector", "is_active", "created_at", "updated_at", *BILLING_FIELDS,
-                  "consent_marketing", "billing_missing", *MANAGER_FIELDS)
+        fields = (
+            "id",
+            "name",
+            "sector",
+            "is_active",
+            "created_at",
+            "updated_at",
+            *BILLING_FIELDS,
+            "consent_marketing",
+            "billing_missing",
+            *MANAGER_FIELDS,
+        )
         read_only_fields = fields
 
     def get_billing_missing(self, client):
@@ -66,7 +98,9 @@ class ClientDetailSerializer(serializers.ModelSerializer):
 
 
 def _optional(max_length: int, **kwargs):
-    return serializers.CharField(max_length=max_length, required=False, allow_null=True, allow_blank=True, **kwargs)
+    return serializers.CharField(
+        max_length=max_length, required=False, allow_null=True, allow_blank=True, **kwargs
+    )
 
 
 class ClientBillingFieldsMixin(serializers.Serializer):
@@ -76,7 +110,9 @@ class ClientBillingFieldsMixin(serializers.Serializer):
     address = _optional(255)
     city = _optional(100, validators=[validators.letters_only])
     country = _optional(100, validators=[validators.letters_only])
-    email = serializers.EmailField(max_length=150, required=False, allow_null=True, allow_blank=True)
+    email = serializers.EmailField(
+        max_length=150, required=False, allow_null=True, allow_blank=True
+    )
     phone = _optional(30)
     full_name = _optional(150, validators=[validators.full_name])
     civility = _optional(20)
@@ -96,10 +132,18 @@ class ClientCreateSerializer(ClientBillingFieldsMixin):
     sector = _optional(50)
 
     def validate(self, attrs):
-        name = next((v.strip() for v in (attrs.get("name"), attrs.get("legal_name"), attrs.get("full_name"))
-                     if v and v.strip()), "")
+        name = next(
+            (
+                v.strip()
+                for v in (attrs.get("name"), attrs.get("legal_name"), attrs.get("full_name"))
+                if v and v.strip()
+            ),
+            "",
+        )
         if not name:
-            raise serializers.ValidationError({"name": "Indiquez un nom complet ou une raison sociale."})
+            raise serializers.ValidationError(
+                {"name": "Indiquez un nom complet ou une raison sociale."}
+            )
         attrs["name"] = name[:150]
         return attrs
 
@@ -163,5 +207,7 @@ class AssignClientSerializer(serializers.Serializer):
 class ReassignClientsSerializer(serializers.Serializer):
     from_user_id = serializers.UUIDField()
     to_user_id = serializers.UUIDField()
-    client_ids = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=False)
+    client_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, allow_empty=False
+    )
     reason = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")

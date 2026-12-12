@@ -1,10 +1,10 @@
 """Corbeille.
 
-    GET    /api/trash                    éléments supprimés, avec leur zone d'origine
-                                         (ADMIN et DG : tous ; COMMERCIAL : les siens)
-    POST   /api/trash/:id/restore        restaure l'élément
-    DELETE /api/trash/:id                supprime l'élément définitivement
-    POST   /api/trash/empty              vide la corbeille (définitif)
+GET    /api/trash                    éléments supprimés, avec leur zone d'origine
+                                     (ADMIN et DG : tous ; COMMERCIAL : les siens)
+POST   /api/trash/:id/restore        restaure l'élément
+DELETE /api/trash/:id                supprime l'élément définitivement
+POST   /api/trash/empty              vide la corbeille (définitif)
 """
 
 from django.db import transaction
@@ -35,11 +35,18 @@ class TrashListView(APIView):
         rows = []
         for item in _visible(request.user).select_related("deleted_by").order_by("-deleted_at"):
             zone, zone_label = trash.zone_of(item.kind)
-            rows.append({
-                "id": item.id, "kind": item.kind, "kind_label": item.get_kind_display(),
-                "zone": zone, "zone_label": zone_label, "label": item.label, "deleted_at": item.deleted_at,
-                "deleted_by_name": item.deleted_by.name if item.deleted_by else None,
-            })
+            rows.append(
+                {
+                    "id": item.id,
+                    "kind": item.kind,
+                    "kind_label": item.get_kind_display(),
+                    "zone": zone,
+                    "zone_label": zone_label,
+                    "label": item.label,
+                    "deleted_at": item.deleted_at,
+                    "deleted_by_name": item.deleted_by.name if item.deleted_by else None,
+                }
+            )
         return Response(rows)
 
 
@@ -51,8 +58,14 @@ class TrashRestoreView(APIView):
             item = get_object_or_404(_visible(request.user).select_for_update(), pk=item_id)
             kind, label, object_id = item.kind, item.label, item.object_id
             trash.restore(item)
-            write_audit("TRASH_RESTORED", entity=kind, entity_id=object_id, user=request.user, request=request,
-                        after={"label": label})
+            write_audit(
+                "TRASH_RESTORED",
+                entity=kind,
+                entity_id=object_id,
+                user=request.user,
+                request=request,
+                after={"label": label},
+            )
         return Response({"kind": kind, "label": label})
 
 
@@ -66,8 +79,14 @@ class TrashItemView(APIView):
             item = get_object_or_404(_visible(request.user).select_for_update(), pk=item_id)
             kind, label, object_id = item.kind, item.label, item.object_id
             trash.purge(item)
-            write_audit("TRASH_PURGED", entity=kind, entity_id=object_id, user=request.user, request=request,
-                        before={"label": label})
+            write_audit(
+                "TRASH_PURGED",
+                entity=kind,
+                entity_id=object_id,
+                user=request.user,
+                request=request,
+                before={"label": label},
+            )
         return Response(status=204)
 
 
@@ -85,6 +104,11 @@ class TrashEmptyView(APIView):
                     continue
                 trash.purge(item)
                 count += 1
-            write_audit("TRASH_EMPTIED", entity="trash", user=request.user, request=request,
-                        after={"count": count, "zone": zone})
+            write_audit(
+                "TRASH_EMPTIED",
+                entity="trash",
+                user=request.user,
+                request=request,
+                after={"count": count, "zone": zone},
+            )
         return Response({"deleted": count})

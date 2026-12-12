@@ -51,7 +51,9 @@ def get_visible_project(user, project_id, *, for_update: bool = False) -> Projec
 
 def ensure_can_write(user, project: Project) -> None:
     """ADMIN : tout. COMMERCIAL : ses projets (déjà garanti par la visibilité). DG : rien."""
-    if user.role == Role.ADMIN or (user.role == Role.COMMERCIAL and project.owner_id in accessible_owner_ids(user, write=True)):
+    if user.role == Role.ADMIN or (
+        user.role == Role.COMMERCIAL and project.owner_id in accessible_owner_ids(user, write=True)
+    ):
         return
     raise AppError(403, "FORBIDDEN", "Accès refusé")
 
@@ -158,7 +160,7 @@ def _tva_rate() -> Decimal:
     row = Setting.objects.filter(pk="tva_rate").first()
     try:
         rate = Decimal(str(row.value)) if row is not None else Decimal(0)
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         return Decimal(0)
     return rate if Decimal(0) <= rate <= _HUNDRED else Decimal(0)
 
@@ -259,7 +261,9 @@ def save_simulation(project_id, data: dict, *, user, request) -> Simulation:
                 "total_gross": float(total_gross),
                 "total_net": float(total_net),
                 "tva_rate": float(tva),
-                "budget_usage_pct": float(_money(total_net / budget * _HUNDRED)) if budget else None,
+                "budget_usage_pct": float(_money(total_net / budget * _HUNDRED))
+                if budget
+                else None,
             },
             total_ht=total_net,
             total_ttc=_money(total_net * (_HUNDRED + tva) / _HUNDRED),

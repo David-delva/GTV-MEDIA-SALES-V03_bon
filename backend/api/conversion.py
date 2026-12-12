@@ -32,14 +32,14 @@ QS = QuoteRequest.Status
 def _parse_date(value) -> date | None:
     try:
         return date.fromisoformat(value) if value else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
 def _parse_amount(value) -> Decimal | None:
     try:
         amount = Decimal(str(value)) if value not in (None, "") else None
-    except (InvalidOperation, ValueError):
+    except InvalidOperation, ValueError:
         return None
     return amount if amount is None or amount >= 0 else None
 
@@ -74,14 +74,16 @@ def _resolve_client(qr: QuoteRequest, client_id) -> tuple[Client, bool]:
 
 # Refus de l'invitation -> code renvoyé au commercial (la transformation, elle, aboutit).
 _INVITE_REFUSALS = {
-    "ALREADY_MEMBER": "member",                 # c'est déjà le compte de cette entreprise
-    "PORTAL_USER_DISABLED": "disabled",         # personne désactivée
+    "ALREADY_MEMBER": "member",  # c'est déjà le compte de cette entreprise
+    "PORTAL_USER_DISABLED": "disabled",  # personne désactivée
     "CLIENT_HAS_ACCOUNT": "company_has_account",  # l'entreprise a déjà un autre compte
     "EMAIL_USED_ELSEWHERE": "email_elsewhere",  # l'adresse est le compte d'une autre entreprise
 }
 
 
-def invite_requester(client: Client, email: str | None, full_name: str, *, user, request) -> tuple[str, str | None]:
+def invite_requester(
+    client: Client, email: str | None, full_name: str, *, user, request
+) -> tuple[str, str | None]:
     """Ouvre l'espace client au demandeur (une entreprise = un compte, une adresse = une entreprise).
     Retourne ``(code, alerte pour le commercial)`` : ``invited`` (e-mail envoyé), ``none`` (pas
     d'e-mail) ou l'un des refus de ``_INVITE_REFUSALS``."""
@@ -104,8 +106,11 @@ def convert_visitor_request(reference: str, data: dict, *, user, request) -> tup
     """Retourne ``(projet, nombre de lignes du plan ignorées)``. ``projet.requester_access`` et
     ``projet.requester_warning`` portent le résultat de l'invitation du demandeur (``invite_requester``)."""
     qr = get_object_or_404(
-        QuoteRequest.objects.select_for_update(of=("self",)).select_related("advertiser", "contact"),
-        reference=reference, deleted_at__isnull=True,
+        QuoteRequest.objects.select_for_update(of=("self",)).select_related(
+            "advertiser", "contact"
+        ),
+        reference=reference,
+        deleted_at__isnull=True,
     )
     if qr.project_id:
         raise AppError(409, "ALREADY_CONVERTED", "Cette demande a déjà été transformée en projet.")
@@ -114,8 +119,13 @@ def convert_visitor_request(reference: str, data: dict, *, user, request) -> tup
 
     client, created = _resolve_client(qr, data.get("client_id"))
     # complète la fiche existante sans écraser ce que GTV a déjà saisi
-    for field, value in (("email", qr.contact.email), ("phone", qr.contact.phone), ("city", qr.advertiser.city),
-                         ("tax_id", qr.advertiser.tax_id), ("full_name", qr.contact.full_name)):
+    for field, value in (
+        ("email", qr.contact.email),
+        ("phone", qr.contact.phone),
+        ("city", qr.advertiser.city),
+        ("tax_id", qr.advertiser.tax_id),
+        ("full_name", qr.contact.full_name),
+    ):
         if value and not getattr(client, field):
             setattr(client, field, value)
     client.save()
@@ -155,17 +165,40 @@ def convert_visitor_request(reference: str, data: dict, *, user, request) -> tup
         if key not in rate_lines or int(item.get("quantity") or 0) < 1:
             skipped += 1
             continue
-        lines.append({"format_id": key[0], "daypart": key[1], "channel": key[2],
-                      "quantity": int(item["quantity"]), "discount_pct": Decimal(0), "is_locked": False})
+        lines.append(
+            {
+                "format_id": key[0],
+                "daypart": key[1],
+                "channel": key[2],
+                "quantity": int(item["quantity"]),
+                "discount_pct": Decimal(0),
+                "is_locked": False,
+            }
+        )
     if lines:
-        save_simulation(project.id, {"lines": lines, "label": f"Plan du visiteur ({qr.reference})"},
-                        user=user, request=request)
+        save_simulation(
+            project.id,
+            {"lines": lines, "label": f"Plan du visiteur ({qr.reference})"},
+            user=user,
+            request=request,
+        )
     project.requester_access, project.requester_warning = invite_requester(
-        client, qr.contact.email, qr.contact.full_name, user=user, request=request)
+        client, qr.contact.email, qr.contact.full_name, user=user, request=request
+    )
     write_audit(
-        "VISITOR_REQUEST_CONVERTED", entity="quote_request", entity_id=qr.id, user=user, request=request,
-        after={"reference": qr.reference, "project": project.reference, "client": client.name,
-               "client_created": created, "plan_lines": len(lines), "skipped": skipped,
-               "requester_access": project.requester_access},
+        "VISITOR_REQUEST_CONVERTED",
+        entity="quote_request",
+        entity_id=qr.id,
+        user=user,
+        request=request,
+        after={
+            "reference": qr.reference,
+            "project": project.reference,
+            "client": client.name,
+            "client_created": created,
+            "plan_lines": len(lines),
+            "skipped": skipped,
+            "requester_access": project.requester_access,
+        },
     )
     return project, skipped

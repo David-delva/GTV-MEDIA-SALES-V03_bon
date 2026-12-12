@@ -71,17 +71,26 @@ DEMO_CANDIDATE = ScoringCandidate(
 CAMPAIGN_DURATION = 44  # jours entre le 01/06 et le 15/07
 
 
-def score(candidate=DEMO_CANDIDATE, brief=DEMO_BRIEF, weight_set=DEMO_WEIGHT_SET, duration=CAMPAIGN_DURATION):
+def score(
+    candidate=DEMO_CANDIDATE,
+    brief=DEMO_BRIEF,
+    weight_set=DEMO_WEIGHT_SET,
+    duration=CAMPAIGN_DURATION,
+):
     return score_campaign_option_full(candidate, brief, weight_set, duration)
 
 
 # ── apply_elimination_filters ────────────────────────────────────────────────
 class TestEliminationFilters:
     def test_passe_un_candidat_valide(self):
-        assert apply_elimination_filters(DEMO_CANDIDATE, DEMO_BRIEF, CAMPAIGN_DURATION).passed is True
+        assert (
+            apply_elimination_filters(DEMO_CANDIDATE, DEMO_BRIEF, CAMPAIGN_DURATION).passed is True
+        )
 
     def test_elimine_un_format_non_publie(self):
-        result = apply_elimination_filters(replace(DEMO_CANDIDATE, is_published=False), DEMO_BRIEF, CAMPAIGN_DURATION)
+        result = apply_elimination_filters(
+            replace(DEMO_CANDIDATE, is_published=False), DEMO_BRIEF, CAMPAIGN_DURATION
+        )
         assert result.passed is False
         assert "non publié" in result.reason
 
@@ -95,7 +104,10 @@ class TestEliminationFilters:
     def test_message_du_budget_maximum_arrondi_comme_math_round(self):
         expensive = replace(DEMO_CANDIDATE, gross_price_unit=Decimal(1_000_000), min_order=10)
         result = apply_elimination_filters(expensive, DEMO_BRIEF, CAMPAIGN_DURATION)
-        assert result.reason == "Coût d'entrée (10000000 FCFA) dépasse le budget maximum (5500000 FCFA)"
+        assert (
+            result.reason
+            == "Coût d'entrée (10000000 FCFA) dépasse le budget maximum (5500000 FCFA)"
+        )
 
     def test_cout_dentree_egal_au_budget_maximum_passe(self):
         edge = replace(DEMO_CANDIDATE, gross_price_unit=Decimal(1_100_000), min_order=5)  # = 5,5 M
@@ -110,7 +122,9 @@ class TestEliminationFilters:
 
     @pytest.mark.parametrize("lead_time", [44, 60])
     def test_elimine_si_delai_de_livraison_pas_inferieur_a_la_duree(self, lead_time):
-        result = apply_elimination_filters(replace(DEMO_CANDIDATE, lead_time_days=lead_time), DEMO_BRIEF, CAMPAIGN_DURATION)
+        result = apply_elimination_filters(
+            replace(DEMO_CANDIDATE, lead_time_days=lead_time), DEMO_BRIEF, CAMPAIGN_DURATION
+        )
         assert result.passed is False
         assert f"({lead_time}j)" in result.reason
 
@@ -235,7 +249,9 @@ class TestScoreCampaignOptionFull:
         assert reasons[2] == "Affinité cible : indice 125 (base 100)"
 
     def test_poids_du_jeu_actif_jamais_codes_en_dur(self):
-        only_c1 = replace(DEMO_WEIGHT_SET, weights={"C1": 1, "C2": 0, "C3": 0, "C4": 0, "C5": 0, "C6": 0})
+        only_c1 = replace(
+            DEMO_WEIGHT_SET, weights={"C1": 1, "C2": 0, "C3": 0, "C4": 0, "C5": 0, "C6": 0}
+        )
         result = score(weight_set=only_c1)
         assert result.criteria_scores["C1"].weight == 1
         assert result.score == 100.0
@@ -282,9 +298,17 @@ class TestRecommend:
         out = recommend([], DEMO_BRIEF, DEMO_WEIGHT_SET, CAMPAIGN_DURATION)
         assert out.has_assouplissement is True
         message = out.assouplissement_message
-        assert message.startswith("Aucun format ne correspond exactement à vos critères. Vous pourriez : ")
-        assert "augmenter la flexibilité budgétaire à ±20% (budget actuel : 5\u202f000\u202f000 FCFA)" in message
-        assert "élargir la période de campagne" in message and "contacter directement la régie" in message
+        assert message.startswith(
+            "Aucun format ne correspond exactement à vos critères. Vous pourriez : "
+        )
+        assert (
+            "augmenter la flexibilité budgétaire à ±20% (budget actuel : 5\u202f000\u202f000 FCFA)"
+            in message
+        )
+        assert (
+            "élargir la période de campagne" in message
+            and "contacter directement la régie" in message
+        )
 
     def test_pas_de_suggestion_de_flexibilite_si_deja_a_20_pour_cent(self):
         brief = replace(DEMO_BRIEF, flexibility=Decimal("0.20"))
@@ -292,7 +316,9 @@ class TestRecommend:
         assert "flexibilité" not in message
 
     def test_classe_les_resultats_par_score_decroissant(self):
-        low_score = replace(DEMO_CANDIDATE, format_id="fmt-low", format_category="COMMUNIQUE", affinity_index=60)
+        low_score = replace(
+            DEMO_CANDIDATE, format_id="fmt-low", format_category="COMMUNIQUE", affinity_index=60
+        )
         out = recommend([DEMO_CANDIDATE, low_score], DEMO_BRIEF, DEMO_WEIGHT_SET, CAMPAIGN_DURATION)
         assert out.has_assouplissement is False
         assert out.results[0].score >= out.results[1].score
@@ -311,5 +337,7 @@ class TestRecommend:
         assert [r.format_id for r in out.results] == ["a", "b"]  # tri stable, comme Array.sort
 
     def test_accepte_un_generateur(self):
-        out = recommend((c for c in [DEMO_CANDIDATE]), DEMO_BRIEF, DEMO_WEIGHT_SET, CAMPAIGN_DURATION)
+        out = recommend(
+            (c for c in [DEMO_CANDIDATE]), DEMO_BRIEF, DEMO_WEIGHT_SET, CAMPAIGN_DURATION
+        )
         assert len(out.results) == 1

@@ -53,15 +53,19 @@ def portal_url() -> str:
 
 # ── visibilité ───────────────────────────────────────────────────────────────
 
+
 def expire_overdue_quotes() -> int:
     """Passe à EXPIRED les devis envoyés dont la date de validité est dépassée."""
-    return Quote.objects.filter(status=S.SENT, valid_until__lt=timezone.localdate()).update(status=S.EXPIRED)
+    return Quote.objects.filter(status=S.SENT, valid_until__lt=timezone.localdate()).update(
+        status=S.EXPIRED
+    )
 
 
 def official_quotes() -> QuerySet[Quote]:
     """Devis officiels : ceux d'un projet et les devis créés directement pour un client."""
     return Quote.objects.filter(
-        Q(project__isnull=False) | Q(project__isnull=True, quote_request__isnull=True, client__isnull=False)
+        Q(project__isnull=False)
+        | Q(project__isnull=True, quote_request__isnull=True, client__isnull=False)
     )
 
 
@@ -108,12 +112,14 @@ def ensure_can_write_quote(user, quote: Quote) -> None:
     if quote.project_id:
         ensure_can_write(user, quote.project)
     elif user.role != Role.ADMIN and not (
-        user.role == Role.COMMERCIAL and quote.created_by_id in accessible_owner_ids(user, write=True)
+        user.role == Role.COMMERCIAL
+        and quote.created_by_id in accessible_owner_ids(user, write=True)
     ):
         raise AppError(403, "FORBIDDEN", "Accès refusé")
 
 
 # ── calculs ──────────────────────────────────────────────────────────────────
+
 
 def compute_totals(net_lines: list[Decimal], tva: Decimal) -> tuple[Decimal, Decimal, Decimal]:
     total_ht = money(sum(net_lines, Decimal(0)))
@@ -133,6 +139,7 @@ def refresh_totals(quote: Quote) -> None:
 
 # ── génération ───────────────────────────────────────────────────────────────
 
+
 @transaction.atomic
 def create_quote_from_project(project_id, *, user, request) -> Quote:
     project = get_visible_project(user, project_id, for_update=True)
@@ -140,7 +147,9 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
     if settings_store.forbidden_sector(project.client.sector):
         raise AppError(400, "FORBIDDEN_SECTOR", "Ce secteur d'activité n'est pas accepté.")
     if project.status not in (PS.SUBMITTED, PS.NEGOTIATION, PS.CLOSED_LOST):
-        raise AppError(409, "PROJECT_NOT_SUBMITTED", "Soumettez d'abord le projet pour générer un devis.")
+        raise AppError(
+            409, "PROJECT_NOT_SUBMITTED", "Soumettez d'abord le projet pour générer un devis."
+        )
     if project.quotes.filter(status=S.ACCEPTED).exists():
         raise AppError(409, "QUOTE_ALREADY_ACCEPTED", "Un devis de ce projet est déjà accepté.")
     simulation = project.simulations.order_by("-created_at").first()
@@ -152,14 +161,22 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
     for item in simulation.inputs["lines"]:
         rate_line = rate_lines.get((str(item["format_id"]), item["daypart"], item["channel"]))
         if rate_line is None:
-            raise AppError(409, "INVALID_SELECTION", "Le plan contient une option absente de la grille du projet.")
+            raise AppError(
+                409,
+                "INVALID_SELECTION",
+                "Le plan contient une option absente de la grille du projet.",
+            )
         discount = min(Decimal(str(item.get("discount_pct") or 0)), rate_line.discount_max_pct)
         quantity = int(item["quantity"])
-        prepared.append((rate_line, quantity, discount, line_total(rate_line.gross_price, quantity, discount)))
+        prepared.append(
+            (rate_line, quantity, discount, line_total(rate_line.gross_price, quantity, discount))
+        )
 
     tva = settings_store.tva_rate()
     total_ht, total_tva, total_ttc = compute_totals([p[3] for p in prepared], tva)
-    replaced = list(project.quotes.filter(status__in=(S.DRAFT, S.SENT)).values_list("reference", flat=True))
+    replaced = list(
+        project.quotes.filter(status__in=(S.DRAFT, S.SENT)).values_list("reference", flat=True)
+    )
     project.quotes.filter(status__in=(S.DRAFT, S.SENT)).update(status=S.REPLACED)
     version = (project.quotes.aggregate(v=Max("version"))["v"] or 0) + 1
     quote = Quote.objects.create(
@@ -189,31 +206,44 @@ def create_quote_from_project(project_id, *, user, request) -> Quote:
 
     asked = _requested_breaks(quote.quote_request)
 
-    QuoteLine.objects.bulk_create([
-        QuoteLine(
-            quote=quote,
-            **period(rate_line.daypart),
-            ad_break=asked.get((str(rate_line.format_id), rate_line.daypart, rate_line.channel)),
-            label=rate_line.format.label,
-            format=rate_line.format,
-            daypart=rate_line.daypart,
-            channel=rate_line.channel,
-            quantity=quantity,
-            unit_price_ht=rate_line.gross_price,
-            discount_pct=discount,
-            discount_max_pct=rate_line.discount_max_pct,
-            total_ht=total,
-            sort_order=index,
-        )
-        for index, (rate_line, quantity, discount, total) in enumerate(prepared)
-    ])
+    QuoteLine.objects.bulk_create(
+        [
+            QuoteLine(
+                quote=quote,
+                **period(rate_line.daypart),
+                ad_break=asked.get(
+                    (str(rate_line.format_id), rate_line.daypart, rate_line.channel)
+                ),
+                label=rate_line.format.label,
+                format=rate_line.format,
+                daypart=rate_line.daypart,
+                channel=rate_line.channel,
+                quantity=quantity,
+                unit_price_ht=rate_line.gross_price,
+                discount_pct=discount,
+                discount_max_pct=rate_line.discount_max_pct,
+                total_ht=total,
+                sort_order=index,
+            )
+            for index, (rate_line, quantity, discount, total) in enumerate(prepared)
+        ]
+    )
     if project.status == PS.CLOSED_LOST:
         project.status = PS.NEGOTIATION
         project.save(update_fields=["status", "updated_at"])
     write_audit(
-        "QUOTE_CREATED", entity="quote", entity_id=quote.id, user=user, request=request,
-        after={"reference": quote.reference, "project": project.reference, "version": version,
-               "total_ttc": str(total_ttc), "replaced": replaced},
+        "QUOTE_CREATED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
+        after={
+            "reference": quote.reference,
+            "project": project.reference,
+            "version": version,
+            "total_ttc": str(total_ttc),
+            "replaced": replaced,
+        },
     )
     return quote
 
@@ -222,8 +252,11 @@ def _requested_breaks(quote_request) -> dict:
     """Écrans demandés par le visiteur, repris sur le devis s'ils existent toujours."""
     if quote_request is None:
         return {}
-    wanted = {(item["format_id"], item["daypart"], item["channel"]): item["ad_break_id"]
-              for item in (quote_request.plan_snapshot or {}).get("plan", []) if item.get("ad_break_id")}
+    wanted = {
+        (item["format_id"], item["daypart"], item["channel"]): item["ad_break_id"]
+        for item in (quote_request.plan_snapshot or {}).get("plan", [])
+        if item.get("ad_break_id")
+    }
     rows = {str(r.pk): r for r in AdBreak.objects.filter(pk__in=wanted.values(), is_active=True)}
     return {key: rows[pk] for key, pk in wanted.items() if pk in rows}
 
@@ -244,33 +277,60 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
         if item.get("format_id"):
             if rate_lines is None:
                 rate_lines = _rate_lines_by_key(get_default_rate_card())
-            rate = rate_lines.get((str(item["format_id"]), item.get("daypart"), item.get("channel")))
+            rate = rate_lines.get(
+                (str(item["format_id"]), item.get("daypart"), item.get("channel"))
+            )
             if rate is None:
-                raise AppError(400, "INVALID_SELECTION", "Une ligne ne figure pas dans la grille tarifaire active.")
+                raise AppError(
+                    400,
+                    "INVALID_SELECTION",
+                    "Une ligne ne figure pas dans la grille tarifaire active.",
+                )
             if discount > rate.discount_max_pct:
-                raise AppError(400, "DISCOUNT_EXCEEDED",
-                               f"Remise de {discount} % supérieure au plafond de {rate.discount_max_pct} % "
-                               f"pour {rate.format.label}.")
-            line = {"label": rate.format.label, "format": rate.format, "daypart": rate.daypart,
-                    "channel": rate.channel, "unit_price_ht": rate.gross_price,
-                    "discount_max_pct": rate.discount_max_pct}
+                raise AppError(
+                    400,
+                    "DISCOUNT_EXCEEDED",
+                    f"Remise de {discount} % supérieure au plafond de {rate.discount_max_pct} % "
+                    f"pour {rate.format.label}.",
+                )
+            line = {
+                "label": rate.format.label,
+                "format": rate.format,
+                "daypart": rate.daypart,
+                "channel": rate.channel,
+                "unit_price_ht": rate.gross_price,
+                "discount_max_pct": rate.discount_max_pct,
+            }
         else:
-            max_discount = _HUNDRED if user.role == Role.ADMIN else settings_store.free_line_discount_max_pct()
+            max_discount = (
+                _HUNDRED if user.role == Role.ADMIN else settings_store.free_line_discount_max_pct()
+            )
             if discount > max_discount:
                 raise AppError(
                     400,
                     "DISCOUNT_EXCEEDED",
                     f"Remise de {discount} % supérieure au plafond de {max_discount} % pour une ligne libre.",
                 )
-            line = {"label": item["label"].strip(), "unit_price_ht": item["unit_price_ht"],
-                    "discount_max_pct": max_discount}
+            line = {
+                "label": item["label"].strip(),
+                "unit_price_ht": item["unit_price_ht"],
+                "discount_max_pct": max_discount,
+            }
         if item.get("ad_break_id"):
             line["ad_break"] = booking.resolve_break(
-                item["ad_break_id"], line.get("channel"), line.get("daypart"), line.get("format"))
-        booking.check_period(line.get("daypart"), item.get("start_date"), item.get("end_date"), line.get("ad_break"))
-        line.update(quantity=quantity, discount_pct=discount, sort_order=index,
-                    start_date=item.get("start_date"), end_date=item.get("end_date"),
-                    total_ht=line_total(line["unit_price_ht"], quantity, discount))
+                item["ad_break_id"], line.get("channel"), line.get("daypart"), line.get("format")
+            )
+        booking.check_period(
+            line.get("daypart"), item.get("start_date"), item.get("end_date"), line.get("ad_break")
+        )
+        line.update(
+            quantity=quantity,
+            discount_pct=discount,
+            sort_order=index,
+            start_date=item.get("start_date"),
+            end_date=item.get("end_date"),
+            total_ht=line_total(line["unit_price_ht"], quantity, discount),
+        )
         prepared.append(line)
 
     tva = data["tva_rate"] if data.get("tva_rate") is not None else settings_store.tva_rate()
@@ -285,15 +345,26 @@ def create_direct_quote(data: dict, *, user, request) -> Quote:
         total_tva=total_tva,
         total_ttc=total_ttc,
         currency=settings_store.currency(),
-        conditions=(data.get("conditions") or "").strip() or settings_store.text_setting("quote_conditions") or None,
+        conditions=(data.get("conditions") or "").strip()
+        or settings_store.text_setting("quote_conditions")
+        or None,
         validity_days=data.get("validity_days") or settings_store.quote_validity_days(),
         status=S.DRAFT,
         created_by=user,
     )
     QuoteLine.objects.bulk_create([QuoteLine(quote=quote, **line) for line in prepared])
     write_audit(
-        "QUOTE_CREATED", entity="quote", entity_id=quote.id, user=user, request=request,
-        after={"reference": quote.reference, "client": client.name, "total_ttc": str(total_ttc), "direct": True},
+        "QUOTE_CREATED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
+        after={
+            "reference": quote.reference,
+            "client": client.name,
+            "total_ttc": str(total_ttc),
+            "direct": True,
+        },
     )
     return quote
 
@@ -308,10 +379,16 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
     if quote.status not in EDITABLE:
-        raise AppError(409, "QUOTE_LOCKED", "Un devis accepté ou remplacé ne peut plus être modifié.")
+        raise AppError(
+            409, "QUOTE_LOCKED", "Un devis accepté ou remplacé ne peut plus être modifié."
+        )
     reopened = quote.status != S.DRAFT
-    before = {"total_ttc": str(quote.total_ttc), "tva_rate": str(quote.tva_rate), "conditions": quote.conditions,
-              "validity_days": quote.validity_days}
+    before = {
+        "total_ttc": str(quote.total_ttc),
+        "tva_rate": str(quote.tva_rate),
+        "conditions": quote.conditions,
+        "validity_days": quote.validity_days,
+    }
     if "tva_rate" in data:
         quote.tva_rate = data["tva_rate"]
     if "conditions" in data:
@@ -328,24 +405,45 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
             raise AppError(400, "EMPTY_QUOTE", "Un devis doit garder au moins une ligne.")
         for line_id, line in existing.items():
             if line_id not in wanted:
-                move_to_trash([line], kind=TrashItem.Kind.QUOTE_LINE,
-                              label=f"{line.label} — devis {quote.reference}", user=user)
+                move_to_trash(
+                    [line],
+                    kind=TrashItem.Kind.QUOTE_LINE,
+                    label=f"{line.label} — devis {quote.reference}",
+                    user=user,
+                )
                 continue
             item = wanted[line_id]
             if item["discount_pct"] > line.discount_max_pct:
-                raise AppError(400, "DISCOUNT_EXCEEDED",
-                               f"Remise de {item['discount_pct']} % supérieure au plafond de "
-                               f"{line.discount_max_pct} % pour {line.label}.")
+                raise AppError(
+                    400,
+                    "DISCOUNT_EXCEEDED",
+                    f"Remise de {item['discount_pct']} % supérieure au plafond de "
+                    f"{line.discount_max_pct} % pour {line.label}.",
+                )
             line.quantity = item["quantity"]
             line.discount_pct = item["discount_pct"]
             line.total_ht = line_total(line.unit_price_ht, line.quantity, line.discount_pct)
             line.start_date = item.get("start_date", line.start_date)
             line.end_date = item.get("end_date", line.end_date)
             if "ad_break_id" in item and item["ad_break_id"] != line.ad_break_id:
-                line.ad_break = (booking.resolve_break(item["ad_break_id"], line.channel, line.daypart, line.format)
-                                 if item["ad_break_id"] else None)
+                line.ad_break = (
+                    booking.resolve_break(
+                        item["ad_break_id"], line.channel, line.daypart, line.format
+                    )
+                    if item["ad_break_id"]
+                    else None
+                )
             booking.check_period(line.daypart, line.start_date, line.end_date, line.ad_break)
-            line.save(update_fields=["quantity", "discount_pct", "total_ht", "start_date", "end_date", "ad_break"])
+            line.save(
+                update_fields=[
+                    "quantity",
+                    "discount_pct",
+                    "total_ht",
+                    "start_date",
+                    "end_date",
+                    "ad_break",
+                ]
+            )
     refresh_totals(quote)
     _ensure_amount_fits(quote.total_ttc)
     fields = ["conditions", "validity_days", "tva_rate", "total_ht", "total_tva", "total_ttc"]
@@ -354,21 +452,38 @@ def update_draft_quote(quote_id, data: dict, *, user, request) -> Quote:
         quote.status = S.DRAFT
         quote.sent_at = quote.valid_until = quote.client_decision_at = quote.decided_via = None
         quote.decision_reason = None
-        fields += ["status", "sent_at", "valid_until", "client_decision_at", "decided_via", "decision_reason"]
+        fields += [
+            "status",
+            "sent_at",
+            "valid_until",
+            "client_decision_at",
+            "decided_via",
+            "decision_reason",
+        ]
         if quote.quote_request_id:
             QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
-                status=QuoteRequest.Status.DEVIS_EN_PREPARATION)
+                status=QuoteRequest.Status.DEVIS_EN_PREPARATION
+            )
     quote.save(update_fields=fields)
     write_audit(
-        "QUOTE_UPDATED", entity="quote", entity_id=quote.id, user=user, request=request,
+        "QUOTE_UPDATED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
         before=before,
-        after={"total_ttc": str(quote.total_ttc), "tva_rate": str(quote.tva_rate), "conditions": quote.conditions,
-               "validity_days": quote.validity_days},
+        after={
+            "total_ttc": str(quote.total_ttc),
+            "tva_rate": str(quote.tva_rate),
+            "conditions": quote.conditions,
+            "validity_days": quote.validity_days,
+        },
     )
     return quote
 
 
 # ── envoi et décision ────────────────────────────────────────────────────────
+
 
 def _document_path(obj) -> str:
     """Adresse du document dans l'espace client (la connexion y est exigée)."""
@@ -392,7 +507,9 @@ def _queue_document_email(template, recipient, payload, filename, builder, obj_m
         from portal.accounts import INVITE_HOURS, ensure_document_access
 
         obj = obj_model.objects.get(pk=obj_id)
-        owner = getattr(obj, "client", None) or obj.invoice.client  # un paiement passe par sa facture
+        owner = (
+            getattr(obj, "client", None) or obj.invoice.client
+        )  # un paiement passe par sa facture
         return {
             "portal_url": portal_url(),
             "document_url": f"{portal_url()}{_document_path(obj)}",
@@ -438,26 +555,47 @@ def send_quote(quote_id, *, user, request) -> tuple[Quote, bool]:
         project.status = PS.NEGOTIATION
         project.save(update_fields=["status", "updated_at"])
     if quote.quote_request_id:
-        QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.DEVIS_ENVOYE)
+        QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
+            status=QuoteRequest.Status.DEVIS_ENVOYE
+        )
     # Devis issu d'une demande : il va à la personne qui l'a faite, à son nom.
     contact = quote.quote_request.contact if quote.quote_request_id else None
     recipient = quote_recipient(quote)
     emailed = bool(recipient)
     if emailed:
         _queue_document_email(
-            notifications.QUOTE_SENT, recipient,
-            {"company": quote.client.name, "full_name": contact.full_name if contact else "", "reference": quote.reference, "total_ttc": str(quote.total_ttc),
-             "valid_until_label": pdf.fdate(quote.valid_until)},
-            f"{quote.reference}.pdf", pdf.quote_pdf, Quote, quote.id,
+            notifications.QUOTE_SENT,
+            recipient,
+            {
+                "company": quote.client.name,
+                "full_name": contact.full_name if contact else "",
+                "reference": quote.reference,
+                "total_ttc": str(quote.total_ttc),
+                "valid_until_label": pdf.fdate(quote.valid_until),
+            },
+            f"{quote.reference}.pdf",
+            pdf.quote_pdf,
+            Quote,
+            quote.id,
         )
     write_audit(
-        "QUOTE_SENT", entity="quote", entity_id=quote.id, user=user, request=request,
-        after={"reference": quote.reference, "valid_until": quote.valid_until.isoformat(), "emailed": emailed},
+        "QUOTE_SENT",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
+        after={
+            "reference": quote.reference,
+            "valid_until": quote.valid_until.isoformat(),
+            "emailed": emailed,
+        },
     )
     return quote, emailed
 
 
-def apply_decision(quote: Quote, decision: str, reason: str | None, *, via: str, user=None, request=None) -> Quote:
+def apply_decision(
+    quote: Quote, decision: str, reason: str | None, *, via: str, user=None, request=None
+) -> Quote:
     """Décision du client sur un devis verrouillé (``select_for_update``) par l'appelant."""
     if quote.status == S.SENT and quote.valid_until and quote.valid_until < timezone.localdate():
         quote.status = S.EXPIRED
@@ -476,7 +614,9 @@ def apply_decision(quote: Quote, decision: str, reason: str | None, *, via: str,
     quote.decided_via = via
     quote.save(update_fields=["status", "client_decision_at", "decision_reason", "decided_via"])
 
-    project = Project.objects.select_for_update().get(pk=quote.project_id) if quote.project_id else None
+    project = (
+        Project.objects.select_for_update().get(pk=quote.project_id) if quote.project_id else None
+    )
     if project:
         project.status = PS.CLOSED_WON if accepted else PS.CLOSED_LOST
         project.save(update_fields=["status", "updated_at"])
@@ -485,16 +625,24 @@ def apply_decision(quote: Quote, decision: str, reason: str | None, *, via: str,
             status=QuoteRequest.Status.ACCEPTE if accepted else QuoteRequest.Status.REFUSE
         )
     write_audit(
-        "QUOTE_ACCEPTED" if accepted else "QUOTE_REFUSED", entity="quote", entity_id=quote.id,
-        user=user, request=request,
+        "QUOTE_ACCEPTED" if accepted else "QUOTE_REFUSED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
         after={"reference": quote.reference, "via": via, "reason": quote.decision_reason},
     )
     owner = project.owner if project else quote.created_by
     if via == Quote.DecidedVia.PORTAL and owner and owner.email:
         notification = notifications.queue_notification(
-            notifications.STAFF_QUOTE_DECISION, owner.email,
-            {"company": quote.client.name, "reference": quote.reference,
-             "decision": quote.status, "reason": quote.decision_reason},
+            notifications.STAFF_QUOTE_DECISION,
+            owner.email,
+            {
+                "company": quote.client.name,
+                "reference": quote.reference,
+                "decision": quote.status,
+                "reason": quote.decision_reason,
+            },
         )
         transaction.on_commit(lambda: notifications.deliver_in_background(notification.pk))
     return quote
@@ -504,7 +652,9 @@ def apply_decision(quote: Quote, decision: str, reason: str | None, *, via: str,
 def staff_decide(quote_id, decision: str, reason: str | None, *, user, request) -> Quote:
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
-    return apply_decision(quote, decision, reason, via=Quote.DecidedVia.STAFF, user=user, request=request)
+    return apply_decision(
+        quote, decision, reason, via=Quote.DecidedVia.STAFF, user=user, request=request
+    )
 
 
 @transaction.atomic
@@ -527,20 +677,34 @@ def schedule_order(quote_id, lines: list[dict], *, user, request) -> Quote:
         if (start, end, break_id) == old:
             continue
         if break_id != line.ad_break_id:
-            line.ad_break = (booking.resolve_break(break_id, line.channel, line.daypart, line.format)
-                             if break_id else None)
+            line.ad_break = (
+                booking.resolve_break(break_id, line.channel, line.daypart, line.format)
+                if break_id
+                else None
+            )
         if line.ad_break_id and not start:
             raise AppError(400, "INVALID_PERIOD", "Un horaire exige les dates de diffusion.")
         line.start_date, line.end_date = start, end
         booking.check_period(line.daypart, start, end, line.ad_break)
         line.save(update_fields=["start_date", "end_date", "ad_break"])
-        before.append({"line": line.label, "start": str(old[0]), "end": str(old[1]), "ad_break": str(old[2])})
-        after.append({"line": line.label, "start": str(start), "end": str(end), "ad_break": str(break_id)})
+        before.append(
+            {"line": line.label, "start": str(old[0]), "end": str(old[1]), "ad_break": str(old[2])}
+        )
+        after.append(
+            {"line": line.label, "start": str(start), "end": str(end), "ad_break": str(break_id)}
+        )
     if not after:
         return quote
     booking.ensure_available(quote)  # une erreur annule toute la programmation
-    write_audit("ORDER_SCHEDULED", entity="quote", entity_id=quote.id, user=user, request=request,
-                before={"lines": before}, after={"reference": quote.reference, "lines": after})
+    write_audit(
+        "ORDER_SCHEDULED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
+        before={"lines": before},
+        after={"reference": quote.reference, "lines": after},
+    )
     return quote
 
 
@@ -549,26 +713,39 @@ def cancel_locked_order(quote: Quote, reason: str, *, user, request) -> Quote:
     if quote.status != S.ACCEPTED:
         raise AppError(409, "NOT_AN_ORDER", "Seule une commande (devis accepté) peut être annulée.")
     if quote.invoices.filter(kind="INVOICE").exclude(status="CANCELLED").exists():
-        raise AppError(409, "INVOICE_EXISTS", "Cette commande a une facture en cours : annulez-la d'abord par "
-                       "un avoir.")
+        raise AppError(
+            409,
+            "INVOICE_EXISTS",
+            "Cette commande a une facture en cours : annulez-la d'abord par un avoir.",
+        )
     quote.status = S.CANCELLED
     quote.cancelled_at = timezone.now()
     quote.cancel_reason = reason.strip()
     quote.save(update_fields=["status", "cancelled_at", "cancel_reason"])
     if quote.project_id:
         Project.objects.filter(pk=quote.project_id, status=PS.CLOSED_WON).update(
-            status=PS.CLOSED_LOST, updated_at=timezone.now())
+            status=PS.CLOSED_LOST, updated_at=timezone.now()
+        )
     if quote.quote_request_id:
-        QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.REFUSE)
-    write_audit("ORDER_CANCELLED", entity="quote", entity_id=quote.id, user=user, request=request,
-                after={"reference": quote.reference, "reason": quote.cancel_reason})
+        QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
+            status=QuoteRequest.Status.REFUSE
+        )
+    write_audit(
+        "ORDER_CANCELLED",
+        entity="quote",
+        entity_id=quote.id,
+        user=user,
+        request=request,
+        after={"reference": quote.reference, "reason": quote.cancel_reason},
+    )
     return quote
 
 
 @transaction.atomic
 def cancel_order(quote_id, reason: str, *, user, request) -> Quote:
-    return cancel_locked_order(get_visible_quote(user, quote_id, for_update=True), reason, user=user,
-                               request=request)
+    return cancel_locked_order(
+        get_visible_quote(user, quote_id, for_update=True), reason, user=user, request=request
+    )
 
 
 @transaction.atomic
@@ -578,37 +755,67 @@ def delete_quote(quote_id, *, user, request) -> None:
     quote = get_visible_quote(user, quote_id, for_update=True)
     ensure_can_write_quote(user, quote)
     if quote.status in (S.ACCEPTED, S.CANCELLED) or quote.invoices.exists():
-        raise AppError(409, "QUOTE_LOCKED", "Un devis accepté, annulé ou facturé ne peut pas être supprimé.")
+        raise AppError(
+            409, "QUOTE_LOCKED", "Un devis accepté, annulé ou facturé ne peut pas être supprimé."
+        )
     if quote.status == S.REPLACED:
-        raise AppError(409, "QUOTE_LOCKED", "Une version remplacée est conservée dans l'historique du projet.")
-    snapshot = {"reference": quote.reference, "status": quote.status, "total_ttc": str(quote.total_ttc),
-                "client": quote.client.name if quote.client_id else None}
+        raise AppError(
+            409, "QUOTE_LOCKED", "Une version remplacée est conservée dans l'historique du projet."
+        )
+    snapshot = {
+        "reference": quote.reference,
+        "status": quote.status,
+        "total_ttc": str(quote.total_ttc),
+        "client": quote.client.name if quote.client_id else None,
+    }
     request_id, project = quote.quote_request_id, quote.project
     quote_id_value = quote.id
     label = f"{quote.reference} — {snapshot['client'] or quote.title}"
-    item = move_to_trash([quote, *quote.lines.all()], kind=TrashItem.Kind.QUOTE, label=label, user=user)
+    item = move_to_trash(
+        [quote, *quote.lines.all()], kind=TrashItem.Kind.QUOTE, label=label, user=user
+    )
     changes = {}
     if request_id:
-        request_row = QuoteRequest.objects.filter(pk=request_id, status__in=(
-            QuoteRequest.Status.DEVIS_EN_PREPARATION, QuoteRequest.Status.DEVIS_ENVOYE,
-            QuoteRequest.Status.AJUSTEMENT_DEMANDE)).first()
+        request_row = QuoteRequest.objects.filter(
+            pk=request_id,
+            status__in=(
+                QuoteRequest.Status.DEVIS_EN_PREPARATION,
+                QuoteRequest.Status.DEVIS_ENVOYE,
+                QuoteRequest.Status.AJUSTEMENT_DEMANDE,
+            ),
+        ).first()
         if request_row:
-            changes["request"] = {"before": request_row.status, "after": QuoteRequest.Status.EN_QUALIFICATION}
+            changes["request"] = {
+                "before": request_row.status,
+                "after": QuoteRequest.Status.EN_QUALIFICATION,
+            }
             request_row.status = QuoteRequest.Status.EN_QUALIFICATION
             request_row.save(update_fields=["status"])
-    if project and project.status == PS.NEGOTIATION and not project.quotes.exclude(status=S.REPLACED).exists():
+    if (
+        project
+        and project.status == PS.NEGOTIATION
+        and not project.quotes.exclude(status=S.REPLACED).exists()
+    ):
         changes["project"] = {"before": project.status, "after": PS.SUBMITTED}
         project.status = PS.SUBMITTED
         project.save(update_fields=["status", "updated_at"])
     if changes:
         item.extra = changes
         item.save(update_fields=["extra"])
-    write_audit("QUOTE_DELETED", entity="quote", entity_id=quote_id_value, user=user, request=request,
-                before=snapshot)
+    write_audit(
+        "QUOTE_DELETED",
+        entity="quote",
+        entity_id=quote_id_value,
+        user=user,
+        request=request,
+        before=snapshot,
+    )
 
 
 @transaction.atomic
-def create_quote_from_visitor_request(reference: str, data: dict, *, user, request) -> tuple[Quote, int]:
+def create_quote_from_visitor_request(
+    reference: str, data: dict, *, user, request
+) -> tuple[Quote, int]:
     """Demande visiteur → devis (brouillon) : fiche client, dossier interne et lignes du plan."""
     from api.conversion import convert_visitor_request  # import tardif : api importe quotes
 
@@ -619,9 +826,18 @@ def create_quote_from_visitor_request(reference: str, data: dict, *, user, reque
         quote = create_quote_from_project(project.id, user=user, request=request)
     except AppError as exc:
         if exc.code == "NO_PLAN":
-            raise AppError(409, "NO_PLAN", "Cette demande ne contient aucun format exploitable : "
-                           "ouvrez la commande pour composer le plan média.") from exc
+            raise AppError(
+                409,
+                "NO_PLAN",
+                "Cette demande ne contient aucun format exploitable : "
+                "ouvrez la commande pour composer le plan média.",
+            ) from exc
         raise
-    QuoteRequest.objects.filter(pk=quote.quote_request_id).update(status=QuoteRequest.Status.DEVIS_EN_PREPARATION)
-    quote.requester_access, quote.requester_warning = project.requester_access, project.requester_warning
+    QuoteRequest.objects.filter(pk=quote.quote_request_id).update(
+        status=QuoteRequest.Status.DEVIS_EN_PREPARATION
+    )
+    quote.requester_access, quote.requester_warning = (
+        project.requester_access,
+        project.requester_warning,
+    )
     return quote, skipped

@@ -13,7 +13,9 @@ from .errors import AppError
 from .models import TrashItem
 
 
-def move_to_trash(objects: list, *, kind: str, label: str, user, extra: dict | None = None) -> TrashItem:
+def move_to_trash(
+    objects: list, *, kind: str, label: str, user, extra: dict | None = None
+) -> TrashItem:
     """Archive ``objects`` (le parent en premier) puis les supprime, enfants d'abord."""
     with transaction.atomic():
         item = TrashItem.objects.create(
@@ -44,13 +46,19 @@ def zone_of(kind: str) -> tuple[str, str]:
     return ZONES.get(kind, ("other", "Autres"))
 
 
-def soft_delete_to_trash(obj, *, kind: str, label: str, user, extra: dict | None = None) -> TrashItem:
+def soft_delete_to_trash(
+    obj, *, kind: str, label: str, user, extra: dict | None = None
+) -> TrashItem:
     """Pour une donnée liée à d'autres (clés protégées) : elle reste en base, masquée par
     ``deleted_at``, et la corbeille garde seulement la trace permettant de la restaurer."""
     with transaction.atomic():
         obj.soft_delete()
         return TrashItem.objects.create(
-            kind=kind, label=label[:255], object_id=obj.pk, data="", extra={**(extra or {}), "soft": True},
+            kind=kind,
+            label=label[:255],
+            object_id=obj.pk,
+            data="",
+            extra={**(extra or {}), "soft": True},
             deleted_by=user if getattr(user, "pk", None) else None,
         )
 
@@ -67,7 +75,7 @@ def purge(item: TrashItem) -> None:
                 try:
                     with transaction.atomic():
                         row.delete()
-                except (ProtectedError, IntegrityError):
+                except ProtectedError, IntegrityError:
                     pass  # devis, messages ou rendez-vous rattachés : la demande reste archivée
         item.delete()
 
@@ -85,7 +93,9 @@ def restore(item: TrashItem) -> None:
     if item.extra.get("soft"):
         from quotes.models import QuoteRequest
 
-        updated = QuoteRequest.objects.filter(pk=item.object_id, deleted_at__isnull=False).update(deleted_at=None)
+        updated = QuoteRequest.objects.filter(pk=item.object_id, deleted_at__isnull=False).update(
+            deleted_at=None
+        )
         if not updated:
             raise _conflict()
         item.delete()
@@ -98,7 +108,9 @@ def restore(item: TrashItem) -> None:
                 raise _conflict()
             after = before_save(item, restored) if before_save else None
             for entry in serializers.deserialize("xml", item.data):
-                obj = next(o for o in restored if o.pk == entry.object.pk and type(o) is type(entry.object))
+                obj = next(
+                    o for o in restored if o.pk == entry.object.pk and type(o) is type(entry.object)
+                )
                 entry.object = obj
                 entry.save()
             connection.check_constraints()  # clés étrangères différées : erreur ici plutôt qu'au commit
@@ -127,9 +139,12 @@ def _restore_quote(item: TrashItem, objects: list):
         siblings = Quote.objects.filter(**{field: owner_id})
         if siblings.filter(version=quote.version).exists():
             quote.version = siblings.aggregate(v=Max("version"))["v"] + 1
-        if quote.status in (Quote.Status.DRAFT, Quote.Status.SENT) and siblings.filter(
-            status__in=(Quote.Status.DRAFT, Quote.Status.SENT, Quote.Status.ACCEPTED)
-        ).exists():
+        if (
+            quote.status in (Quote.Status.DRAFT, Quote.Status.SENT)
+            and siblings.filter(
+                status__in=(Quote.Status.DRAFT, Quote.Status.SENT, Quote.Status.ACCEPTED)
+            ).exists()
+        ):
             quote.status = Quote.Status.REPLACED
 
     def after():
@@ -172,8 +187,11 @@ def _restore_quote_line(item: TrashItem, objects: list):
 
     quote = Quote.objects.select_for_update().filter(pk=objects[0].quote_id).first()
     if quote is None or quote.status != Quote.Status.DRAFT:
-        raise AppError(409, "RESTORE_CONFLICT",
-                       "Restauration impossible : le devis de cette ligne n'existe plus ou n'est plus un brouillon.")
+        raise AppError(
+            409,
+            "RESTORE_CONFLICT",
+            "Restauration impossible : le devis de cette ligne n'existe plus ou n'est plus un brouillon.",
+        )
 
     def after():
         refresh_totals(quote)

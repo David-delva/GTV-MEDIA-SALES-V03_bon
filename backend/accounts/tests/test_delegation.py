@@ -21,11 +21,23 @@ def ctx():
         u.set_password(PASSWORD)
         u.save()
     project = create_project(alice, create_rate_card(admin))
-    return {"alice": alice, "bob": bob, "project": project, "a": client_for(alice), "b": client_for(bob)}
+    return {
+        "alice": alice,
+        "bob": bob,
+        "project": project,
+        "a": client_for(alice),
+        "b": client_for(bob),
+    }
 
 
 def _grant(ctx, **over):
-    body = {"delegateId": str(ctx["bob"].id), "durationHours": 4, "canWrite": False, "password": PASSWORD, **over}
+    body = {
+        "delegateId": str(ctx["bob"].id),
+        "durationHours": 4,
+        "canWrite": False,
+        "password": PASSWORD,
+        **over,
+    }
     return ctx["a"].post("/api/delegations", body, format="json")
 
 
@@ -43,12 +55,19 @@ def test_partage_en_lecture_seule_par_defaut(ctx):
     assert _grant(ctx).status_code == 201
     assert _bob_sees(ctx)
     assert ctx["b"].get(f"/api/projects/{ctx['project'].id}").status_code == 200
-    assert ctx["b"].patch(f"/api/projects/{ctx['project'].id}", {"title": "Piraté"}, format="json").status_code == 403
+    assert (
+        ctx["b"]
+        .patch(f"/api/projects/{ctx['project'].id}", {"title": "Piraté"}, format="json")
+        .status_code
+        == 403
+    )
 
 
 def test_partage_avec_droit_de_modification(ctx):
     assert _grant(ctx, canWrite=True).status_code == 201
-    r = ctx["b"].patch(f"/api/projects/{ctx['project'].id}", {"title": "Titre partagé"}, format="json")
+    r = ctx["b"].patch(
+        f"/api/projects/{ctx['project'].id}", {"title": "Titre partagé"}, format="json"
+    )
     assert r.status_code == 200, r.content
 
 
@@ -79,10 +98,19 @@ def test_le_collegue_peut_renoncer_mais_pas_un_tiers(ctx):
 def test_la_delegation_n_est_pas_transitive(ctx):
     carol = create_user(Role.COMMERCIAL)
     _grant(ctx)  # Alice -> Bob
-    body = {"delegateId": str(carol.id), "durationHours": 4, "canWrite": False, "password": PASSWORD}
-    assert ctx["b"].post("/api/delegations", body, format="json").status_code == 201  # Bob partage SES dossiers
+    body = {
+        "delegateId": str(carol.id),
+        "durationHours": 4,
+        "canWrite": False,
+        "password": PASSWORD,
+    }
+    assert (
+        ctx["b"].post("/api/delegations", body, format="json").status_code == 201
+    )  # Bob partage SES dossiers
     carol_api = client_for(carol)
-    assert str(ctx["project"].id) not in [p["id"] for p in carol_api.get("/api/projects").json()["data"]]
+    assert str(ctx["project"].id) not in [
+        p["id"] for p in carol_api.get("/api/projects").json()["data"]
+    ]
 
 
 def test_limites_et_audit(ctx):

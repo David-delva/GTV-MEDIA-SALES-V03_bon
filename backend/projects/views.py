@@ -79,10 +79,13 @@ class ProjectListCreateView(APIView):
         if "ownerId" in params:  # sans effet de plus pour un COMMERCIAL : déjà limité aux siens
             qs = qs.filter(owner_id=params["ownerId"])
         if params.get("q"):
-            qs = qs.filter(
-                Q(title__icontains=params["q"]) | Q(reference__icontains=params["q"])
+            qs = qs.filter(Q(title__icontains=params["q"]) | Q(reference__icontains=params["q"]))
+        qs = qs.prefetch_related(
+            Prefetch(
+                "quotes",
+                queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices"),
             )
-        qs = qs.prefetch_related(Prefetch("quotes", queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices")))
+        )
         return Response(ProjectSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -119,7 +122,12 @@ class ProjectDetailView(APIView):
         project = get_visible_project(user, project_id)
         return (
             visible_projects(user)
-            .prefetch_related(Prefetch("quotes", queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices")))
+            .prefetch_related(
+                Prefetch(
+                    "quotes",
+                    queryset=Quote.objects.filter(status="ACCEPTED").prefetch_related("invoices"),
+                )
+            )
             .get(pk=project.pk)
         )
 

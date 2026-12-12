@@ -30,7 +30,9 @@ from typing import Any, Literal
 
 from core.numeric import Number, js_round_decimal, to_decimal
 
-SimulationFlag = Literal["AUDIENCE_NON_COMMUNIQUEE", "COEF_TRANCHE_ABSENT", "COEF_SAISONNALITE_ABSENT"]
+SimulationFlag = Literal[
+    "AUDIENCE_NON_COMMUNIQUEE", "COEF_TRANCHE_ABSENT", "COEF_SAISONNALITE_ABSENT"
+]
 BudgetStatus = Literal["within", "over_soft", "over_hard"]  # ≤ 100 % / 100–110 % / > 110 %
 
 DISCLAIMER = "Estimation indicative non contractuelle, soumise à validation de la régie GTV."
@@ -75,7 +77,13 @@ class LineReferenceData:
     part_audience_pct: Decimal | None = None  # part d'audience % pour le GRP
 
     def __post_init__(self) -> None:
-        for name in ("tarif_base", "coef_tranche", "coef_saisonnalite", "audience_absolue", "part_audience_pct"):
+        for name in (
+            "tarif_base",
+            "coef_tranche",
+            "coef_saisonnalite",
+            "audience_absolue",
+            "part_audience_pct",
+        ):
             object.__setattr__(self, name, to_decimal(getattr(self, name)))
 
 

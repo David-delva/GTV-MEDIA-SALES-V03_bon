@@ -78,10 +78,17 @@ def to_pdf(title: str, columns: list[str], rows: list[list]) -> bytes:
     width = page[0] - 2 * margin
     size = 8.5 if len(columns) <= 8 else 7 if len(columns) <= 12 else 5.5
     base = getSampleStyleSheet()["Normal"]
-    body = ParagraphStyle("cell", parent=base, fontName="Helvetica", fontSize=size, leading=size * 1.25)
+    body = ParagraphStyle(
+        "cell", parent=base, fontName="Helvetica", fontSize=size, leading=size * 1.25
+    )
     head = ParagraphStyle("head", parent=body, fontName="Helvetica-Bold", textColor=colors.white)
-    big = ParagraphStyle("big", parent=base, fontName="Helvetica-Bold", fontSize=14,
-                         textColor=colors.HexColor("#" + BLUE))
+    big = ParagraphStyle(
+        "big",
+        parent=base,
+        fontName="Helvetica-Bold",
+        fontSize=14,
+        textColor=colors.HexColor("#" + BLUE),
+    )
     weights = [
         min(max([len(str(name))] + [len(str(_clean(row[i]))) for row in rows[:300]]), 34) + 4
         for i, name in enumerate(columns)
@@ -90,21 +97,37 @@ def to_pdf(title: str, columns: list[str], rows: list[list]) -> bytes:
     data = [[Paragraph(_pdf_text(c), head) for c in columns]]
     data += [[Paragraph(_pdf_text(v), body) for v in row] for row in rows]
     table = Table(data, colWidths=widths, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#" + BLUE)),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-    ]))
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#" + BLUE)),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+            ]
+        )
+    )
     when = timezone.localtime().strftime("%d/%m/%Y à %H:%M")
     out = BytesIO()
-    SimpleDocTemplate(out, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=margin,
-                      bottomMargin=margin, title=title).build([
-        Paragraph(escape(title), big), Spacer(1, 2 * mm),
-        Paragraph(f"GTV Media Sales — {len(rows)} ligne(s) — édité le {when}", body), Spacer(1, 4 * mm), table,
-    ])
+    SimpleDocTemplate(
+        out,
+        pagesize=page,
+        leftMargin=margin,
+        rightMargin=margin,
+        topMargin=margin,
+        bottomMargin=margin,
+        title=title,
+    ).build(
+        [
+            Paragraph(escape(title), big),
+            Spacer(1, 2 * mm),
+            Paragraph(f"GTV Media Sales — {len(rows)} ligne(s) — édité le {when}", body),
+            Spacer(1, 4 * mm),
+            table,
+        ]
+    )
     return out.getvalue()
 
 
@@ -136,23 +159,35 @@ def read_xlsx(upload, aliases: dict[str, tuple[str, ...]]) -> list[tuple[int, di
         book = load_workbook(data, read_only=True, data_only=True)
         rows = book.worksheets[0].iter_rows(values_only=True)
         header = next(rows, None) or ()
-        known = {normalize(alias): field for field, names in aliases.items() for alias in (field, *names)}
+        known = {
+            normalize(alias): field for field, names in aliases.items() for alias in (field, *names)
+        }
         columns = {i: known[normalize(h)] for i, h in enumerate(header) if normalize(h) in known}
         if not columns:
             expected = ", ".join(names[0] for names in aliases.values())
-            raise AppError(400, "NO_KNOWN_COLUMN", f"Aucune colonne reconnue. En-têtes attendus : {expected}.")
+            raise AppError(
+                400, "NO_KNOWN_COLUMN", f"Aucune colonne reconnue. En-têtes attendus : {expected}."
+            )
         out = []
         for number, row in enumerate(rows, start=2):
-            item = {field: _cell_text(row[i]) for i, field in columns.items() if i < len(row) and _cell_text(row[i])}
+            item = {
+                field: _cell_text(row[i])
+                for i, field in columns.items()
+                if i < len(row) and _cell_text(row[i])
+            }
             if not item:
                 continue
             out.append((number, item))
             if len(out) > MAX_IMPORT_ROWS:
-                raise AppError(400, "TOO_MANY_ROWS", f"Au maximum {MAX_IMPORT_ROWS} lignes par fichier.")
+                raise AppError(
+                    400, "TOO_MANY_ROWS", f"Au maximum {MAX_IMPORT_ROWS} lignes par fichier."
+                )
     except AppError:
         raise
     except Exception as exc:  # fichier illisible, .xls ancien, archive corrompue…
-        raise AppError(400, "INVALID_FILE", "Fichier illisible : enregistrez-le au format Excel (.xlsx).") from exc
+        raise AppError(
+            400, "INVALID_FILE", "Fichier illisible : enregistrez-le au format Excel (.xlsx)."
+        ) from exc
     if not out:
         raise AppError(400, "EMPTY_FILE", "Le fichier ne contient aucune ligne de données.")
     return out

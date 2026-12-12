@@ -89,4 +89,6 @@ class SalesDashboardView(APIView):
                 owner_id = None
         period = request.query_params.get("period") or "12m"
         group = request.query_params.get("group") or "month"
-        return Response(build_dashboard(request.user, period=period, owner_id=owner_id, group=group))
+        return Response(
+            build_dashboard(request.user, period=period, owner_id=owner_id, group=group)
+        )

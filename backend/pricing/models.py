@@ -88,9 +88,7 @@ class DiscountRule(UUIDModel):
         VOLUME = "volume", "Volume"
         CONDITIONAL = "conditional", "Conditionnelle"
 
-    rate_card = models.ForeignKey(
-        RateCard, on_delete=models.CASCADE, related_name="discount_rules"
-    )
+    rate_card = models.ForeignKey(RateCard, on_delete=models.CASCADE, related_name="discount_rules")
     type = models.CharField(max_length=20, choices=Type.choices)
     threshold_qty = models.PositiveIntegerField(null=True, blank=True)
     rate_pct = models.DecimalField(max_digits=5, decimal_places=2)
@@ -119,9 +117,7 @@ class Coefficient(UUIDModel):
         SEASONALITY = "seasonality", "Saisonnalité"
         URGENCY = "urgency", "Urgence"
 
-    rate_card = models.ForeignKey(
-        RateCard, on_delete=models.CASCADE, related_name="coefficients"
-    )
+    rate_card = models.ForeignKey(RateCard, on_delete=models.CASCADE, related_name="coefficients")
     type = models.CharField(max_length=20, choices=Type.choices)
     key = models.CharField(max_length=50)  # ex. 'PRIME', '2025-12'
     value = models.DecimalField(max_digits=6, decimal_places=3)

@@ -29,7 +29,13 @@ def card():
 
 
 def _payload(fmt, **over):
-    return {"formatId": str(fmt.id), "daypart": "PRIME", "channel": "GABON 24", "grossPrice": 1000, **over}
+    return {
+        "formatId": str(fmt.id),
+        "daypart": "PRIME",
+        "channel": "GABON 24",
+        "grossPrice": 1000,
+        **over,
+    }
 
 
 def test_creer_modifier_supprimer_et_restaurer_un_assistant_sur_une_grille_brouillon(card):
@@ -96,8 +102,11 @@ def test_devis_supprime_puis_restaure_avec_ses_lignes(card):
 
     client = Client.objects.create(name="Client test")
     api = card["api"]
-    body = {"clientId": str(client.id), "subject": "Campagne",
-            "lines": [{"label": "Spot", "quantity": 2, "unitPriceHt": 1000}]}
+    body = {
+        "clientId": str(client.id),
+        "subject": "Campagne",
+        "lines": [{"label": "Spot", "quantity": 2, "unitPriceHt": 1000}],
+    }
     created = api.post("/api/quotes", body, format="json")
     assert created.status_code == 201, created.content
     quote = Quote.objects.get()
@@ -113,17 +122,26 @@ def test_devis_supprime_puis_restaure_avec_ses_lignes(card):
     assert restored.lines.count() == 1
 
 
-@pytest.mark.parametrize("contact, field", [
-    ({"fullName": "Awa Mba"}, "fullName"),
-    ({"fullName": "Awa Mbala 2"}, "fullName"),
-    ({"phone": "+2410102030"}, "phone"),
-    ({"phone": "01020304"}, "phone"),
-    ({"city": "Libreville 2"}, "city"),
-])
+@pytest.mark.parametrize(
+    "contact, field",
+    [
+        ({"fullName": "Awa Mba"}, "fullName"),
+        ({"fullName": "Awa Mbala 2"}, "fullName"),
+        ({"phone": "+2410102030"}, "phone"),
+        ({"phone": "01020304"}, "phone"),
+        ({"city": "Libreville 2"}, "city"),
+    ],
+)
 def test_regles_de_saisie_des_coordonnees(contact, field):
     payload = {
-        "brief": {"objective": "NOTORIETE"}, "selections": [],
-        "contact": {"companyName": "Studio 54", "fullName": "Awa Mbala", "email": "a@x.ga", **contact},
+        "brief": {"objective": "NOTORIETE"},
+        "selections": [],
+        "contact": {
+            "companyName": "Studio 54",
+            "fullName": "Awa Mbala",
+            "email": "a@x.ga",
+            **contact,
+        },
     }
     r = client_for().post("/api/public/quote-requests", payload, format="json")
     assert r.status_code == 400 and field in r.content.decode()
@@ -134,15 +152,23 @@ def test_ligne_retiree_d_un_devis_restauree_avec_les_totaux(card):
 
     client = Client.objects.create(name="Client test")
     api = card["api"]
-    body = {"clientId": str(client.id), "subject": "Campagne",
-            "lines": [{"label": "Spot", "quantity": 2, "unitPriceHt": 1000},
-                      {"label": "Habillage", "quantity": 1, "unitPriceHt": 500}]}
+    body = {
+        "clientId": str(client.id),
+        "subject": "Campagne",
+        "lines": [
+            {"label": "Spot", "quantity": 2, "unitPriceHt": 1000},
+            {"label": "Habillage", "quantity": 1, "unitPriceHt": 500},
+        ],
+    }
     api.post("/api/quotes", body, format="json")
     quote = Quote.objects.get()
     total = quote.total_ht
     kept = quote.lines.get(label="Spot")
-    r = api.patch(f"/api/quotes/{quote.id}",
-                  {"lines": [{"id": str(kept.id), "quantity": 2, "discountPct": 0}]}, format="json")
+    r = api.patch(
+        f"/api/quotes/{quote.id}",
+        {"lines": [{"id": str(kept.id), "quantity": 2, "discountPct": 0}]},
+        format="json",
+    )
     assert r.status_code == 200, r.content
     assert api.post(f"/api/trash/{TrashItem.objects.get().id}/restore").status_code == 200
     quote.refresh_from_db()

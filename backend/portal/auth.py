@@ -45,8 +45,13 @@ class PortalPrincipal:
     is_anonymous = False
     role = None  # aucun rôle GTV : HasRole() refuse toujours
 
-    def __init__(self, client: Client, preview: bool = False, user: PortalUser | None = None,
-                 session: PortalSession | None = None):
+    def __init__(
+        self,
+        client: Client,
+        preview: bool = False,
+        user: PortalUser | None = None,
+        session: PortalSession | None = None,
+    ):
         self.client = client
         self.preview = preview
         self.portal_user = user
@@ -92,16 +97,23 @@ def close_session(request) -> None:
 
 # ── étape de connexion en cours (entre le mot de passe et le code) ───────────
 
+
 def set_pending(request, user: PortalUser, step: str, next_url: str = "") -> None:
-    request.session[SESSION_PENDING] = {"user_id": str(user.id), "step": step,
-                                        "at": timezone.now().isoformat(), "next": next_url[:300]}
+    request.session[SESSION_PENDING] = {
+        "user_id": str(user.id),
+        "step": step,
+        "at": timezone.now().isoformat(),
+        "next": next_url[:300],
+    }
 
 
 def get_pending(request, step: str) -> tuple[PortalUser | None, str]:
     data = request.session.get(SESSION_PENDING) or {}
     try:
-        fresh = datetime.fromisoformat(data["at"]) > timezone.now() - timedelta(minutes=PENDING_MINUTES)
-    except (KeyError, TypeError, ValueError):
+        fresh = datetime.fromisoformat(data["at"]) > timezone.now() - timedelta(
+            minutes=PENDING_MINUTES
+        )
+    except KeyError, TypeError, ValueError:
         fresh = False
     if not fresh or data.get("step") != step:
         return None, ""
@@ -115,6 +127,7 @@ def clear_pending(request) -> None:
 
 # ── lecture de la session ────────────────────────────────────────────────────
 
+
 def _preview_client(request) -> Client | None:
     session = request.session
     client_id, expires = session.get(SESSION_CLIENT), session.get(SESSION_EXPIRES)
@@ -122,7 +135,7 @@ def _preview_client(request) -> Client | None:
         return None
     try:
         expired = datetime.fromisoformat(expires) <= timezone.now()
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         expired = True
     if expired:
         close_session(request)
@@ -140,14 +153,21 @@ def session_principal(request) -> PortalPrincipal | None:
     session_id = session.get(SESSION_ID)
     if not session_id:
         return None
-    row = (PortalSession.objects.select_related("user", "client")
-           .filter(pk=session_id, revoked_at__isnull=True).first())
+    row = (
+        PortalSession.objects.select_related("user", "client")
+        .filter(pk=session_id, revoked_at__isnull=True)
+        .first()
+    )
     now = timezone.now()
     valid = (
-        row is not None and row.user.is_active and row.client.is_active
+        row is not None
+        and row.user.is_active
+        and row.client.is_active
         and row.last_seen_at > now - timedelta(minutes=IDLE_MINUTES)
         and row.created_at > now - timedelta(hours=MAX_HOURS)
-        and PortalMembership.objects.filter(ACTIVE_MEMBERSHIP, user=row.user, client=row.client).exists()
+        and PortalMembership.objects.filter(
+            ACTIVE_MEMBERSHIP, user=row.user, client=row.client
+        ).exists()
     )
     if not valid:
         if row is not None and row.revoked_at is None:
@@ -167,7 +187,9 @@ class PortalAuthentication(BaseAuthentication):
         if principal is None:
             return None
         if principal.preview and request.method not in SAFE_METHODS:
-            raise PermissionDenied("Aperçu administrateur : l'espace client est en consultation seule.")
+            raise PermissionDenied(
+                "Aperçu administrateur : l'espace client est en consultation seule."
+            )
         enforce_csrf(request._request)
         return principal, None
 

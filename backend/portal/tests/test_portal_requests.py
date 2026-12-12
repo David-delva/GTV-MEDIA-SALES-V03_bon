@@ -25,7 +25,9 @@ def visitor_payload(ctx, company, name, email):
         "rateCardId": str(ctx["card"].id),
         "brief": {"objective": "NOTORIETE"},
         "contact": {"companyName": company, "fullName": name, "email": email},
-        "selections": [{"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 2}],
+        "selections": [
+            {"formatId": str(ctx["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 2}
+        ],
     }
 
 
@@ -41,7 +43,11 @@ def login_from(mail_body):
 def send_quote_for(ctx, reference, capture, mailoutbox, sent=None):
     """Demande -> devis -> envoi ; renvoie l'e-mail reçu (``sent`` reçoit la réponse de l'envoi)."""
     with capture(execute=True):
-        quote_id = ctx["api"].post(f"/api/visitor/quote-requests/{reference}/quote", {}).json()["data"]["quoteId"]
+        quote_id = (
+            ctx["api"]
+            .post(f"/api/visitor/quote-requests/{reference}/quote", {})
+            .json()["data"]["quoteId"]
+        )
     mailoutbox.clear()
     with capture(execute=True):
         r = ctx["api"].post(f"/api/quotes/{quote_id}/send", {})
@@ -57,14 +63,23 @@ def test_meme_email_autre_entreprise_devis_au_bon_nom_sans_second_compte(
     refs = []
     for company, name in (("Alpha", "Awa Mbala"), ("Bravo", "Boris Obame")):
         with django_capture_on_commit_callbacks(execute=True):
-            r = client_for().post("/api/public/quote-requests", visitor_payload(ctx, company, name, "a@x.ga"))
+            r = client_for().post(
+                "/api/public/quote-requests", visitor_payload(ctx, company, name, "a@x.ga")
+            )
         refs.append(r.json()["data"]["reference"])
     # Le visiteur ne crée pas de fiche : chaque demande est qualifiée séparément.
     assert Client.objects.count() == 0
     first, sent = send_quote_for(ctx, refs[0], django_capture_on_commit_callbacks, mailoutbox), {}
     mail = send_quote_for(ctx, refs[1], django_capture_on_commit_callbacks, mailoutbox, sent)
-    assert sorted(Client.objects.filter(email="a@x.ga").values_list("name", flat=True)) == ["Alpha", "Bravo"]
-    assert mail.to == ["a@x.ga"] and mail.body.startswith("Bonjour Boris Obame,") and "Alpha" not in mail.body
+    assert sorted(Client.objects.filter(email="a@x.ga").values_list("name", flat=True)) == [
+        "Alpha",
+        "Bravo",
+    ]
+    assert (
+        mail.to == ["a@x.ga"]
+        and mail.body.startswith("Bonjour Boris Obame,")
+        and "Alpha" not in mail.body
+    )
     # Lien vers le document (connexion exigée), jamais de connexion directe.
     assert re.search(r'<a href="http[^"]+/espace-client/devis/[\w-]+">', mail.alternatives[0][0])
     assert "/espace-client/connexion/" not in mail.body
@@ -75,11 +90,17 @@ def test_meme_email_autre_entreprise_devis_au_bon_nom_sans_second_compte(
     assert me["client"]["name"] == "Alpha"
 
 
-def test_demande_depuis_l_espace_client_puis_devis(ctx, django_capture_on_commit_callbacks, mailoutbox):
+def test_demande_depuis_l_espace_client_puis_devis(
+    ctx, django_capture_on_commit_callbacks, mailoutbox
+):
     with django_capture_on_commit_callbacks(execute=True):
-        r = client_for().post("/api/public/quote-requests", visitor_payload(ctx, "Alpha", "Awa Mbala", "a@x.ga"))
+        r = client_for().post(
+            "/api/public/quote-requests", visitor_payload(ctx, "Alpha", "Awa Mbala", "a@x.ga")
+        )
     # L'accès portail est délivré avec le devis, une fois la demande qualifiée.
-    mail = send_quote_for(ctx, r.json()["data"]["reference"], django_capture_on_commit_callbacks, mailoutbox)
+    mail = send_quote_for(
+        ctx, r.json()["data"]["reference"], django_capture_on_commit_callbacks, mailoutbox
+    )
     portal = login_from(mail.body)
     catalog = portal.get("/api/portal/catalog").json()["data"]
     assert catalog["rateCard"]["id"] == str(ctx["card"].id) and len(catalog["lines"]) == 2
@@ -93,7 +114,9 @@ def test_demande_depuis_l_espace_client_puis_devis(ctx, django_capture_on_commit
     assert (qr.advertiser.client.name, qr.contact.email) == ("Alpha", "a@x.ga")
     assert Client.objects.count() == 1
     assert reference in [x["reference"] for x in portal.get("/api/portal/requests").json()["data"]]
-    assert reference in [x["reference"] for x in ctx["api"].get("/api/visitor/quote-requests").json()["data"]]
+    assert reference in [
+        x["reference"] for x in ctx["api"].get("/api/visitor/quote-requests").json()["data"]
+    ]
     mail = send_quote_for(ctx, reference, django_capture_on_commit_callbacks, mailoutbox)
     assert mail.to == ["a@x.ga"]
 
@@ -110,7 +133,9 @@ def test_demande_d_un_collegue_porte_son_nom_et_son_email(ctx):
     from portal.models import PortalUser
     from portal.tests.helpers import portal_api
 
-    company = create_client("Beta", email="contact@beta.ga", full_name="Contact Fiche", phone="+24101000000")
+    company = create_client(
+        "Beta", email="contact@beta.ga", full_name="Contact Fiche", phone="+24101000000"
+    )
     member = portal_api(company, "collegue@beta.ga")
     member_user = PortalUser.objects.get(email="collegue@beta.ga")
     member_user.full_name, member_user.phone = "Chloé Collègue", "+24107000000"
@@ -119,5 +144,8 @@ def test_demande_d_un_collegue_porte_son_nom_et_son_email(ctx):
     assert r.status_code == 201, r.content
     qr = QuoteRequest.objects.get(reference=r.json()["data"]["reference"])
     assert (qr.contact.full_name, qr.contact.email, qr.contact.phone) == (
-        "Chloé Collègue", "collegue@beta.ga", "+24107000000")
+        "Chloé Collègue",
+        "collegue@beta.ga",
+        "+24107000000",
+    )
     assert qr.advertiser.client == company

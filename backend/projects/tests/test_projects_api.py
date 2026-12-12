@@ -38,7 +38,8 @@ def payload(ctx, **over):
 # ── création ─────────────────────────────────────────────────────────────────
 def test_creation_reference_grille_par_defaut_et_proprietaire(ctx):
     r = client_for(ctx["alice"]).post(
-        "/api/projects", payload(ctx, campaignStart="2026-12-01", campaignEnd="2026-12-31", budgetTarget=5000000)
+        "/api/projects",
+        payload(ctx, campaignStart="2026-12-01", campaignEnd="2026-12-31", budgetTarget=5000000),
     )
     assert r.status_code == 201
     p = Project.objects.get(pk=r.json()["data"]["id"])
@@ -50,7 +51,10 @@ def test_creation_reference_grille_par_defaut_et_proprietaire(ctx):
 
 def test_references_sequentielles(ctx):
     c = client_for(ctx["alice"])
-    refs = [Project.objects.get(pk=c.post("/api/projects", payload(ctx)).json()["data"]["id"]).reference for _ in range(3)]
+    refs = [
+        Project.objects.get(pk=c.post("/api/projects", payload(ctx)).json()["data"]["id"]).reference
+        for _ in range(3)
+    ]
     assert [r[-4:] for r in refs] == ["0001", "0002", "0003"]
 
 
@@ -79,8 +83,12 @@ def test_references_sans_collision_en_concurrence(ctx, transactional_db):
 
 @pytest.mark.parametrize(
     "over",
-    [{"title": ""}, {"budgetTarget": -5}, {"campaignStart": "2026-12-31", "campaignEnd": "2026-12-01"},
-     {"clientId": "00000000-0000-0000-0000-000000000000"}],
+    [
+        {"title": ""},
+        {"budgetTarget": -5},
+        {"campaignStart": "2026-12-31", "campaignEnd": "2026-12-01"},
+        {"clientId": "00000000-0000-0000-0000-000000000000"},
+    ],
 )
 def test_creation_validation(ctx, over):
     r = client_for(ctx["alice"]).post("/api/projects", payload(ctx, **over))
@@ -119,17 +127,29 @@ def test_visibilite_par_role(ctx):
 
 
 def test_dto_projet(ctx):
-    p = create_project(ctx["alice"], ctx["card"], ctx["client"], budget_target=1500000, campaign_start=date(2026, 12, 1))
+    p = create_project(
+        ctx["alice"],
+        ctx["card"],
+        ctx["client"],
+        budget_target=1500000,
+        campaign_start=date(2026, 12, 1),
+    )
     d = client_for(ctx["alice"]).get(f"/api/projects/{p.id}").json()["data"]
     assert d["id"] == str(p.id) and d["clientId"] == str(ctx["client"].id)
     assert d["rateCardId"] == str(ctx["card"].id) and d["budgetTarget"] == 1500000
-    assert d["campaignStart"] == "2026-12-01" and d["campaignEnd"] is None and d["scoringSnapshot"] is None
+    assert (
+        d["campaignStart"] == "2026-12-01"
+        and d["campaignEnd"] is None
+        and d["scoringSnapshot"] is None
+    )
     assert d["clientName"] == "ACME" and d["ownerId"] == str(ctx["alice"].id)
 
 
 def test_filtres_de_liste(ctx):
     other = create_client("Autre")
-    create_project(ctx["alice"], ctx["card"], ctx["client"], title="Lancement Noël", status="SUBMITTED")
+    create_project(
+        ctx["alice"], ctx["card"], ctx["client"], title="Lancement Noël", status="SUBMITTED"
+    )
     create_project(ctx["alice"], ctx["card"], other, title="Rentrée")
     create_project(ctx["bob"], ctx["card"], ctx["client"], title="Bob")
     get = lambda qs: client_for(ctx["admin"]).get(f"/api/projects?{qs}").json()["data"]  # noqa: E731
@@ -143,9 +163,16 @@ def test_filtres_de_liste(ctx):
 # ── statut ───────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize(
     "start,target,ok",
-    [("SUBMITTED", "NEGOTIATION", True), ("SUBMITTED", "CLOSED_WON", True), ("NEGOTIATION", "CLOSED_LOST", True),
-     ("DRAFT", "SUBMITTED", False), ("DRAFT", "CLOSED_WON", False), ("NEGOTIATION", "SUBMITTED", False),
-     ("CLOSED_WON", "NEGOTIATION", False), ("SUBMITTED", "DRAFT", False)],
+    [
+        ("SUBMITTED", "NEGOTIATION", True),
+        ("SUBMITTED", "CLOSED_WON", True),
+        ("NEGOTIATION", "CLOSED_LOST", True),
+        ("DRAFT", "SUBMITTED", False),
+        ("DRAFT", "CLOSED_WON", False),
+        ("NEGOTIATION", "SUBMITTED", False),
+        ("CLOSED_WON", "NEGOTIATION", False),
+        ("SUBMITTED", "DRAFT", False),
+    ],
 )
 def test_matrice_des_transitions(ctx, start, target, ok):
     p = create_project(ctx["alice"], ctx["card"], ctx["client"], status=start)
@@ -171,7 +198,8 @@ def test_statut_droits(ctx):
 
 # ── soumission ───────────────────────────────────────────────────────────────
 SNAPSHOT = {
-    "capturedAt": "2026-11-27T10:00:00Z", "budgetTarget": 5000000,
+    "capturedAt": "2026-11-27T10:00:00Z",
+    "budgetTarget": 5000000,
     "lines": [{"formatId": "abc", "isLocked": False, "scoring": {"missingCriteria": []}}],
     "totals": {"totalGross": 1000000.5},
 }
@@ -182,7 +210,9 @@ def test_soumission_fige_le_snapshot_et_le_restitue_en_camelcase(ctx):
     r = client_for(ctx["alice"]).post(f"/api/projects/{p.id}/submit", {"scoringSnapshot": SNAPSHOT})
     assert r.status_code == 200 and r.json()["data"] == {"id": str(p.id), "status": "SUBMITTED"}
     d = client_for(ctx["alice"]).get(f"/api/projects/{p.id}").json()["data"]
-    assert d["status"] == "SUBMITTED" and d["scoringSnapshot"] == SNAPSHOT  # aller-retour camelCase intact
+    assert (
+        d["status"] == "SUBMITTED" and d["scoringSnapshot"] == SNAPSHOT
+    )  # aller-retour camelCase intact
     assert AuditLog.objects.filter(action="PROJECT_SUBMITTED", entity_id=p.id).exists()
 
 
@@ -219,11 +249,17 @@ def test_cycle_de_vie_dune_relance(ctx):
     assert r.status_code == 201
     f = r.json()["data"]
     assert f["note"] == "Rappeler le directeur" and f["dueDate"] == "2026-12-05"
-    assert f["completedAt"] is None and f["authorId"] == str(ctx["alice"].id) and f["projectId"] == str(p.id)
+    assert (
+        f["completedAt"] is None
+        and f["authorId"] == str(ctx["alice"].id)
+        and f["projectId"] == str(p.id)
+    )
 
     r = c.patch(f"{base}/{f['id']}", {"completed": True})
     assert r.status_code == 200 and r.json()["data"]["completedAt"] is not None
-    r = c.patch(f"{base}/{f['id']}", {"completed": False, "note": "Nouvelle note", "dueDate": "2026-12-10"})
+    r = c.patch(
+        f"{base}/{f['id']}", {"completed": False, "note": "Nouvelle note", "dueDate": "2026-12-10"}
+    )
     d = r.json()["data"]
     assert (d["completedAt"], d["note"], d["dueDate"]) == (None, "Nouvelle note", "2026-12-10")
 
@@ -235,24 +271,38 @@ def test_relances_ouvertes_en_premier(ctx):
     p = create_project(ctx["alice"], ctx["card"], ctx["client"])
     c = client_for(ctx["alice"])
     base = f"/api/projects/{p.id}/follow-ups"
-    ids = {n: c.post(base, {"note": n, "dueDate": d}).json()["data"]["id"]
-           for n, d in (("tard", "2026-12-20"), ("tot", "2026-12-01"), ("fait", "2026-11-01"))}
+    ids = {
+        n: c.post(base, {"note": n, "dueDate": d}).json()["data"]["id"]
+        for n, d in (("tard", "2026-12-20"), ("tot", "2026-12-01"), ("fait", "2026-11-01"))
+    }
     c.patch(f"{base}/{ids['fait']}", {"completed": True})
     assert [f["note"] for f in c.get(base).json()["data"]] == ["tot", "tard", "fait"]
 
 
-@pytest.mark.parametrize("body", [{"note": "   ", "dueDate": "2026-12-05"}, {"note": "x" * 2001, "dueDate": "2026-12-05"},
-                                  {"note": "ok"}, {"note": "ok", "dueDate": "pas-une-date"}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"note": "   ", "dueDate": "2026-12-05"},
+        {"note": "x" * 2001, "dueDate": "2026-12-05"},
+        {"note": "ok"},
+        {"note": "ok", "dueDate": "pas-une-date"},
+    ],
+)
 def test_relance_validation(ctx, body):
     p = create_project(ctx["alice"], ctx["card"], ctx["client"])
-    assert client_for(ctx["alice"]).post(f"/api/projects/{p.id}/follow-ups", body).status_code == 400
+    assert (
+        client_for(ctx["alice"]).post(f"/api/projects/{p.id}/follow-ups", body).status_code == 400
+    )
 
 
 def test_relances_droits(ctx):
     p = create_project(ctx["alice"], ctx["card"], ctx["client"])
     base = f"/api/projects/{p.id}/follow-ups"
     body = {"note": "n", "dueDate": "2026-12-05"}
-    assert client_for(ctx["bob"]).get(base).status_code == 404 and client_for(ctx["bob"]).post(base, body).status_code == 404
+    assert (
+        client_for(ctx["bob"]).get(base).status_code == 404
+        and client_for(ctx["bob"]).post(base, body).status_code == 404
+    )
     assert client_for(ctx["viewer"]).get(base).status_code == 200
     assert client_for(ctx["viewer"]).post(base, body).status_code == 403
     assert client_for(ctx["admin"]).post(base, body).status_code == 201

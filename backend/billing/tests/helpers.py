@@ -18,15 +18,33 @@ def sales_context(tva="18"):
     admin = create_user(Role.ADMIN)
     owner = create_user(Role.COMMERCIAL)
     cat = setup_catalog(admin)
-    client = create_client("Banque Atlantique", email="compta@banque.ga", address="Bd Triomphal",
-                           city="Libreville", tax_id="NIF-123", legal_name="Banque Atlantique SA")
+    client = create_client(
+        "Banque Atlantique",
+        email="compta@banque.ga",
+        address="Bd Triomphal",
+        city="Libreville",
+        tax_id="NIF-123",
+        legal_name="Banque Atlantique SA",
+    )
     project = create_project(owner, cat["card"], client=client, title="Campagne rentrée")
     api = client_for(owner)
     lines = [
-        {"formatId": str(cat["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 4,
-         "discountPct": 10, "isLocked": False},
-        {"formatId": str(cat["fmt_b"].id), "daypart": "DAY", "channel": "GTV1", "quantity": 2,
-         "discountPct": 0, "isLocked": False},
+        {
+            "formatId": str(cat["fmt_a"].id),
+            "daypart": "PRIME",
+            "channel": "GTV1",
+            "quantity": 4,
+            "discountPct": 10,
+            "isLocked": False,
+        },
+        {
+            "formatId": str(cat["fmt_b"].id),
+            "daypart": "DAY",
+            "channel": "GTV1",
+            "quantity": 2,
+            "discountPct": 0,
+            "isLocked": False,
+        },
     ]
     r = api.post(f"/api/projects/{project.id}/simulations", {"lines": lines})
     assert r.status_code == 201, r.content

@@ -20,14 +20,13 @@ from rest_framework.views import APIView
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
+from crm.assignment import MANAGER_ROLES, managed_client_count
 
 from .admin_serializers import (
     AdminUserCreateSerializer,
     AdminUserSerializer,
     AdminUserUpdateSerializer,
 )
-from crm.assignment import MANAGER_ROLES, managed_client_count
-
 from .models import User
 
 
@@ -39,15 +38,20 @@ def _ensure_no_clients(user, action: str) -> None:
     """Un responsable de clients ne peut pas quitter le portefeuille sans réaffectation."""
     count = managed_client_count(user)
     if count:
-        raise AppError(409, "USER_HAS_CLIENTS",
-                       f"{user.name} est responsable de {count} client(s) : réaffectez-les avant de {action}.")
+        raise AppError(
+            409,
+            "USER_HAS_CLIENTS",
+            f"{user.name} est responsable de {count} client(s) : réaffectez-les avant de {action}.",
+        )
 
 
 class AdminUserListCreateView(APIView):
     permission_classes = [HasRole("ADMIN")]
 
     def get(self, request):
-        users = User.objects.annotate(managed_client_count=Count("managed_clients")).order_by("name", "email")
+        users = User.objects.annotate(managed_client_count=Count("managed_clients")).order_by(
+            "name", "email"
+        )
         return Response(AdminUserSerializer(users, many=True).data)
 
     def post(self, request):
@@ -59,7 +63,10 @@ class AdminUserListCreateView(APIView):
         try:
             with transaction.atomic():
                 user = User.objects.create_user(
-                    email=data["email"], password=data["password"], name=data["name"], role=data["role"]
+                    email=data["email"],
+                    password=data["password"],
+                    name=data["name"],
+                    role=data["role"],
                 )
                 write_audit(
                     "USER_CREATED",
@@ -130,7 +137,9 @@ class AdminUserActiveView(APIView):
                 if not flag:
                     _ensure_no_clients(user, "désactiver ce compte")
                 user.is_active = flag
-                user.save(update_fields=["is_active"])  # LastAdminError (409) si dernier ADMIN actif
+                user.save(
+                    update_fields=["is_active"]
+                )  # LastAdminError (409) si dernier ADMIN actif
                 write_audit(
                     "USER_ACTIVATED" if flag else "USER_DEACTIVATED",
                     entity="user",

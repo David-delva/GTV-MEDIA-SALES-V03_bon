@@ -17,18 +17,42 @@ from quotes.models import QuoteRequest
 pytestmark = pytest.mark.django_db
 
 
-def _visitor_request(cat, company="Hôtel Okoumé", email="direction@okoume.ga", reference="DEM-2026-0042"):
+def _visitor_request(
+    cat, company="Hôtel Okoumé", email="direction@okoume.ga", reference="DEM-2026-0042"
+):
     adv = Advertiser.objects.create(company_name=company, city="Port-Gentil", tax_id="NIF-OK")
-    contact = Contact.objects.create(advertiser=adv, full_name="M. Nzé", email=email, phone="+241 077")
+    contact = Contact.objects.create(
+        advertiser=adv, full_name="M. Nzé", email=email, phone="+241 077"
+    )
     return QuoteRequest.objects.create(
-        reference=reference, advertiser=adv, contact=contact, objective="NOTORIETE",
-        status=QuoteRequest.Status.SOUMISE, submitted_at=timezone.now(),
-        campaign_brief={"objective": "NOTORIETE", "budget_ht": "3000000", "period_start": "2026-12-01",
-                        "period_end": "2026-12-31"},
-        plan_snapshot={"plan": [
-            {"format_id": str(cat["fmt_a"].id), "daypart": "PRIME", "channel": "GTV1", "quantity": 3},
-            {"format_id": "00000000-0000-0000-0000-000000000000", "daypart": "PRIME", "channel": "GTV1", "quantity": 1},
-        ]},
+        reference=reference,
+        advertiser=adv,
+        contact=contact,
+        objective="NOTORIETE",
+        status=QuoteRequest.Status.SOUMISE,
+        submitted_at=timezone.now(),
+        campaign_brief={
+            "objective": "NOTORIETE",
+            "budget_ht": "3000000",
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-31",
+        },
+        plan_snapshot={
+            "plan": [
+                {
+                    "format_id": str(cat["fmt_a"].id),
+                    "daypart": "PRIME",
+                    "channel": "GTV1",
+                    "quantity": 3,
+                },
+                {
+                    "format_id": "00000000-0000-0000-0000-000000000000",
+                    "daypart": "PRIME",
+                    "channel": "GTV1",
+                    "quantity": 1,
+                },
+            ]
+        },
     )
 
 
@@ -45,7 +69,11 @@ def test_conversion_cree_client_projet_et_plan():
     assert project.owner == seller and project.budget_target == Decimal("3000000")
     assert project.campaign_start.isoformat() == "2026-12-01"
     client = Client.objects.get(pk=body["clientId"])
-    assert client.name == "Hôtel Okoumé" and client.email == "direction@okoume.ga" and client.tax_id == "NIF-OK"
+    assert (
+        client.name == "Hôtel Okoumé"
+        and client.email == "direction@okoume.ga"
+        and client.tax_id == "NIF-OK"
+    )
     sim = project.simulations.get()
     assert sim.inputs["lines"][0]["quantity"] == 3
     qr.refresh_from_db()
@@ -76,9 +104,15 @@ def test_conversion_reservee_aux_vendeurs():
 def test_tableau_de_bord_chiffres_cles():
     ctx = sales_context()
     inv = make_invoice(ctx)
-    client_for(ctx["admin"]).post(f"/api/invoices/{inv['id']}/payments",
-                    {"amount": 832000, "paidOn": timezone.localdate().isoformat(), "method": "AIRTEL_MONEY",
-                     "transactionRef": "AM-1"})
+    client_for(ctx["admin"]).post(
+        f"/api/invoices/{inv['id']}/payments",
+        {
+            "amount": 832000,
+            "paidOn": timezone.localdate().isoformat(),
+            "method": "AIRTEL_MONEY",
+            "transactionRef": "AM-1",
+        },
+    )
     data = client_for(ctx["admin"]).get("/api/dashboard?period=30d").json()["data"]
     k = data["kpis"]
     assert Decimal(str(k["invoiced"])) == EXPECTED_TTC
@@ -99,7 +133,9 @@ def test_tableau_de_bord_retards_et_perimetre_commercial():
     ctx = sales_context()
     inv = make_invoice(ctx)
     Invoice.objects.filter(pk=inv["id"]).update(
-        issue_date=timezone.localdate() - timedelta(days=70), due_date=timezone.localdate() - timedelta(days=40))
+        issue_date=timezone.localdate() - timedelta(days=70),
+        due_date=timezone.localdate() - timedelta(days=40),
+    )
     data = ctx["api"].get("/api/dashboard").json()["data"]
     assert data["scope"]["isPersonal"] is True and data["byCommercial"] == []
     assert data["kpis"]["overdueCount"] == 1
@@ -119,7 +155,9 @@ def test_tableau_de_bord_devis_en_attente_et_expirant():
 
 
 def test_vide_sans_erreur():
-    data = client_for(create_user(Role.DG)).get("/api/dashboard?period=n_importe_quoi").json()["data"]
+    data = (
+        client_for(create_user(Role.DG)).get("/api/dashboard?period=n_importe_quoi").json()["data"]
+    )
     assert data["period"]["key"] == "12m" and data["kpis"]["invoiced"] == 0
     assert data["kpis"]["conversionRate"] is None
 
@@ -134,7 +172,11 @@ def test_demande_transformee_en_devis():
     assert r.status_code == 201, r.content
     body = r.json()["data"]
     quote = api.get(f"/api/quotes/{body['quoteId']}").json()["data"]
-    assert quote["status"] == "DRAFT" and len(quote["lines"]) == 1 and quote["lines"][0]["quantity"] == 3
+    assert (
+        quote["status"] == "DRAFT"
+        and len(quote["lines"]) == 1
+        and quote["lines"][0]["quantity"] == 3
+    )
     qr.refresh_from_db()
     assert qr.status == QuoteRequest.Status.DEVIS_EN_PREPARATION
     assert body["quoteId"] in [q["id"] for q in api.get("/api/quotes").json()["data"]]
@@ -150,10 +192,18 @@ def test_dashboard_regroupement_des_ventes():
     for group, size in (("day", 30), ("week", 12), ("month", 12), ("year", 5)):
         data = ctx["api"].get(f"/api/dashboard?group={group}").json()["data"]
         assert data["salesSeries"]["group"] == group and len(data["salesSeries"]["points"]) == size
-        assert sum(Decimal(str(p["invoiced"])) for p in data["salesSeries"]["points"]) == EXPECTED_TTC
+        assert (
+            sum(Decimal(str(p["invoiced"])) for p in data["salesSeries"]["points"]) == EXPECTED_TTC
+        )
     data = ctx["api"].get("/api/dashboard?group=bidon").json()["data"]
     assert data["salesSeries"]["group"] == "month"
-    assert [s["key"] for s in data["pipelineFunnel"]] == ["requests", "quotes", "accepted", "invoiced", "paid"]
+    assert [s["key"] for s in data["pipelineFunnel"]] == [
+        "requests",
+        "quotes",
+        "accepted",
+        "invoiced",
+        "paid",
+    ]
 
 
 # ── invitation du demandeur dans l'espace client ─────────────────────────────
@@ -177,7 +227,9 @@ def test_conversion_invite_le_demandeur(mailoutbox, django_capture_on_commit_cal
     membership = PortalMembership.objects.get(user__email="direction@okoume.ga")
     assert str(membership.client_id) == body["clientId"] and membership.invited_by_staff == seller
     assert membership.user.full_name == "M. Nzé" and not membership.user.is_activated
-    invite = next(m for m in mailoutbox if m.to == ["direction@okoume.ga"] and "Invitation" in m.subject)
+    invite = next(
+        m for m in mailoutbox if m.to == ["direction@okoume.ga"] and "Invitation" in m.subject
+    )
     assert "/espace-client/activation/" in invite.body
 
 
@@ -186,16 +238,28 @@ def test_transformation_en_devis_invite_aussi():
     assert _convert(create_user(Role.COMMERCIAL), qr, "quote")["requesterAccess"] == "invited"
 
 
-def test_conversion_adresse_d_une_autre_entreprise_alerte_le_commercial(mailoutbox, django_capture_on_commit_callbacks):
+def test_conversion_adresse_d_une_autre_entreprise_alerte_le_commercial(
+    mailoutbox, django_capture_on_commit_callbacks
+):
     from portal.tests.helpers import portal_member
 
     admin = create_user(Role.ADMIN)
     cat = setup_catalog(admin)
-    portal_member(create_client("Autre société", email="direction@okoume.ga"), "direction@okoume.ga")
+    portal_member(
+        create_client("Autre société", email="direction@okoume.ga"), "direction@okoume.ga"
+    )
     sent = len(mailoutbox)
-    body = _convert(create_user(Role.COMMERCIAL), _visitor_request(cat), capture=django_capture_on_commit_callbacks)
-    assert body["requesterAccess"] == "email_elsewhere" and "Autre société" in body["requesterWarning"]
-    assert not [m for m in mailoutbox[sent:] if m.to == ["direction@okoume.ga"]]  # aucun accès ouvert
+    body = _convert(
+        create_user(Role.COMMERCIAL),
+        _visitor_request(cat),
+        capture=django_capture_on_commit_callbacks,
+    )
+    assert (
+        body["requesterAccess"] == "email_elsewhere" and "Autre société" in body["requesterWarning"]
+    )
+    assert not [
+        m for m in mailoutbox[sent:] if m.to == ["direction@okoume.ga"]
+    ]  # aucun accès ouvert
     assert Project.objects.filter(pk=body["projectId"]).exists()  # la transformation aboutit
 
 
@@ -206,12 +270,21 @@ def test_conversion_entreprise_qui_a_deja_un_compte(django_capture_on_commit_cal
     cat = setup_catalog(admin)
     existing = create_client("Hôtel Okoumé", email="compta@okoume.ga")
     portal_member(existing, "compta@okoume.ga")
-    body = _convert(create_user(Role.COMMERCIAL), _visitor_request(cat), capture=django_capture_on_commit_callbacks)
+    body = _convert(
+        create_user(Role.COMMERCIAL),
+        _visitor_request(cat),
+        capture=django_capture_on_commit_callbacks,
+    )
     assert body["clientId"] == str(existing.id)
-    assert body["requesterAccess"] == "company_has_account" and "compta@okoume.ga" in body["requesterWarning"]
+    assert (
+        body["requesterAccess"] == "company_has_account"
+        and "compta@okoume.ga" in body["requesterWarning"]
+    )
 
 
-def test_conversion_deja_membre_ou_desactive_sans_erreur(mailoutbox, django_capture_on_commit_callbacks):
+def test_conversion_deja_membre_ou_desactive_sans_erreur(
+    mailoutbox, django_capture_on_commit_callbacks
+):
     from portal.models import PortalUser
     from portal.tests.helpers import portal_member
 
@@ -221,9 +294,16 @@ def test_conversion_deja_membre_ou_desactive_sans_erreur(mailoutbox, django_capt
     portal_member(existing, "direction@okoume.ga")
     sent = len(mailoutbox)
     qr = _visitor_request(cat)
-    assert _convert(create_user(Role.COMMERCIAL), qr, capture=django_capture_on_commit_callbacks)["requesterAccess"] == "member"
+    assert (
+        _convert(create_user(Role.COMMERCIAL), qr, capture=django_capture_on_commit_callbacks)[
+            "requesterAccess"
+        ]
+        == "member"
+    )
     assert len([m for m in mailoutbox[sent:] if m.to == ["direction@okoume.ga"]]) == 0
 
     PortalUser.objects.create(email="bloque@okoume.ga", is_active=False)
-    qr = _visitor_request(cat, company="Autre hôtel", email="bloque@okoume.ga", reference="DEM-2026-0043")
+    qr = _visitor_request(
+        cat, company="Autre hôtel", email="bloque@okoume.ga", reference="DEM-2026-0043"
+    )
     assert _convert(create_user(Role.COMMERCIAL), qr)["requesterAccess"] == "disabled"
