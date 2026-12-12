@@ -49,16 +49,16 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
           <label className="block text-sm font-semibold text-slate-700">
             Mot de passe actuel
-            <input required type="password" autoComplete="current-password" maxLength={128} value={current} onChange={(e) => setCurrent(e.target.value)} className="form-control mt-1.5" />
+            <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" autoComplete="current-password" maxLength={128} value={current} onChange={(e) => setCurrent(e.target.value)} className="form-control mt-1.5" />
           </label>
           <label className="block text-sm font-semibold text-slate-700">
             Nouveau mot de passe
-            <input required type="password" autoComplete="new-password" minLength={10} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} className="form-control mt-1.5" />
+            <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" autoComplete="new-password" minLength={10} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} className="form-control mt-1.5" />
             <span className="mt-1 block text-xs font-normal text-slate-400">10 caractères minimum, ni trop courant ni uniquement numérique.</span>
           </label>
           <label className="block text-sm font-semibold text-slate-700">
             Confirmer le nouveau mot de passe
-            <input required type="password" autoComplete="new-password" minLength={10} maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="form-control mt-1.5" />
+            <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" autoComplete="new-password" minLength={10} maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="form-control mt-1.5" />
           </label>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>}
           <footer className="flex justify-end gap-3 border-t border-slate-100 pt-4">

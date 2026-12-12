@@ -132,7 +132,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">Grille « {catalog.rateCard.name} » · tarifs indicatifs hors taxes, par diffusion.</p>
+      <p className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600"><span className="h-1.5 w-1.5 rounded-full bg-gtv-green" aria-hidden="true" />Grille « {catalog.rateCard.name} » · tarifs indicatifs HT, par diffusion</p>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid gap-4 sm:grid-cols-2">
           {lines.map((l) => {
@@ -140,14 +140,14 @@ export function PortalCatalog({ cart, onChange, onSent }: {
             const label = catalogProductName(l.formatLabel);
             const image = mediaImageForFormat({ ...l, formatLabel: label });
             return (
-              <article key={keyOf(l)} className={`surface-card overflow-hidden ${added ? 'ring-2 ring-brand-600/40' : ''}`}>
+              <article key={keyOf(l)} className={`surface-card overflow-hidden transition-shadow hover:shadow-md ${added ? 'ring-2 ring-brand-600/40' : ''}`}>
                 <img src={image.src} alt={image.alt} loading="lazy" className="h-28 w-full object-cover" />
                 <div className="space-y-2 p-4">
                   <p className="text-2xs font-semibold uppercase tracking-wide text-gtv-green">{CATEGORY_LABELS[l.category] ?? l.category}</p>
                   <h3 className="font-semibold text-slate-900">{label}</h3>
                   <p className="text-xs text-slate-500">{details(l)}</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-brand-600">{fcfa(l.grossPrice, l.currency)}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="whitespace-nowrap font-mono font-semibold tabular-nums text-brand-700">{fcfa(l.grossPrice, l.currency)}</p>
                     {added ? (
                       <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => void remove(l)}>Retirer</button>
                     ) : (
@@ -161,7 +161,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
         </div>
 
         <aside className="surface-card space-y-3 p-4 lg:sticky lg:top-24" aria-label="Mon panier">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Mon panier ({selected.length})</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Mon panier <span className="ml-1 font-mono text-slate-400">{selected.length}</span></h2>
           {selected.length === 0 ? (
             <p className="text-sm text-slate-500">Votre panier est vide. Ajoutez des offres du catalogue.</p>
           ) : (
@@ -178,7 +178,7 @@ export function PortalCatalog({ cart, onChange, onSent }: {
                   </li>
                 ))}
               </ul>
-              <p className="flex justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">Total indicatif <span className="font-semibold tabular-nums">{fcfa(total)}</span></p>
+              <p className="flex justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">Total indicatif HT <span className="font-mono font-semibold tabular-nums text-slate-900">{fcfa(total)}</span></p>
               <button type="button" className="btn-primary w-full" disabled={incomplete} onClick={() => { setError(null); setOpen(true); }}>
                 Continuer vers ma demande
               </button>

@@ -17,6 +17,7 @@ from django.shortcuts import get_object_or_404
 from core.audit import write_audit
 from core.errors import AppError
 from core.references import next_reference
+from crm.assignment import auto_assign, notify_foreign_project
 from crm.models import Client
 from pricing.services import get_default_rate_card
 from projects.models import Project
@@ -108,6 +109,8 @@ def convert_visitor_request(reference: str, data: dict, *, user, request) -> tup
         campaign_end=end,
         budget_target=_parse_amount(brief.get("budget_ht")),
     )
+    auto_assign(client, user)
+    notify_foreign_project(project)
     qr.project = project
     if qr.status in (QS.SOUMISE, QS.ACCUSE_RECU, QS.BROUILLON):
         qr.status = QS.EN_QUALIFICATION

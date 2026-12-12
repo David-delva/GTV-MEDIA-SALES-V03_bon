@@ -126,7 +126,7 @@ export function LoginPage() {
                   <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Adresse e-mail
                   </label>
-                  <input
+                  <input autoCapitalize="none" autoCorrect="off" spellCheck={false}
                     id="email"
                     type="email"
                     autoComplete="email"
@@ -143,7 +143,7 @@ export function LoginPage() {
                     Mot de passe
                   </label>
                   <div className="relative">
-                    <input
+                    <input autoCapitalize="none" autoCorrect="off" spellCheck={false}
                       id="password"
                       type={showPwd ? 'text' : 'password'}
                       autoComplete="current-password"

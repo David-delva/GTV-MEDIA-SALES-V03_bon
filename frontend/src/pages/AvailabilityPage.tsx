@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
+import { PlanningSwitch, dateParam, rundownHref } from '../components/planning/PlanningLinks';
 import { Modal } from '../components/ui/Modal';
 import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
@@ -55,7 +56,11 @@ function tableRows(slot: SlotRowDto, expanded: boolean): Row[] {
 }
 
 function freeText(row: Row, cell: SlotCellDto): string {
-  if (row.capacity === null) return '∞';
+  if (row.capacity === null) {
+    // Tranche sans limite : on montre ce qui est vendu (option + ferme) plutôt qu'un « ∞ » muet.
+    const sold = cell.optioned + cell.booked;
+    return sold > 0 ? `${sold} vendu${sold > 1 ? 's' : ''}` : '∞';
+  }
   const free = Math.max(0, row.capacity - cell.optioned - cell.booked);
   return row.screen ? `${free} s` : String(free);
 }
@@ -67,7 +72,8 @@ const look = (status: Status) => STATUSES.find((s) => s.id === status)!;
 /** Occupation des créneaux, jour par jour. */
 export function AvailabilityPage() {
   const isAdmin = useAuthStore((s) => s.user?.role) === 'ADMIN';
-  const [start, setStart] = useState(todayIso());
+  const [params, setParams] = useSearchParams();
+  const [start, setStart] = useState(() => dateParam(params.get('debut')));
   const [data, setData] = useState<AvailabilityDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ row: Row; cell: SlotCellDto } | null>(null);
@@ -75,7 +81,7 @@ export function AvailabilityPage() {
   const [allTimes, setAllTimes] = useState(false);
   const [detail, setDetail] = useState<SlotDetailDto[] | null>(null);
   const [daypart, setDaypart] = useState('');
-  const [channel, setChannel] = useState('');
+  const [channel, setChannel] = useState(() => params.get('chaine') ?? '');
   const [status, setStatus] = useState<Status | null>(null);
 
   const load = useCallback(async () => {
@@ -88,6 +94,10 @@ export function AvailabilityPage() {
   }, [start]);
 
   useEffect(() => { void load(); }, [load]);
+  // Date et chaîne gardées dans l'URL : liens partageables et passage direct vers le conducteur.
+  useEffect(() => {
+    setParams({ debut: start, ...(channel ? { chaine: channel } : {}) }, { replace: true });
+  }, [start, channel, setParams]);
 
   const show = async (row: Row, cell: SlotCellDto) => {
     setOpen({ row, cell });
@@ -129,6 +139,7 @@ export function AvailabilityPage() {
           <button type="button" className="btn-secondary" onClick={() => setStart(shift(start, SPAN))}>Suivant →</button>
           <button type="button" className="text-sm font-semibold text-brand-600 hover:underline" onClick={() => setStart(todayIso())}>Aujourd’hui</button>
           <span className="ml-auto" />
+          <PlanningSwitch current="availability" day={start} channel={channel} />
           <ExportButtons title="Disponibilités" rows={rows} columns={[
             ['Date', (r) => fdate(r.cell.date)], ['Chaîne', (r) => r.row.slot.channel], ['Tranche', (r) => r.row.slot.daypartLabel],
             ['Heure', (r) => r.row.screen?.airTime ?? ''], ['Écran', (r) => r.row.screen?.label ?? ''],
@@ -179,7 +190,13 @@ export function AvailabilityPage() {
               <thead className="bg-slate-50 text-2xs font-semibold uppercase text-slate-500">
                 <tr>
                   <th className="sticky left-0 bg-slate-50 px-4 py-3 text-left">Chaîne · tranche</th>
-                  {dates.map((d) => <th key={d} className="min-w-[72px] px-1 py-3 text-center">{dayHeader(d)}</th>)}
+                  {dates.map((d) => (
+                    <th key={d} className="min-w-[72px] px-1 py-3 text-center">
+                      <Link to={rundownHref(d, channel)} title={`Conducteur du ${fdate(d)}`} className="rounded px-1 hover:text-brand-600 hover:underline">
+                        {dayHeader(d)}
+                      </Link>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -211,8 +228,8 @@ export function AvailabilityPage() {
                           {status && state !== status ? <span className="block py-2 text-slate-300">·</span>
                             : cell.closed ? <span className={`block rounded py-2 ${look(state).cell}`}>—</span> : (
                               <button type="button" onClick={() => void show(row, cell)}
-                                aria-label={`${rowName(row)} le ${fdate(cell.date)} : ${freeText(row, cell)} libre(s)`}
-                                className={`block w-full rounded py-2 font-semibold tabular-nums ${look(state).cell}`}>
+                                aria-label={`${rowName(row)} le ${fdate(cell.date)} : ${row.capacity === null ? freeText(row, cell) : `${freeText(row, cell)} libre(s)`}`}
+                                className={`block w-full whitespace-nowrap rounded py-2 font-semibold tabular-nums ${row.capacity === null && cell.optioned + cell.booked > 0 ? 'bg-brand-50 text-xs text-brand-700 hover:bg-brand-100' : look(state).cell}`}>
                                 {freeText(row, cell)}
                               </button>
                             )}
@@ -229,6 +246,9 @@ export function AvailabilityPage() {
           <Modal title={`${open.row.slot.channel} · ${open.row.screen ? `${open.row.screen.airTime} ${open.row.screen.label}` : open.row.slot.daypartLabel}`} eyebrow={fdate(open.cell.date)}
             description={`${open.cell.booked} réservé(s), ${open.cell.optioned} en option${open.row.capacity === null ? '' : `, sur ${open.row.capacity}`} ${open.row.screen ? 'seconde(s)' : 'passage(s)'}.`}
             onClose={() => setOpen(null)}>
+            <Link to={rundownHref(open.cell.date, open.row.slot.channel)} className="btn-secondary mb-4 !py-1.5 text-xs">
+              Voir le conducteur de ce jour →
+            </Link>
             {!detail ? <Loading /> : detail.length === 0 ? <p className="text-sm text-slate-500">Aucune réservation ce jour-là.</p> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {detail.map((row, index) => (

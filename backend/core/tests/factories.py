@@ -21,7 +21,8 @@ _seq = itertools.count(1)
 def create_user(role=Role.COMMERCIAL, email=None, **extra) -> User:
     n = next(_seq)
     return User.objects.create_user(
-        email=email or f"user{n}@gtv.ga", password=PASSWORD, name=f"Utilisateur {n}", role=role, **extra
+        email=email or f"user{n}@gtv.ga", password=PASSWORD, name=extra.pop("name", f"Utilisateur {n}"), role=role,
+        **extra,
     )
 
 

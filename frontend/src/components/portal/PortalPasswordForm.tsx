@@ -38,13 +38,12 @@ export function PortalPasswordForm({ hasPassword, onChanged }: { hasPassword: bo
   };
 
   const input = (value: string, set: (v: string) => void, autoComplete: string, minLength?: number) => (
-    <input type="password" required autoComplete={autoComplete} minLength={minLength} maxLength={128}
+    <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="password" required autoComplete={autoComplete} minLength={minLength} maxLength={128}
       value={value} onChange={(e) => set(e.target.value)} className="form-control" />
   );
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="surface-card max-w-md space-y-4 p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{hasPassword ? 'Changer mon mot de passe' : 'Créer mon mot de passe'}</h2>
+    <form onSubmit={(e) => void submit(e)} className="surface-card space-y-4 p-5">
       {error && <Alert>{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
       {hasPassword && <Field label="Mot de passe actuel">{input(current, setCurrent, 'current-password')}</Field>}

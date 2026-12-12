@@ -179,7 +179,11 @@ def mark_read(client: Client, *, reader: str) -> None:
 
 
 def _owners_emails(client: Client) -> list[str]:
-    """Adresses de tous les commerciaux actifs responsables d'un projet ou devis du client."""
+    """Commercial responsable du client ; à défaut, tous les commerciaux actifs qui ont un
+    projet ou un devis chez lui."""
+    manager = client.account_manager
+    if manager is not None and manager.is_active and manager.email:
+        return [manager.email]
     emails: set[str] = set()
     for email in Project.objects.filter(
         client=client, owner__is_active=True

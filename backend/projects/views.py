@@ -32,6 +32,7 @@ from core.errors import AppError
 from core.models import TrashItem
 from core.references import next_reference
 from core.trash import move_to_trash
+from crm.assignment import auto_assign, notify_foreign_project
 from pricing.services import get_default_rate_card
 from quotes.models import Quote
 
@@ -105,6 +106,8 @@ class ProjectListCreateView(APIView):
                 request=request,
                 after={"reference": project.reference, "title": project.title},
             )
+            auto_assign(project.client, request.user, request=request)
+            notify_foreign_project(project)
         return Response({"id": project.id}, status=201)
 
 

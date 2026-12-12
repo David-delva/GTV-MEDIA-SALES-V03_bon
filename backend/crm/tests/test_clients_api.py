@@ -20,7 +20,7 @@ def test_clients_actifs_tries_par_nom_et_dto():
     r = client_for(create_user(Role.COMMERCIAL)).get("/api/clients")
     data = r.json()["data"]
     assert [c["name"] for c in data] == ["Alpha", "Zeta"]
-    assert set(data[0]) == {"id", "name", "sector"} and data[1]["sector"] == "BANQUE"
+    assert set(data[0]) == {"id", "name", "sector", "accountManager"} and data[1]["sector"] == "BANQUE"
     assert client_for().get("/api/clients").status_code == 401
 
 

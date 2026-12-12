@@ -267,3 +267,31 @@ def test_grille_expiree_refusee_a_l_activation_et_au_defaut(admin):
     expired_active = create_rate_card(admin, status="ACTIVE", valid_from=date(2020, 1, 1), valid_to=yesterday)
     assert expired_active.is_default is True
     assert c.get("/api/rate-cards/active").status_code == 404
+
+
+# ── duplication ──────────────────────────────────────────────────────────────
+def test_duplication_cree_un_brouillon_modifiable_sans_toucher_l_original(admin):
+    ctx = setup_catalog(admin)
+    c = client_for(admin)
+    r = c.post(f"/api/rate-cards/{ctx['card'].id}/duplicate")
+    assert r.status_code == 201, r.content
+    copy = RateCard.objects.get(pk=r.json()["data"]["id"])
+    assert copy.status == "DRAFT" and not copy.is_default and copy.name == "Grille 2026 (copie)"
+    prices = sorted(copy.lines.values_list("channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"))
+    assert prices == sorted(ctx["card"].lines.values_list("channel", "daypart", "gross_price", "discount_max_pct", "is_negotiable"))
+    assert AuditLog.objects.filter(action="RATE_CARD_DUPLICATED", entity_id=copy.id).exists()
+
+    # Le brouillon se modifie et s'active ; l'original est archivé, ses prix intacts.
+    line = copy.lines.get(format=ctx["fmt_a"])
+    assert c.patch(f"/api/admin/rate-cards/{copy.id}/lines/{line.id}", {"grossPrice": 650000}).status_code == 200
+    assert c.patch(f"/api/rate-cards/{copy.id}/activate").status_code == 200
+    ctx["card"].refresh_from_db()
+    ctx["line_a"].refresh_from_db()
+    assert ctx["card"].status == "ARCHIVED" and ctx["line_a"].gross_price == 500000
+
+
+def test_duplication_reservee_aux_admins(admin):
+    ctx = setup_catalog(admin)
+    r = client_for(create_user(Role.COMMERCIAL)).post(f"/api/rate-cards/{ctx['card'].id}/duplicate")
+    assert r.status_code == 403
+    assert RateCard.objects.count() == 1

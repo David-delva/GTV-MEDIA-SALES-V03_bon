@@ -13,15 +13,25 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ExportButtons } from '../components/ui/TableTools';
 import { PROJECT_COLUMNS } from '../utils/exportColumns';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
-import { errorMessage, fcfa, fdatetime, fnum } from '../utils/salesFormat';
+import { errorMessage, fcfa, fdate, fdatetime, fnum } from '../utils/salesFormat';
+import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
+import { Avatar, FilterTabs, Kpi, KpiGrid, ListCard, SearchField, TABLE_HEAD } from '../components/ui/ListKit';
 import { Fcfa } from '../components/ui/FormInputs';
 
-const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  DRAFT:        { label: 'En préparation', color: 'bg-slate-100 text-slate-600' },
-  SUBMITTED:    { label: 'Devis à établir', color: 'bg-gtv-blue-light/10 text-gtv-blue-dark' },
-  NEGOTIATION:  { label: 'Devis envoyé',  color: 'bg-amber-100 text-amber-700' },
-  CLOSED_WON:   { label: 'Commande acceptée', color: 'bg-emerald-100 text-emerald-700' },
-  CLOSED_LOST:  { label: 'Refusée',       color: 'bg-red-100 text-red-600' },
+const STATUS_LABELS: Record<string, [string, 'slate' | 'blue' | 'amber' | 'green' | 'red']> = {
+  DRAFT: ['En préparation', 'slate'],
+  SUBMITTED: ['Devis à établir', 'blue'],
+  NEGOTIATION: ['Devis envoyé', 'amber'],
+  CLOSED_WON: ['Commande acceptée', 'green'],
+  CLOSED_LOST: ['Refusée', 'red'],
+};
+
+type View = 'orders' | 'toBill' | 'toSend' | 'prep';
+const IN_VIEW: Record<View, (row: OrderRow) => boolean> = {
+  orders: (r) => r.order !== null,
+  toBill: (r) => r.order !== null && !r.order.invoice,
+  toSend: (r) => Boolean(r.order?.invoice && !r.order.invoice.sentAt),
+  prep: (r) => r.order === null,
 };
 
 /** Ligne du tableau : un projet, ou la commande née d'un devis sans projet. */
@@ -72,19 +82,18 @@ export function ProjectListPage() {
   const [newClientSector, setNewClientSector] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<'orders' | 'prep'>('orders');
+  const [tab, setTab] = useState<View>('orders');
   const [billing, setBilling] = useState<string | null>(null);
   const canWrite = user?.role === 'COMMERCIAL' || user?.role === 'ADMIN';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return projects.filter((p) =>
-      (tab === 'orders' ? p.order !== null : p.order === null) &&
-      (!q || `${p.reference} ${p.title} ${p.clientName ?? ''}`.toLowerCase().includes(q))
-    );
+    return projects.filter((p) => IN_VIEW[tab](p) && (!q || `${p.reference} ${p.title} ${p.clientName ?? ''}`.toLowerCase().includes(q)));
   }, [projects, search, tab]);
-  const more = useShowMore(filtered);
-  const orderCount = projects.filter((p) => p.order !== null).length;
+  const more = useShowMore(filtered, 15);
+  const count = (view: View) => projects.filter(IN_VIEW[view]).length;
+  const ordersTotal = projects.reduce((sum, p) => sum + (p.order?.totalTtc ?? 0), 0);
+  const toBillTotal = projects.filter(IN_VIEW.toBill).reduce((sum, p) => sum + (p.order?.totalTtc ?? 0), 0);
 
   const invoiceOrder = async (p: ProjectDto) => {
     if (!p.order) return;
@@ -184,192 +193,104 @@ export function ProjectListPage() {
 
   return (
     <AppShell eyebrow="Espace commercial" title="Commandes">
-      <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">
-            {orderCount > 0
-              ? `${orderCount} commande${orderCount > 1 ? 's' : ''} acceptée${orderCount > 1 ? 's' : ''} par les clients : émettez la facture puis envoyez-la pour encaisser.`
-              : 'Une commande naît quand le client accepte un devis.'}
-          </p>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => {
-                setCreateError(null);
-                setCreateOpen(true);
-              }}
-              className="inline-flex h-10 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800"
-            >
-              + Nouvelle commande
-            </button>
-          )}
-        </div>
-        {!loading && projects.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-3">
-            <label className="sr-only" htmlFor="project-search">Rechercher un projet</label>
-            <input
-              id="project-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Rechercher (référence, titre, client)…"
-              className="form-control !min-h-[38px] min-w-0 flex-1 !py-1.5 sm:max-w-sm"
-            />
-            <div className="flex rounded-lg bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Type de commande">
-              <button type="button" aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'orders' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-                Commandes acceptées ({orderCount})
-              </button>
-              <button type="button" aria-pressed={tab === 'prep'} onClick={() => setTab('prep')}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === 'prep' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-                En préparation ({projects.length - orderCount})
-              </button>
+      <main className="mx-auto max-w-[1440px] space-y-5 px-5 py-7 lg:px-8">
+        <KpiGrid>
+          <Kpi label="Commandes acceptées" value={count('orders')} hint={`${fcfa(ordersTotal)} TTC`} onClick={() => setTab('orders')} active={tab === 'orders'} />
+          <Kpi label="À facturer" value={count('toBill')} hint={fcfa(toBillTotal)} tone={count('toBill') ? 'warning' : 'default'} onClick={() => setTab('toBill')} active={tab === 'toBill'} />
+          <Kpi label="Factures à envoyer" value={count('toSend')} hint="Émises, pas encore transmises" tone={count('toSend') ? 'warning' : 'default'} onClick={() => setTab('toSend')} active={tab === 'toSend'} />
+          <Kpi label="En préparation" value={count('prep')} hint="Dossiers sans devis accepté" onClick={() => setTab('prep')} active={tab === 'prep'} />
+        </KpiGrid>
+
+        {error && <Alert>{error}</Alert>}
+
+        <ListCard
+          toolbar={<>
+            <SearchField label="Rechercher une commande" value={search} onChange={setSearch} placeholder="Référence, titre, client…" />
+            <span className="hidden flex-1 lg:block" />
+            <ExportButtons title={tab === 'prep' ? 'Projets en préparation' : 'Commandes'} columns={PROJECT_COLUMNS} rows={filtered} />
+            {canWrite && (
+              <button type="button" className="btn-primary" onClick={() => { setCreateError(null); setCreateOpen(true); }}>+ Nouvelle commande</button>
+            )}
+          </>}
+          filters={<>
+            <FilterTabs label="Type de commande" value={tab} onChange={setTab} options={[
+              { id: 'orders', label: 'Acceptées', count: count('orders') }, { id: 'toBill', label: 'À facturer', count: count('toBill') },
+              { id: 'toSend', label: 'Facture à envoyer', count: count('toSend') }, { id: 'prep', label: 'En préparation', count: count('prep') },
+            ]} />
+            <p className="text-xs text-slate-500">Une commande naît quand le client accepte un devis : facturez-la puis envoyez la facture.</p>
+          </>}
+          footer={!loading && filtered.length > 0 && <>
+            <span>{more.visible.length} sur {filtered.length} {tab === 'prep' ? 'dossier(s)' : 'commande(s)'}</span>
+            <ShowMore more={more} className="!py-0" />
+          </>}
+        >
+          {loading ? <div className="p-4"><Loading label="Chargement des commandes…" /></div> : filtered.length === 0 ? (
+            <div className="p-4">
+              <Empty title={projects.length === 0 ? 'Aucune commande pour le moment' : 'Rien dans cette vue'}
+                hint={projects.length === 0 ? 'Les devis acceptés par les clients apparaîtront ici.' : 'Choisissez un autre filtre ou modifiez la recherche.'} />
             </div>
-          </div>
-        )}
-
-        {!loading && filtered.length > 0 && (
-          <ExportButtons title={tab === 'orders' ? 'Commandes' : 'Projets en préparation'} columns={PROJECT_COLUMNS} rows={filtered} className="mb-3" />
-        )}
-
-        {!loading && projects.length > 0 && filtered.length === 0 && (
-          <div className="surface-card py-10 text-center text-sm text-slate-500">Aucune commande dans cette vue.</div>
-        )}
-
-        {loading && (
-          <div className="flex justify-center py-16">
-            <div className="w-6 h-6 border-2 border-gtv-blue-light border-t-transparent rounded-full animate-spin" />
-          </div>
-        )}
-
-        {error && (
-          <div role="alert" className="bg-red-50 border border-red-200 rounded p-4 text-red-700 text-sm">
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && projects.length === 0 && (
-          <div className="surface-card py-16 text-center">
-            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-xl text-slate-400">+</div>
-            <p className="text-base font-semibold text-slate-700">Aucune commande pour le moment</p>
-            <p className="mt-1 text-sm text-slate-400">Les devis acceptés par les clients apparaîtront ici.</p>
-          </div>
-        )}
-
-        {!loading && filtered.length > 0 && (
-          <div className="surface-card hidden overflow-x-auto lg:block">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50/80 text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 text-left">Référence</th>
-                  <th className="px-4 py-3 text-left">Titre</th>
-                  <th className="px-4 py-3 text-left">Annonceur</th>
-                  <th className="px-4 py-3 text-left">Créée le</th>
-                  <th className="px-4 py-3 text-center">Statut</th>
-                  <th className="px-4 py-3 text-right">{tab === 'orders' ? 'Montant TTC' : 'Budget cible'}</th>
-                  <th className="px-4 py-3 text-left">{tab === 'orders' ? 'Facture' : 'Début'}</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {more.visible.map((p) => {
-                  const statusMeta = STATUS_LABELS[p.status] ?? { label: p.status, color: 'bg-slate-100 text-slate-600' };
-                  return (
-                    <tr key={p.id} className="border-t border-slate-100 transition hover:bg-ink-50">
-                      <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.reference}</td>
-                      <td className="px-4 py-3 font-medium">{p.title}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600">{p.clientName}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{fdatetime(p.createdAt)}</td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusMeta.color}`}>
-                          {statusMeta.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs">
-                        {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fnum(p.budgetTarget)} FCFA` : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
-                        {p.order ? <InvoiceCell p={p} /> : (p.campaignStart ?? '—')}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        {p.order && canWrite && !p.order.invoice && (
-                          <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(p)}
-                            className="mr-2 inline-flex h-8 items-center rounded-md bg-gtv-green px-3 text-xs font-semibold text-white hover:bg-success-700 disabled:opacity-50">
-                            {billing === p.id ? 'Émission…' : 'Facturer'}
-                          </button>
-                        )}
-                        {p.order?.invoice && canWrite && !p.order.invoice.sentAt && (
-                          <Link to={`/factures/${p.order.invoice.id}`}
-                            className="mr-2 inline-flex h-8 items-center rounded-md bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-800">
-                            Envoyer la facture
-                          </Link>
-                        )}
-                        <Link
-                          to={rowLink(p)}
-                          className="inline-flex h-8 items-center rounded-md border border-slate-200 px-3 text-xs font-semibold text-brand-600 transition hover:border-brand-600/30 hover:bg-brand-50"
-                        >
-                          Ouvrir
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-                <ShowMore more={more} colSpan={8} />
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {!loading && !error && filtered.length > 0 && (
-          <div className="space-y-3 lg:hidden">
-            {more.visible.map((project) => {
-              const statusMeta = STATUS_LABELS[project.status] ?? { label: project.status, color: 'bg-slate-100 text-slate-600' };
-              return (
-                <article key={project.id} className="surface-card min-w-0 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-mono text-2xs text-slate-400">{project.reference}</p>
-                      <h2 className="mt-1 break-words font-semibold text-slate-900">{project.title}</h2>
-                      <p className="mt-0.5 text-xs text-slate-500">{project.clientName}</p>
-                      <p className="mt-0.5 text-2xs text-slate-400">Créée le {fdatetime(project.createdAt)}</p>
-                    </div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-2xs font-medium ${statusMeta.color}`}>
-                      {statusMeta.label}
-                    </span>
-                  </div>
-                  <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
-                    <div>
-                      <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{project.order ? 'Montant TTC' : 'Budget cible'}</dt>
-                      <dd className="mt-1 text-sm font-semibold text-slate-700">{project.order ? fcfa(project.order.totalTtc, project.order.currency) : project.budgetTarget ? `${fnum(project.budgetTarget)} FCFA` : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Début de campagne</dt>
-                      <dd className="mt-1 text-sm text-slate-700">{project.campaignStart ?? '—'}</dd>
-                    </div>
-                  </dl>
-                  <Link
-                    to={rowLink(project)}
-                    className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 text-sm font-semibold text-brand-600 transition hover:border-brand-600/30 hover:bg-brand-50"
-                  >
-                    Ouvrir la commande
-                  </Link>
-                  {project.order && canWrite && !project.order.invoice && (
-                    <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(project)}
-                      className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-gtv-green text-sm font-semibold text-white disabled:opacity-50">
-                      {billing === project.id ? 'Émission…' : 'Facturer cette commande'}
-                    </button>
-                  )}
-                  {project.order?.invoice && (
-                    <Link to={`/factures/${project.order.invoice.id}`} className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-lg bg-brand-600 text-sm font-semibold text-white">
-                      Facture {project.order.invoice.reference}{project.order.invoice.sentAt ? '' : ' · à envoyer'}
-                    </Link>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-
+          ) : (
+            <div className="overflow-x-auto border-t border-slate-100">
+              <table className="w-full min-w-[960px] text-sm">
+                <thead className={TABLE_HEAD}>
+                  <tr>
+                    <th className="px-4 py-2.5">Référence</th>
+                    <th className="px-3 py-2.5">Commande · annonceur</th>
+                    <th className="px-3 py-2.5">{tab === 'prep' ? 'Créée le' : 'Acceptée le'}</th>
+                    <th className="px-3 py-2.5 text-right">{tab === 'prep' ? 'Budget cible' : 'Montant TTC'}</th>
+                    <th className="px-3 py-2.5">{tab === 'prep' ? 'Début' : 'Facture'}</th>
+                    <th className="px-3 py-2.5">Statut</th>
+                    <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {more.visible.map((p) => {
+                    const [label, tone] = STATUS_LABELS[p.status] ?? [p.status, 'slate'];
+                    return (
+                      <tr key={p.id}>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Link to={rowLink(p)} className="font-mono text-xs font-semibold text-brand-600 hover:underline">{p.reference}</Link>
+                          {p.order && p.order.quoteReference !== p.reference && <div className="font-mono text-2xs text-slate-400">{p.order.quoteReference}</div>}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={p.clientName ?? '?'} size="sm" />
+                            <div className="min-w-0">
+                              <Link to={rowLink(p)} className="block max-w-[360px] truncate font-semibold text-slate-900 hover:text-brand-600">{p.title}</Link>
+                              {p.clientId ? <Link to={`/clients/${p.clientId}`} className="block truncate text-xs text-slate-500 hover:text-brand-600">{p.clientName}</Link>
+                                : <span className="block truncate text-xs text-slate-500">{p.clientName}</span>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{fdatetime(p.order?.acceptedAt ?? p.createdAt)}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold tabular-nums text-slate-900">
+                          {p.order ? fcfa(p.order.totalTtc, p.order.currency) : p.budgetTarget ? `${fnum(p.budgetTarget)} FCFA` : <span className="text-slate-400">—</span>}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-500">
+                          {p.order ? <InvoiceCell p={p} /> : (p.campaignStart ? fdate(p.campaignStart) : '—')}
+                        </td>
+                        <td className="px-3 py-3"><Badge label={label} tone={tone} /></td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            {p.order && canWrite && !p.order.invoice && (
+                              <button type="button" disabled={billing !== null} onClick={() => void invoiceOrder(p)} className="btn-primary !py-1.5 text-xs">
+                                {billing === p.id ? 'Émission…' : 'Facturer'}
+                              </button>
+                            )}
+                            {p.order?.invoice && canWrite && !p.order.invoice.sentAt && (
+                              <Link to={`/factures/${p.order.invoice.id}`} className="btn-primary !py-1.5 text-xs">Envoyer la facture</Link>
+                            )}
+                            <Link to={rowLink(p)} className="btn-ghost !px-2.5 !py-1 text-xs">Ouvrir</Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </ListCard>
       </main>
 
       {createOpen && (
@@ -440,6 +361,14 @@ export function ProjectListPage() {
                     ))}
                   </select>
                 )}
+                {(() => {
+                  const manager = clients.find((c) => c.id === clientId)?.accountManager;
+                  return manager && manager.id !== user?.id ? (
+                    <p className="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-800">
+                      Ce client est suivi par <strong>{manager.name}</strong>. Vous pouvez ouvrir le dossier : {manager.name.split(' ')[0]} en sera informé(e).
+                    </p>
+                  ) : null;
+                })()}
                 {newClientOpen ? (
                   <div className="mt-2 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[1fr_140px]">
                     <input
@@ -565,7 +494,7 @@ const INVOICE_LABEL: Record<string, string> = {
 
 function InvoiceCell({ p }: { p: ProjectDto }) {
   const invoice = p.order?.invoice;
-  if (!invoice) return <span className="font-semibold text-amber-700">À facturer</span>;
+  if (!invoice) return <span className="font-semibold text-warning-700">À facturer</span>;
   return (
     <div>
       <Link to={`/factures/${invoice.id}`} className="font-mono font-semibold text-brand-600 hover:underline">{invoice.reference}</Link>

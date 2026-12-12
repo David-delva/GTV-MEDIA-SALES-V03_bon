@@ -66,8 +66,8 @@ export function UserEditDialog({
         </label>
         <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Réinitialiser le mot de passe (facultatif)</legend>
-          <input type="password" aria-label="Nouveau mot de passe" autoComplete="new-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="form-control" placeholder="Nouveau mot de passe" />
-          <input type="password" aria-label="Confirmer le mot de passe" autoComplete="new-password" maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="form-control" placeholder="Confirmer" />
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="password" aria-label="Nouveau mot de passe" autoComplete="new-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="form-control" placeholder="Nouveau mot de passe" />
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="password" aria-label="Confirmer le mot de passe" autoComplete="new-password" maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="form-control" placeholder="Confirmer" />
           <p className="text-xs text-slate-400">Toutes les sessions ouvertes de ce compte seront fermées.</p>
         </fieldset>
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>}

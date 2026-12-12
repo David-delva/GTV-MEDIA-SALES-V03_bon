@@ -31,7 +31,7 @@ export function ProjectEditDialog({
       .then(({ data }) => {
         // le client actuel reste sélectionnable même s'il a été désactivé depuis
         const hasCurrent = data.some((c) => c.id === project.clientId);
-        setClients(hasCurrent ? data : [{ id: project.clientId, name: project.clientName, sector: null }, ...data]);
+        setClients(hasCurrent ? data : [{ id: project.clientId, name: project.clientName, sector: null, accountManager: null }, ...data]);
       })
       .catch((err: Error) => setError(err.message));
   }, [project.clientId, project.clientName]);

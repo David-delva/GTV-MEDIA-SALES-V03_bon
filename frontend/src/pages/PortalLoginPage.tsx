@@ -155,11 +155,11 @@ export function PortalLoginPage() {
               {passwordNotice && <Alert kind="success">{passwordNotice}</Alert>}
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-slate-700">Adresse e-mail connue de GTV</span>
-                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="form-control !min-h-[42px]" placeholder="vous@entreprise.ga" />
+                <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="form-control !min-h-[42px]" placeholder="vous@entreprise.ga" />
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-slate-700">Mot de passe</span>
-                <input type="password" required autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="form-control !min-h-[42px]" />
+                <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="password" required autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="form-control !min-h-[42px]" />
               </label>
               <button type="submit" className="btn-primary !min-h-[44px] w-full" disabled={busy}>{busy ? 'Patientez…' : 'Me connecter'}</button>
               <div className="border-t border-slate-100 pt-5">
@@ -173,7 +173,7 @@ export function PortalLoginPage() {
               {error && <Alert>{error}</Alert>}
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-slate-700">Adresse e-mail connue de GTV</span>
-                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="form-control !min-h-[42px]" placeholder="vous@entreprise.ga" />
+                <input autoCapitalize="none" autoCorrect="off" spellCheck={false} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="form-control !min-h-[42px]" placeholder="vous@entreprise.ga" />
               </label>
               <button type="submit" className="btn-primary !min-h-[44px] w-full" disabled={busy}>{busy ? 'Envoi…' : 'Recevoir mon lien de connexion'}</button>
               <p className="text-xs text-slate-500">Un lien personnel, valable 15 minutes, vous est envoyé par e-mail.</p>

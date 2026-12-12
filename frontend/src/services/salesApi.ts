@@ -35,6 +35,8 @@ export interface ClientDetailDto extends ClientBillingFields {
   updatedAt: string;
   consentMarketing: boolean;
   billingMissing: string[];
+  accountManager: import('./api').AccountManagerRef | null;
+  accountManagerSince: string | null;
 }
 
 export type ClientUpdatePayload = Partial<ClientBillingFields> & { name?: string };
@@ -523,6 +525,8 @@ export interface PortalMeDto {
     quotesPending: number; invoicesUnpaid: number; balanceDue: number; invoicesOverdue: number;
     unreadMessages: number; totalPaid: number;
   };
+  /** Commercial GTV qui suit l'entreprise. */
+  accountManager: { name: string; email: string } | null;
 }
 
 export const portalApi = {

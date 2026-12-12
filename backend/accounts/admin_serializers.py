@@ -11,10 +11,16 @@ from .models import Role, User, normalize_email
 class AdminUserSerializer(serializers.ModelSerializer):
     """``AdminUserDto`` : jamais de mot de passe ni de champ interne."""
 
+    client_count = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ("id", "email", "name", "role", "is_active", "created_at")
+        fields = ("id", "email", "name", "role", "is_active", "created_at", "client_count")
         read_only_fields = fields
+
+    def get_client_count(self, user) -> int:
+        annotated = getattr(user, "managed_client_count", None)
+        return annotated if annotated is not None else user.managed_clients.count()
 
 
 class AdminUserCreateSerializer(serializers.Serializer):

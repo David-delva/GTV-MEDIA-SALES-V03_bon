@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
+import { PlanningSwitch, availabilityHref, dateParam } from '../components/planning/PlanningLinks';
 import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
@@ -68,10 +69,11 @@ function Spots({ spots }: { spots: RundownSpotDto[] }) {
 
 /** Conducteur de diffusion : ce que la régie doit passer un jour donné. */
 export function RundownPage() {
-  const [day, setDay] = useState(todayIso());
+  const [params, setParams] = useSearchParams();
+  const [day, setDay] = useState(() => dateParam(params.get('jour')));
   const [options, setOptions] = useState(false);
   const [hideEmpty, setHideEmpty] = useState(false);
-  const [channel, setChannel] = useState('');
+  const [channel, setChannel] = useState(() => params.get('chaine') ?? '');
   const [allUnscheduled, setAllUnscheduled] = useState(false);
   const [data, setData] = useState<RundownDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +89,10 @@ export function RundownPage() {
   }, [day, options]);
 
   useEffect(() => { void load(); }, [load]);
+  // Date et chaîne gardées dans l'URL : retour direct vers les disponibilités du même jour.
+  useEffect(() => {
+    setParams({ jour: day, ...(channel ? { chaine: channel } : {}) }, { replace: true });
+  }, [day, channel, setParams]);
 
   const all = data?.channels ?? [];
   const channels = all
@@ -111,6 +117,7 @@ export function RundownPage() {
           <button type="button" className="btn-secondary" onClick={() => setDay(shift(day, 1))}>Lendemain →</button>
           <button type="button" className="text-sm font-semibold text-brand-600 hover:underline" onClick={() => setDay(todayIso())}>Aujourd’hui</button>
           <span className="ml-auto" />
+          <PlanningSwitch current="rundown" day={day} channel={channel} />
           <ExportButtons title={`Conducteur du ${fdate(day).replace(/\//g, '-')}`} rows={rows} columns={[
             ['Date', () => fdate(day)], ['Chaîne', (r) => r.channel], ['Heure', (r) => r.time], ['Écran / tranche', (r) => r.slot],
             ['Client', (r) => who(r.spot)], ['Sujet', (r) => r.spot.subject ?? ''], ['Spot', (r) => r.spot.formatLabel], ['Durée (s)', (r) => r.spot.durationS ?? ''],
@@ -150,7 +157,12 @@ export function RundownPage() {
           <Empty title="Rien à diffuser ce jour-là." />
         ) : channels.map((c) => (
           <section key={c.channel} className="surface-card p-5">
-            <h2 className="text-lg font-semibold text-slate-900">{c.channel}</h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-900">{c.channel}</h2>
+              <Link to={availabilityHref(day, c.channel)} className="text-xs font-semibold text-brand-600 hover:underline">
+                Places libres de cette chaîne →
+              </Link>
+            </div>
             <div className="mt-3 space-y-3">
               {c.breaks.map((b) => (
                 <div key={b.id} className="rounded-xl border border-slate-200 px-4 py-3">

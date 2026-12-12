@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { Modal } from '../components/ui/Modal';
-import { Alert, Badge } from '../components/sales/SalesUi';
+import { Alert, Badge, Empty, Loading } from '../components/sales/SalesUi';
+import { Avatar, FilterTabs, Kpi, KpiGrid, ListCard, SearchField } from '../components/ui/ListKit';
 import { ExportButtons } from '../components/ui/TableTools';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { confirmAction } from '../components/ui/ConfirmDialog';
@@ -25,6 +26,20 @@ const STATUSES = [
   ['CLOS', 'Clôturée'],
 ] as const;
 
+const CLOSED = ['REFUSE', 'CLOS', 'EXPIRE'];
+type RequestFilter = 'todo' | 'quoted' | 'won' | 'closed' | 'all';
+const IN_FILTER: Record<RequestFilter, (r: VisitorInboxItem) => boolean> = {
+  todo: (r) => !r.projectId && !CLOSED.includes(r.status) && r.status !== 'ACCEPTE',
+  quoted: (r) => r.status === 'DEVIS_ENVOYE' || r.status === 'AJUSTEMENT_DEMANDE' || (Boolean(r.projectId) && !CLOSED.includes(r.status) && r.status !== 'ACCEPTE'),
+  won: (r) => r.status === 'ACCEPTE',
+  closed: (r) => CLOSED.includes(r.status),
+  all: () => true,
+};
+const TONE: Record<string, 'slate' | 'blue' | 'amber' | 'green' | 'red'> = {
+  ACCEPTE: 'green', REFUSE: 'red', EXPIRE: 'amber', CLOS: 'slate', DEVIS_ENVOYE: 'blue', AJUSTEMENT_DEMANDE: 'amber',
+};
+const grossTotal = (r: VisitorInboxItem) => r.plan.reduce((sum, line) => sum + Math.round(line.grossTotal * 100), 0) / 100;
+
 export function VisitorRequestInboxPage() {
   return (
     <AppShell eyebrow="Espace commercial" title="Demandes">
@@ -35,7 +50,17 @@ export function VisitorRequestInboxPage() {
 
 function VisitorRequestInboxContent() {
   const [requests, setRequests] = useState<VisitorInboxItem[]>([]);
-  const more = useShowMore(requests);
+  const [chosen, setFilter] = useState<RequestFilter | null>(null);
+  // Par défaut : les demandes à traiter, ou toutes s'il n'y en a aucune.
+  const filter: RequestFilter = chosen ?? (requests.some(IN_FILTER.todo) ? 'todo' : 'all');
+  const [search, setSearch] = useState('');
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return requests.filter((r) => IN_FILTER[filter](r)
+      && (!q || `${r.reference} ${r.companyName} ${r.fullName} ${r.email} ${r.phone ?? ''}`.toLowerCase().includes(q)));
+  }, [requests, filter, search]);
+  const more = useShowMore(shown, 15);
+  const count = (f: RequestFilter) => requests.filter(IN_FILTER[f]).length;
   const canWrite = useAuthStore((s) => s.user?.role) !== 'DG'; // le DG consulte sans modifier
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,94 +125,105 @@ function VisitorRequestInboxContent() {
   useAutoRefresh(() => void loadRequests(true), 3000); // une nouvelle demande apparaît sans actualiser
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-7 lg:px-8">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">Demandes de devis envoyées depuis le site public et l’espace client.</p>
-          <button type="button" onClick={() => void loadRequests()} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-            Actualiser
-          </button>
-        </div>
+    <main className="mx-auto max-w-[1440px] space-y-5 px-5 py-7 lg:px-8">
+        <KpiGrid>
+          <Kpi label="À traiter" value={count('todo')} hint="Pas encore transformées en devis" tone={count('todo') ? 'warning' : 'default'} onClick={() => setFilter('todo')} active={filter === 'todo'} />
+          <Kpi label="Devis en cours" value={count('quoted')} hint="Dossier ouvert ou devis transmis" onClick={() => setFilter('quoted')} active={filter === 'quoted'} />
+          <Kpi label="Acceptées" value={count('won')} hint="Devenues commandes" tone={count('won') ? 'success' : 'default'} onClick={() => setFilter('won')} active={filter === 'won'} />
+          <Kpi label="Montant demandé" value={fcfa(requests.filter(IN_FILTER.todo).reduce((sum, r) => sum + grossTotal(r), 0))} hint="Sur les demandes à traiter (brut)" />
+        </KpiGrid>
 
-        <ExportButtons title="Demandes de devis" rows={requests} className="mb-4" columns={[
-          ['Référence', (r) => r.reference], ['Entreprise', (r) => r.companyName], ['Nom complet', (r) => r.fullName],
-          ['E-mail', (r) => r.email], ['Téléphone', (r) => r.phone], ['Objectif', (r) => r.objective ?? r.brief.objective],
-          ['Statut', (r) => statusLabel(r.status)],
-          ['Envoyée le', (r) => (r.submittedAt ? fdatetime(r.submittedAt) : '')],
-          ['Formats demandés', (r) => r.plan.map((l) => `${l.formatLabel} x${l.quantity}${l.airTime ? ` (vers ${l.airTime})` : ''}`).join(', ')],
-          ['Montant brut', (r) => r.plan.reduce((sum, l) => sum + l.grossTotal, 0)],
-        ]} />
+        {error && <Alert>{error}</Alert>}
+        {notice && <Alert kind="success">{notice}</Alert>}
 
-        {error && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-        {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
-
-        {loading ? (
-          <div className="surface-card px-5 py-12 text-center text-sm text-slate-500">Chargement des demandes…</div>
-        ) : requests.length === 0 ? (
-          <div className="surface-card px-5 py-14 text-center">
-            <p className="font-semibold text-slate-700">Aucune demande visiteur</p>
-            <p className="mt-1 text-sm text-slate-400">Les demandes de devis publiques apparaîtront ici.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {more.visible.map((item) => {
-              const totalCents = item.plan.reduce((sum, line) => sum + Math.round(line.grossTotal * 100), 0);
-              const total = totalCents / 100;
-              const currency = item.plan[0]?.currency ?? 'FCFA';
-              return (
-                <article key={item.reference} className="surface-card p-5">
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs font-semibold text-brand-600">{item.reference}</p>
-                      <h2 className="mt-1 text-base font-semibold text-slate-800">{item.companyName}</h2>
-                      <p className="mt-1 break-words text-sm text-slate-500">{item.fullName} · <a className="break-all text-brand-600 hover:underline" href={`mailto:${encodeURIComponent(item.email)}`}>{item.email}</a></p>
-                      <p className="mt-2 text-xs text-slate-400">
-                        {item.objective ?? item.brief.objective}
-                        {item.brief.targetSegment ? ` · ${item.brief.targetSegment}` : ''}
-                        {item.submittedAt ? ` · ${fdatetime(item.submittedAt)}` : ''}
-                      </p>
+        <ListCard
+          toolbar={<>
+            <SearchField label="Rechercher une demande" value={search} onChange={setSearch} placeholder="Référence, entreprise, contact…" />
+            <span className="hidden flex-1 lg:block" />
+            <ExportButtons title="Demandes de devis" rows={shown} columns={[
+              ['Référence', (r) => r.reference], ['Entreprise', (r) => r.companyName], ['Nom complet', (r) => r.fullName],
+              ['E-mail', (r) => r.email], ['Téléphone', (r) => r.phone], ['Objectif', (r) => r.objective ?? r.brief.objective],
+              ['Statut', (r) => statusLabel(r.status)],
+              ['Envoyée le', (r) => (r.submittedAt ? fdatetime(r.submittedAt) : '')],
+              ['Formats demandés', (r) => r.plan.map((l) => `${l.formatLabel} x${l.quantity}${l.airTime ? ` (vers ${l.airTime})` : ''}`).join(', ')],
+              ['Montant brut', (r) => grossTotal(r)],
+            ]} />
+            <button type="button" onClick={() => void loadRequests()} disabled={loading} className="btn-secondary">Actualiser</button>
+          </>}
+          filters={<>
+            <FilterTabs label="Filtrer les demandes" value={filter} onChange={setFilter} options={[
+              { id: 'todo', label: 'À traiter', count: count('todo') }, { id: 'quoted', label: 'Devis en cours', count: count('quoted') },
+              { id: 'won', label: 'Acceptées', count: count('won') }, { id: 'closed', label: 'Closes', count: count('closed') },
+              { id: 'all', label: 'Toutes', count: requests.length },
+            ]} />
+            <p className="text-xs text-slate-500">Demandes envoyées depuis le site public et l’espace client.</p>
+          </>}
+          footer={!loading && shown.length > 0 && <>
+            <span>{more.visible.length} sur {shown.length} demande(s)</span>
+            <ShowMore more={more} className="!py-0" />
+          </>}
+        >
+          {loading ? <div className="p-4"><Loading label="Chargement des demandes…" /></div> : shown.length === 0 ? (
+            <div className="p-4">
+              <Empty title={requests.length === 0 ? 'Aucune demande visiteur' : 'Rien dans ce filtre'}
+                hint={requests.length === 0 ? 'Les demandes de devis publiques apparaîtront ici.' : 'Choisissez un autre filtre ou modifiez la recherche.'} />
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100 border-t border-slate-100">
+              {more.visible.map((item) => {
+                const currency = item.plan[0]?.currency ?? 'FCFA';
+                const spots = item.plan.reduce((sum, l) => sum + l.quantity, 0);
+                return (
+                  <li key={item.reference} className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_auto] lg:items-center">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Avatar name={item.companyName} />
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="truncate font-semibold text-slate-900">{item.companyName}</span>
+                          <span className="font-mono text-2xs text-slate-400">{item.reference}</span>
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {item.fullName} · <a className="text-brand-600 hover:underline" href={`mailto:${encodeURIComponent(item.email)}`}>{item.email}</a>
+                          {item.phone ? <> · <a className="hover:text-brand-600" href={`tel:${item.phone.replace(/\s/g, '')}`}>{item.phone}</a></> : null}
+                        </p>
+                        <p className="mt-0.5 text-2xs text-slate-400">{item.submittedAt ? `Reçue le ${fdatetime(item.submittedAt)}` : 'Date inconnue'}</p>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      {item.plan.length > 0 && (
-                        <span className="text-sm font-semibold text-slate-700">{fcfa(total, currency)}</span>
-                      )}
-                      <Badge label={statusLabel(item.status)} tone="blue" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-slate-700" title={item.objective ?? item.brief.objective}>
+                        {item.objective ?? item.brief.objective}{item.brief.targetSegment ? <span className="text-slate-400"> · {item.brief.targetSegment}</span> : null}
+                      </p>
+                      {item.plan.length > 0 ? (
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-slate-500">
+                          {item.plan.slice(0, 3).map((line, index) => (
+                            <span key={`${line.formatId}-${index}`} className="rounded bg-slate-100 px-1.5 py-0.5">
+                              {line.formatLabel} × {line.quantity}{line.airTime ? ` · ${line.airTime}` : ''}
+                            </span>
+                          ))}
+                          {item.plan.length > 3 && <span>+{item.plan.length - 3} autre(s)</span>}
+                          <span className="font-mono font-semibold text-slate-700">{fcfa(grossTotal(item), currency)}</span>
+                          <span className="text-slate-400">· {spots} passage(s)</span>
+                        </p>
+                      ) : <p className="mt-1 text-2xs text-slate-400">Aucun format choisi</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                      <Badge label={statusLabel(item.status)} tone={TONE[item.status] ?? (item.projectId ? 'blue' : 'amber')} />
                       {item.projectId ? (
-                        <Link to={`/projects/${item.projectId}`} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:underline">
-                          Dossier {item.projectReference}
-                        </Link>
-                      ) : canWrite && !['REFUSE', 'CLOS', 'EXPIRE'].includes(item.status) && (
-                        <button type="button" onClick={() => openConversion(item)}
-                          className="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
-                          Transformer en devis
-                        </button>
+                        <Link to={`/projects/${item.projectId}`} className="btn-secondary !py-1.5 text-xs">Dossier {item.projectReference}</Link>
+                      ) : canWrite && !CLOSED.includes(item.status) && (
+                        <button type="button" onClick={() => openConversion(item)} className="btn-primary !py-1.5 text-xs">Transformer en devis</button>
                       )}
                       {canWrite && (
                         <button type="button" onClick={() => void removeRequest(item)} aria-label={`Supprimer la demande ${item.reference}`}
-                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
-                          Supprimer
-                        </button>
+                          className="btn-ghost !px-2.5 !py-1 text-xs !text-danger-700">Supprimer</button>
                       )}
                     </div>
-                  </div>
-
-                  {item.plan.length > 0 && (
-                    <div className="mt-4 border-t border-slate-100 pt-3">
-                      <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Formats demandés</p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {item.plan.map((line, index) => (
-                          <li key={`${line.formatId}-${index}`} className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                            {line.formatLabel} · {line.quantity} passage(s){line.airTime ? ` · vers ${line.airTime}` : ''}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-            <ShowMore more={more} />
-          </div>
-        )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </ListCard>
 
         {converting && (
           <Modal title="Transformer en devis" eyebrow={converting.reference} description={`${converting.companyName} · ${converting.fullName}`}

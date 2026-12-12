@@ -20,7 +20,7 @@ def test_liste_sans_mot_de_passe(admin):
     r = client_for(admin).get("/api/admin/users")
     assert r.status_code == 200
     u = r.json()["data"][0]
-    assert set(u) == {"id", "email", "name", "role", "isActive", "createdAt"}
+    assert set(u) == {"id", "email", "name", "role", "isActive", "createdAt", "clientCount"}
     assert "password" not in r.content.decode().lower()
 
 

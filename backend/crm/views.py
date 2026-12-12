@@ -10,32 +10,47 @@
     GET   /api/clients/:id                   fiche entreprise complète (tous rôles)
     PATCH /api/clients/:id                   modifie la fiche, facturation comprise (ADMIN, COMMERCIAL)
     PATCH /api/admin/clients/:id/active      active / désactive (ADMIN)
+
+Portefeuille (commercial responsable, voir ``crm.assignment``) :
+    GET   /api/clients?manager=me|none|<id>  filtre sur le responsable (aussi sur /api/admin/clients)
+    GET   /api/clients/account-managers      responsables possibles + taille du portefeuille
+    POST  /api/clients/:id/assign            attribue / retire le responsable (ADMIN)
+    POST  /api/clients/:id/claim             prise en charge d'un client sans responsable (COMMERCIAL)
+    GET   /api/clients/:id/assignments       historique des responsables
+    POST  /api/admin/clients/reassign        réaffectation groupée d'un commercial à un autre (ADMIN)
 """
 
+import uuid
+
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import User, accessible_owner_ids
 from core import settings_store
 from core.audit import write_audit
 from core.drf.permissions import HasRole
 from core.errors import AppError
 
+from .assignment import MANAGER_ROLES, assign_client, auto_assign, bulk_reassign, claim_client
 from .models import Advertiser, Client, Contact
 from .serializers import (
     BILLING_FIELDS,
     ActiveFlagSerializer,
     AdminClientSerializer,
+    AssignClientSerializer,
+    ClientAssignmentSerializer,
     ClientContactCreateSerializer,
     ClientContactSerializer,
     ClientCreateSerializer,
     ClientDetailSerializer,
     ClientSerializer,
     ClientUpdateSerializer,
+    ReassignClientsSerializer,
 )
 
 EDITABLE_FIELDS = ("name", "sector", *BILLING_FIELDS, "consent_marketing")
@@ -82,6 +97,7 @@ def create_client(data: dict, *, request) -> Client:
             request=request,
             after={"name": client.name, "sector": client.sector},
         )
+        auto_assign(client, request.user, request=request)
     return client
 
 
@@ -125,12 +141,29 @@ def update_client(client_id, data: dict, *, request, user=None, action: str = "C
     return client
 
 
+def _filter_manager(qs, request):
+    """``?manager=me`` (avec les portefeuilles délégués), ``none`` ou l'identifiant d'un commercial."""
+    value = request.query_params.get("manager")
+    if not value:
+        return qs
+    if value == "me":
+        return qs.filter(account_manager_id__in=accessible_owner_ids(request.user))
+    if value == "none":
+        return qs.filter(account_manager__isnull=True)
+    try:
+        return qs.filter(account_manager_id=uuid.UUID(value))
+    except ValueError:
+        raise AppError(400, "VALIDATION_ERROR", "manager : me, none ou un identifiant") from None
+
+
 class ClientListView(APIView):
     def get_permissions(self):
         return [IsAuthenticated()] if self.request.method == "GET" else [HasRole("ADMIN", "COMMERCIAL")()]
 
     def get(self, request):
-        active_clients = Client.objects.filter(is_active=True).order_by("name")
+        active_clients = (Client.objects.filter(is_active=True).select_related("account_manager")
+                          .order_by("name"))
+        active_clients = _filter_manager(active_clients, request)
         if request.query_params.get("details") == "1":  # tableau des clients : fiches actives complètes
             clients = active_clients.annotate(project_count=Count("projects"))
             return Response(AdminClientSerializer(clients, many=True).data)
@@ -161,8 +194,9 @@ class AdminClientListCreateView(APIView):
     permission_classes = [HasRole("ADMIN")]
 
     def get(self, request):
-        clients = Client.objects.annotate(project_count=Count("projects")).order_by("name")
-        return Response(AdminClientSerializer(clients, many=True).data)
+        clients = (Client.objects.select_related("account_manager")
+                   .annotate(project_count=Count("projects")).order_by("name"))
+        return Response(AdminClientSerializer(_filter_manager(clients, request), many=True).data)
 
     def post(self, request):
         serializer = ClientCreateSerializer(data=request.data)
@@ -280,3 +314,96 @@ class ClientContactDetailView(APIView):
                 before={"contact_id": str(contact.id), "email": contact.email, "full_name": contact.full_name},
             )
         return Response(status=204)
+
+
+# ─── Portefeuille : commercial responsable ───────────────────────────────────
+
+
+def _portfolio_stats(manager_id) -> dict:
+    """Facturé TTC (avoirs déduits) de l'année civile et devis envoyés en attente du portefeuille."""
+    from django.db.models import Sum
+    from django.utils import timezone
+
+    from billing.models import Invoice
+    from quotes.models import Quote
+
+    scope = ({"client__account_manager_id": manager_id} if manager_id
+             else {"client__account_manager__isnull": True})
+    year = timezone.localdate().year
+    # facture annulée + son avoir négatif s'annulent : on somme tout pour obtenir le net
+    invoiced = (Invoice.objects.filter(**scope, issue_date__year=year)
+                .aggregate(total=Sum("total_ttc"))["total"] or 0)
+    pending = Quote.objects.filter(**scope, status="SENT").aggregate(total=Sum("total_ttc"), count=Count("id"))
+    return {"invoiced_year": float(invoiced), "pending_quotes": pending["count"] or 0,
+            "pending_amount": float(pending["total"] or 0)}
+
+
+def _manager(user_id):
+    if user_id is None:
+        return None
+    return get_object_or_404(User, pk=user_id, is_active=True, role__in=MANAGER_ROLES)
+
+
+class AccountManagerListView(APIView):
+    """Commerciaux pouvant être responsables, avec la taille de leur portefeuille.
+
+    ``?stats=1`` (ADMIN, DG) : ajoute le facturé TTC de l'année et les devis en attente du
+    portefeuille, plus une ligne « sans responsable » (``id = null``)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = (User.objects.filter(is_active=True, role__in=MANAGER_ROLES)
+                .annotate(client_count=Count("managed_clients", filter=Q(managed_clients__is_active=True)))
+                .order_by("name"))
+        data = [{"id": str(u.id), "name": u.name, "role": u.role, "client_count": u.client_count} for u in rows]
+        if request.query_params.get("stats") == "1" and request.user.role in ("ADMIN", "DG"):
+            data = [row for row in data if row["client_count"]]
+            orphans = Client.objects.filter(is_active=True, account_manager__isnull=True).count()
+            data.append({"id": None, "name": "Sans responsable", "role": None, "client_count": orphans})
+            for row in data:
+                row.update(_portfolio_stats(row["id"]))
+        return Response(data)
+
+
+class ClientAssignView(APIView):
+    permission_classes = [HasRole("ADMIN")]
+
+    def post(self, request, client_id):
+        serializer = AssignClientSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        assign_client(client_id, _manager(data["user_id"]), by=request.user, reason=data["reason"], request=request)
+        client = Client.objects.select_related("account_manager").get(pk=client_id)
+        return Response(ClientDetailSerializer(client).data)
+
+
+class ClientClaimView(APIView):
+    permission_classes = [HasRole("ADMIN", "COMMERCIAL")]
+
+    def post(self, request, client_id):
+        claim_client(client_id, user=request.user, request=request)
+        client = Client.objects.select_related("account_manager").get(pk=client_id)
+        return Response(ClientDetailSerializer(client).data)
+
+
+class ClientAssignmentListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, client_id):
+        client = get_object_or_404(Client, pk=client_id)
+        rows = client.assignments.select_related("previous", "new", "assigned_by")[:50]
+        return Response(ClientAssignmentSerializer(rows, many=True).data)
+
+
+class AdminClientReassignView(APIView):
+    permission_classes = [HasRole("ADMIN")]
+
+    def post(self, request):
+        serializer = ReassignClientsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        from_user = get_object_or_404(User, pk=data["from_user_id"])
+        moved = bulk_reassign(from_user, _manager(data["to_user_id"]), by=request.user,
+                              client_ids=data.get("client_ids"), reason=data["reason"], request=request)
+        return Response({"moved": moved})

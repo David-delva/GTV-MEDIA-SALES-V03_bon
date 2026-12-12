@@ -332,6 +332,9 @@ export const rateCardsApi = {
     request<never>(`/admin/rate-cards/${rateCardId}/lines/${lineId}`, { method: 'DELETE' }),
   activate: (id: string) =>
     request<never>(`/rate-cards/${id}/activate`, { method: 'PATCH' }),
+  /** Copie une grille (même publiée) en brouillon modifiable, avec toutes ses lignes. */
+  duplicate: (id: string) =>
+    request<{ id: string; name: string }>(`/rate-cards/${id}/duplicate`, { method: 'POST' }),
   // Assistants de campagne : offres de la grille d'un projet, quel que soit son statut (ADMIN)
   addOffer: (rateCardId: string, payload: OfferPayload) =>
     request<RateCardLineDto>(`/rate-cards/${rateCardId}/offers`, { method: 'POST', body: JSON.stringify(payload) }),
@@ -417,17 +420,55 @@ export const audienceApi = {
 
 // ── Projects ──────────────────────────────────────────────────────────────────
 
+/** Commercial responsable d'un client (portefeuille). */
+export interface AccountManagerRef {
+  id: string;
+  name: string;
+}
+
 export interface ClientDto {
   id: string;
   name: string;
   sector: string | null;
+  accountManager: AccountManagerRef | null;
 }
 
 export interface AdminClientDto extends ClientDto, ClientBillingFields {
   isActive: boolean;
   createdAt: string;
   projectCount: number;
+  accountManagerSince: string | null;
 }
+
+/** Responsable possible, avec la taille de son portefeuille. */
+export interface AccountManagerDto extends AccountManagerRef {
+  role: 'ADMIN' | 'COMMERCIAL';
+  clientCount: number;
+}
+
+/** Statistiques de portefeuille (tableau de bord) ; ``id = null`` : clients sans responsable. */
+export interface PortfolioStatDto {
+  id: string | null;
+  name: string;
+  clientCount: number;
+  invoicedYear: number;
+  pendingQuotes: number;
+  pendingAmount: number;
+}
+
+export interface ClientAssignmentDto {
+  id: string;
+  createdAt: string;
+  source: 'MANUAL' | 'CLAIM' | 'AUTO' | 'BULK' | 'BACKFILL';
+  sourceLabel: string;
+  reason: string;
+  previous: AccountManagerRef | null;
+  new: AccountManagerRef | null;
+  assignedBy: AccountManagerRef | null;
+}
+
+/** Filtre de portefeuille : mes clients, sans responsable, ou ceux d'un commercial. */
+export type ManagerFilter = 'me' | 'none' | string;
 
 export const clientsApi = {
   list: () => request<ClientDto[]>('/clients'),
@@ -437,6 +478,17 @@ export const clientsApi = {
   listAdmin: () => request<AdminClientDto[]>('/admin/clients'),
   /** Fiches complètes pour le tableau des clients (tous rôles). */
   listDetails: () => request<AdminClientDto[]>('/clients?details=1'),
+  accountManagers: () => request<AccountManagerDto[]>('/clients/account-managers'),
+  portfolioStats: () => request<PortfolioStatDto[]>('/clients/account-managers?stats=1'),
+  /** ADMIN : attribue (ou retire, ``userId=null``) le commercial responsable. */
+  assign: (id: string, userId: string | null, reason = '') =>
+    request<import('./salesApi').ClientDetailDto>(`/clients/${id}/assign`, { method: 'POST', body: JSON.stringify({ userId, reason }) }),
+  /** COMMERCIAL : prend en charge un client sans responsable. */
+  claim: (id: string) => request<import('./salesApi').ClientDetailDto>(`/clients/${id}/claim`, { method: 'POST' }),
+  assignments: (id: string) => request<ClientAssignmentDto[]>(`/clients/${id}/assignments`),
+  /** ADMIN : transfère tout ou partie du portefeuille d'un commercial à un autre. */
+  reassign: (payload: { fromUserId: string; toUserId: string; clientIds?: string[]; reason?: string }) =>
+    request<{ moved: number }>('/admin/clients/reassign', { method: 'POST', body: JSON.stringify(payload) }),
   importExcel: (file: File) => importExcel('/import/clients', file),
   /** ADMIN : ouvre l'espace client de l'entreprise, en consultation seule. */
   openPortal: (id: string) => request<{ clientId: string; name: string }>(`/clients/${id}/portal-access`, { method: 'POST' }),
@@ -588,6 +640,8 @@ export interface AdminUserDto {
   role: import('../types/auth').UserRole;
   isActive: boolean;
   createdAt: string;
+  /** Clients dont ce compte est le commercial responsable. */
+  clientCount: number;
 }
 
 export const adminUsersApi = {

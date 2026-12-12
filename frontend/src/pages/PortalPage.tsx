@@ -6,23 +6,31 @@ import { BillingFieldsForm, toBillingForm } from '../components/sales/BillingFie
 import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { EMPTY_CART, PortalCatalog } from '../components/portal/PortalCatalog';
 import { MessageThread } from '../components/sales/MessageThread';
-import { Alert, Badge, Empty, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, QuoteStatusBadge, Totals } from '../components/sales/SalesUi';
+import { Alert, Field, Loading, PdfLink, Totals } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
-import { ShowMore, useShowMore } from '../components/ui/ShowMore';
-import { PORTAL_INVOICE_COLUMNS, PORTAL_PAYMENT_COLUMNS, PORTAL_QUOTE_COLUMNS, PORTAL_REQUEST_COLUMNS, quoteLineColumns } from '../utils/exportColumns';
+import { Avatar } from '../components/ui/ListKit';
+import { PortalCredits, PortalHeading, PortalHome, PortalManagerCard, PortalInvoices, PortalPayments, PortalQuotes, PortalRequests } from '../components/portal/PortalViews';
+import { quoteLineColumns } from '../utils/exportColumns';
 import { CLIENT_COLUMNS } from '../utils/clientFields';
 import { ApiError } from '../services/api';
 import { appendMessage, CLIENT_PAYMENT_METHODS, portalApi } from '../services/salesApi';
 import type { MessageDto, PortalInvoiceDto, PaymentMethod, PortalMeDto, PortalPaymentDto, PortalQuoteDto, PortalRequestDto } from '../services/salesApi';
-import { airTimeLabel, periodLabel, DAYPARTS, errorMessage, fcfa, fdate, fdateAt, fdatetime } from '../utils/salesFormat';
+import { airTimeLabel, periodLabel, DAYPARTS, errorMessage, fcfa, fdate } from '../utils/salesFormat';
 import { PortalPasswordForm } from '../components/portal/PortalPasswordForm';
-import { PortalCreditNotes } from '../components/portal/PortalCreditNotes';
 
 const TABS = [
   ['accueil', 'Accueil'], ['catalogue', 'Catalogue'], ['devis', 'Devis'], ['factures', 'Factures'], ['avoirs', 'Avoirs'], ['paiements', 'Paiements'],
   ['demandes', 'Demandes'], ['messages', 'Messages'], ['entreprise', 'Mon entreprise'],
   ['mot-de-passe', 'Mot de passe'],
 ] as const;
+
+/** Regroupement des onglets dans la colonne de navigation (grand écran). */
+const NAV_GROUPS: Array<[string, string[]]> = [
+  ['Mon activité', ['accueil', 'catalogue', 'demandes']],
+  ['Documents', ['devis', 'factures', 'avoirs', 'paiements']],
+  ['Échanges', ['messages']],
+  ['Mon compte', ['entreprise', 'mot-de-passe']],
+];
 
 const REFRESH_MS = 3000; // délai maximal avant l’apparition d’un nouveau document
 
@@ -35,10 +43,6 @@ export function PortalPage() {
   const [invoices, setInvoices] = useState<PortalInvoiceDto[]>([]);
   const [payments, setPayments] = useState<PortalPaymentDto[]>([]);
   const [requests, setRequests] = useState<PortalRequestDto[]>([]);
-  const moreQuotes = useShowMore(quotes);
-  const moreInvoices = useShowMore(invoices);
-  const morePayments = useShowMore(payments);
-  const moreRequests = useShowMore(requests);
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -228,225 +232,181 @@ export function PortalPage() {
   const s = me?.summary;
   const missing = me ? CLIENT_COLUMNS.filter(([key]) => !me.client[key]).map(([, label]) => label) : [];
   const pending = quotes.filter((q) => q.canDecide);
+  const credits = invoices.filter((i) => i.kind === 'CREDIT_NOTE');
+  const go = (key: string) => { setNotice(null); setError(null); setParams(key === 'accueil' ? {} : { tab: key }); };
+  const badgeOf = (key: string) => key === 'devis' ? pending.length : key === 'messages' ? s?.unreadMessages ?? 0
+    : key === 'factures' ? s?.invoicesOverdue ?? 0 : key === 'entreprise' ? missing.length : 0;
+  const current = TABS.find(([key]) => key === tab) ?? TABS[0];
 
   return (
     <div className="gtv-shell min-h-screen">
-      <header className="gtv-topbar sticky top-0 z-40 flex min-h-[68px] flex-wrap items-center gap-3 px-4 py-2 sm:px-8">
+      <header className="gtv-topbar sticky top-0 z-40 flex min-h-[64px] items-center gap-3 px-4 py-2 sm:px-8">
         <Link to="/" aria-label="Accueil GTV Media Sales"><GtvLogo /></Link>
-        <span className="hidden text-xs font-semibold uppercase tracking-[0.08em] text-gtv-green sm:inline">Espace client</span>
+        <span className="hidden border-l border-slate-200 pl-3 text-xs font-semibold uppercase tracking-[0.12em] text-gtv-green sm:inline">Espace client</span>
         <div className="ml-auto flex items-center gap-3">
-          {me && <span className="text-sm font-semibold text-slate-700">{me.client.name}</span>}
-          <button type="button" onClick={() => void logout()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Se déconnecter</button>
+          {me && (
+            <span className="hidden items-center gap-2 sm:flex">
+              <Avatar name={me.client.name} size="sm" />
+              <span className="max-w-[220px] truncate text-sm font-semibold text-slate-700">{me.client.name}</span>
+            </span>
+          )}
+          <button type="button" onClick={() => void logout()} className="btn-secondary !py-1.5 text-xs">{me?.preview ? 'Quitter l’aperçu' : 'Se déconnecter'}</button>
         </div>
       </header>
 
       {me?.preview && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-900">
+        <div className="border-b border-warning-200 bg-warning-50 px-4 py-2 text-center text-sm font-semibold text-warning-900">
           Aperçu administrateur : vous voyez l’espace de {me.client.name} en consultation seule.{' '}
           <Link to={`/clients/${me.client.id}`} className="underline">Retour à la fiche client</Link>
         </div>
       )}
-      <main className={`mx-auto space-y-5 px-4 py-7 sm:px-8 ${tab === 'catalogue' ? 'max-w-6xl' : 'max-w-5xl'}`}>
-        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
-          {TABS.map(([key, label]) => {
-            const badge = key === 'devis' ? pending.length : key === 'messages' ? s?.unreadMessages ?? 0 : 0;
-            return (
-              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setNotice(null); setError(null); setParams(key === 'accueil' ? {} : { tab: key }); }}
-                className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === key ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+
+      <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:py-8">
+        {/* Navigation : barre horizontale sur mobile, colonne groupée sur grand écran. */}
+        <nav aria-label="Espace client" className="lg:sticky lg:top-24 lg:self-start">
+          <div className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 pb-px lg:hidden" role="tablist">
+            {TABS.map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => go(key)}
+                className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === key ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
                 {label}
-                {badge > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-2xs text-white">{badge}</span>}
+                {badgeOf(key) > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-2xs text-white">{badgeOf(key)}</span>}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <div className="hidden space-y-5 lg:block">
+            {NAV_GROUPS.map(([group, keys]) => (
+              <div key={group}>
+                <p className="mb-1.5 px-3 text-2xs font-semibold uppercase tracking-[0.12em] text-slate-400">{group}</p>
+                <ul className="space-y-0.5">
+                  {keys.map((key) => {
+                    const label = TABS.find(([k]) => k === key)![1];
+                    const active = tab === key;
+                    const badge = badgeOf(key);
+                    return (
+                      <li key={key}>
+                        <button type="button" aria-current={active ? 'page' : undefined} onClick={() => go(key)}
+                          className={`relative flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${active ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'}`}>
+                          {active && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-brand-600" />}
+                          <span className="flex-1">{label}</span>
+                          {badge > 0 && <span className={`rounded-full px-1.5 text-2xs font-semibold ${key === 'entreprise' ? 'bg-slate-100 text-slate-500' : key === 'factures' ? 'bg-danger-50 text-danger-700' : 'bg-brand-600 text-white'}`}>{badge}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {me && !me.preview && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500">
+                Une question ? <button type="button" className="font-semibold text-brand-600 hover:underline" onClick={() => go('messages')}>Écrivez à votre commercial</button>, il vous répond ici.
+              </div>
+            )}
+          </div>
         </nav>
 
-        {error && <Alert>{error}</Alert>}
-        {notice && <Alert kind="success">{notice}</Alert>}
-        {!me || !s ? <Loading /> : (
-          <>
-            {tab === 'accueil' && (
-              <div className="space-y-5">
-                <h1 className="text-2xl font-semibold text-slate-900">Bonjour, {me.client.name}</h1>
-                {missing.length > 0 && (
-                  <Alert kind="info">Complétez votre fiche entreprise ({missing.length} information(s) à renseigner). <button type="button" className="font-semibold underline" onClick={() => setParams({ tab: 'entreprise' })}>Compléter</button></Alert>
-                )}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {[
-                    ['Devis à valider', String(s.quotesPending), 'devis'],
-                    ['Factures à régler', String(s.invoicesUnpaid), 'factures'],
-                    ['Reste à payer', fcfa(s.balanceDue), 'factures'],
-                    ['Déjà réglé', fcfa(s.totalPaid), 'paiements'],
-                  ].map(([label, value, target]) => (
-                    <button key={label} type="button" onClick={() => setParams({ tab: target })} className="surface-card px-4 py-4 text-left hover:ring-1 hover:ring-brand-600/30">
-                      <span className="block text-2xs font-semibold uppercase tracking-wide text-slate-400">{label}</span>
-                      <span className="mt-1 block text-xl font-semibold tabular-nums text-slate-900">{value}</span>
-                    </button>
-                  ))}
-                </div>
-                {s.invoicesOverdue > 0 && <Alert kind="warning">{s.invoicesOverdue} facture(s) ont dépassé leur échéance.</Alert>}
-                {pending.length > 0 && (
-                  <section className="surface-card p-5">
-                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Devis en attente de votre réponse</h2>
-                    <ul className="divide-y divide-slate-100">
-                      {pending.map((q) => (
-                        <li key={q.id} className="flex flex-wrap items-center gap-3 py-3">
-                          <span className="font-mono text-xs font-semibold text-brand-600">{q.reference}</span>
-                          <span className="text-sm text-slate-700">{q.projectTitle}</span>
-                          <span className="ml-auto text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)}</span>
-                          <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => setOpenQuote(q)}>Consulter et répondre</button>
-                        </li>
-                      ))}
-                    </ul>
+        <main key={current[0]} className="min-w-0 space-y-5 animate-fade-in">
+          {error && <Alert>{error}</Alert>}
+          {notice && <Alert kind="success">{notice}</Alert>}
+          {!me || !s ? <Loading /> : (
+            <>
+              {tab === 'accueil' && (
+                <PortalHome me={me} quotes={quotes} invoices={invoices} payments={payments} missing={missing} go={go}
+                  onOpenQuote={setOpenQuote} onPay={openPayment} pendingTotal={pendingTotal} />
+              )}
+
+              {tab === 'catalogue' && (
+                <>
+                  <PortalHeading eyebrow="Mon activité" title="Catalogue des offres">Composez votre panier parmi les offres de la grille en vigueur, puis envoyez votre demande : votre commercial vous répond par un devis.</PortalHeading>
+                  <PortalCatalog cart={cart} onChange={setCart} onSent={(reference) => {
+                    setParams({ tab: 'demandes' });
+                    setNotice(`Votre demande ${reference} a été envoyée à GTV.`);
+                    void load();
+                  }} />
+                </>
+              )}
+
+              {tab === 'devis' && <PortalQuotes quotes={quotes} onOpen={setOpenQuote} />}
+              {tab === 'factures' && <PortalInvoices me={me} invoices={invoices} onPay={openPayment} pendingTotal={pendingTotal} />}
+              {tab === 'avoirs' && <PortalCredits credits={credits} />}
+              {tab === 'paiements' && <PortalPayments payments={payments} />}
+              {tab === 'demandes' && <PortalRequests requests={requests} onNew={() => go('catalogue')} />}
+
+              {tab === 'messages' && (
+                <>
+                  <PortalHeading eyebrow="Échanges" title="Messages">Votre fil de discussion avec l’équipe commerciale GTV : questions, documents, suivi de campagne.</PortalHeading>
+                  <PortalManagerCard manager={me.accountManager} />
+                  <section className="surface-card overflow-hidden">
+                    <MessageThread
+                      messages={messages}
+                      viewer="CLIENT"
+                      emptyHint="Posez votre question : votre commercial GTV vous répond ici."
+                      onSend={async (body) => {
+                        const { data } = await portalApi.postMessage(body);
+                        setMessages((current) => appendMessage(current, data));
+                      }}
+                    />
                   </section>
-                )}
-                {s.unreadMessages > 0 && (
-                  <Alert kind="info">Vous avez {s.unreadMessages} nouveau(x) message(s). <button type="button" className="font-semibold underline" onClick={() => setParams({ tab: 'messages' })}>Lire</button></Alert>
-                )}
-              </div>
-            )}
+                </>
+              )}
 
-            {tab === 'catalogue' && (
-              <PortalCatalog cart={cart} onChange={setCart} onSent={(reference) => {
-                setParams({ tab: 'demandes' });
-                setNotice(`Votre demande ${reference} a été envoyée à GTV.`);
-                void load();
-              }} />
-            )}
-
-            {tab === 'devis' && (quotes.length === 0 ? <Empty title="Aucun devis" hint="Les devis envoyés par GTV apparaîtront ici." /> : (
-              <ul className="space-y-3">
-                <li><ExportButtons title="Mes devis" columns={PORTAL_QUOTE_COLUMNS} rows={quotes} /></li>
-                {moreQuotes.visible.map((q) => (
-                  <li key={q.id} className="surface-card flex flex-wrap items-center gap-3 p-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-semibold text-brand-600">{q.reference} · v{q.version}</p>
-                      <p className="font-semibold text-slate-800">{q.projectTitle}</p>
-                      <p className="text-xs text-slate-500">Reçu le {fdatetime(q.sentAt)}{q.validUntil ? ` · valable jusqu’au ${fdate(q.validUntil)}` : ''}</p>
-                    </div>
-                    <span className="text-xs tabular-nums text-slate-500">HT {fcfa(q.totalHt, q.currency)} · TVA {fcfa(q.totalTva, q.currency)}</span>
-                    <span className="text-sm font-semibold tabular-nums">{fcfa(q.totalTtc, q.currency)} TTC</span>
-                    <QuoteStatusBadge status={q.status} />
-                    <button type="button" className={q.canDecide ? 'btn-primary !py-1.5 text-xs' : 'btn-secondary !py-1.5 text-xs'} onClick={() => setOpenQuote(q)}>
-                      {q.canDecide ? 'Répondre' : 'Détail'}
-                    </button>
-                    <PdfLink href={portalApi.quotePdfUrl(q.id)} />
-                  </li>
-                ))}
-                <li><ShowMore more={moreQuotes} /></li>
-              </ul>
-            ))}
-
-            {tab === 'factures' && (invoices.length === 0 ? <Empty title="Aucune facture" /> : (
-              <div className="space-y-3">
-              <ExportButtons title="Mes factures" columns={PORTAL_INVOICE_COLUMNS} rows={invoices} />
-              <div className="surface-card overflow-x-auto">
-                <table className="w-full min-w-[820px] text-sm">
-                  <thead className="bg-slate-50 text-left text-2xs font-semibold uppercase tracking-wide text-slate-500">
-                    <tr><th className="px-4 py-3">Pièce</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Échéance</th><th className="px-4 py-3 text-right">Total HT</th><th className="px-4 py-3 text-right">TVA</th><th className="px-4 py-3 text-right">Total TTC</th><th className="px-4 py-3 text-right">Reste dû</th><th className="px-4 py-3">Statut</th><th className="px-4 py-3" /></tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {moreInvoices.visible.map((i) => (
-                      <tr key={i.id}>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold">{i.reference}{i.kind === 'CREDIT_NOTE' && <span className="block font-sans font-normal text-slate-400">Avoir sur {i.originalInvoiceReference}</span>}{i.status === 'CANCELLED' && <span className="block font-sans font-normal text-slate-400">Annulée par {invoices.find((c) => c.kind === 'CREDIT_NOTE' && c.originalInvoiceReference === i.reference)?.reference ?? 'un avoir'}</span>}</td>
-                        <td className="px-4 py-3">{fdateAt(i.issueDate, i.createdAt)}</td>
-                        <td className="px-4 py-3">{i.kind === 'INVOICE' ? fdate(i.dueDate) : '—'}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalHt, i.currency)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalTva, i.currency)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{fcfa(i.totalTtc, i.currency)}</td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{i.kind === 'INVOICE' ? fcfa(i.balanceDue, i.currency) : '—'}</td>
-                        <td className="px-4 py-3">{i.kind === 'CREDIT_NOTE' ? <Badge label="Avoir" tone="violet" /> : <InvoiceStatusBadge status={i.status} overdueDays={i.daysOverdue} />}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-2">
-                            {i.kind === 'INVOICE' && (i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID') && (
-                              pendingTotal(i.id) >= i.balanceDue
-                                ? <PaymentStatusBadge status="PENDING" />
-                                : <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => openPayment(i)}>Payer</button>
-                            )}
-                            <PdfLink href={portalApi.invoicePdfUrl(i.id)} />
+              {tab === 'entreprise' && company && (
+                <>
+                  <PortalHeading eyebrow="Mon compte" title="Mon entreprise">Ces informations sont transmises à GTV et figurent sur vos prochaines factures. Les factures déjà émises ne changent pas.</PortalHeading>
+                  <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+                    <form onSubmit={saveCompany} className="surface-card overflow-hidden">
+                      <div className="space-y-5 p-5"><BillingFieldsForm value={company} onChange={setCompany} /></div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+                        <label className="flex items-center gap-2 text-sm text-slate-700">
+                          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                          J’accepte de recevoir les offres commerciales de GTV Media Sales
+                        </label>
+                        <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+                      </div>
+                    </form>
+                    <aside className="surface-card space-y-3 p-5">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={me.client.name} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">{me.client.name}</p>
+                          <p className="text-xs text-slate-500">Fiche client GTV</p>
+                        </div>
+                      </div>
+                      {missing.length === 0
+                        ? <p className="rounded-md bg-success-50 px-3 py-2 text-xs font-semibold text-success-700">Fiche complète</p>
+                        : (
+                          <div className="text-xs text-slate-600">
+                            <p className="mb-1.5 font-semibold text-warning-700">{missing.length} information(s) à compléter</p>
+                            <ul className="list-inside list-disc space-y-0.5 text-slate-500">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                    <ShowMore more={moreInvoices} colSpan={9} />
-                  </tbody>
-                </table>
-                <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Pour régler une facture : effectuez votre virement ou paiement Mobile Money en rappelant sa référence, puis cliquez sur « Payer » et indiquez le numéro de l’opération. La déclaration est vérifiée par GTV avant d’être comptabilisée.</p>
-              </div>
-              </div>
-            ))}
+                        )}
+                    </aside>
+                  </div>
+                </>
+              )}
 
-            {tab === 'avoirs' && <PortalCreditNotes credits={invoices.filter((i) => i.kind === 'CREDIT_NOTE')} />}
-
-            {tab === 'paiements' && (payments.length === 0 ? <Empty title="Aucun paiement enregistré" /> : (
-              <ul className="surface-card divide-y divide-slate-100">
-                <li className="px-5 py-3"><ExportButtons title="Mes paiements" columns={PORTAL_PAYMENT_COLUMNS} rows={payments} /></li>
-                {morePayments.visible.map((p) => (
-                  <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.status === 'CANCELLED' ? 'text-slate-400' : ''}`}>
-                    <span className="font-mono text-xs font-semibold">{p.reference}</span>
-                    <span className="text-sm">
-                      {fdate(p.paidOn)} · {p.methodLabel} · facture {p.invoiceReference}
-                      <span className="block text-2xs text-slate-400">
-                        Déclaré le {fdatetime(p.createdAt)}
-                        {p.validatedAt ? ` · validé le ${fdatetime(p.validatedAt)}` : ''}
-                        {p.cancelledAt ? ` · annulé le ${fdatetime(p.cancelledAt)}` : ''}
-                      </span>
-                    </span>
-                    <span className="ml-auto font-semibold tabular-nums">{fcfa(p.amount)}</span>
-                    <PaymentStatusBadge status={p.status} cancelledAt={p.cancelledAt} />
-                    {p.status === 'CONFIRMED' && <PdfLink href={portalApi.receiptUrl(p.id)} label="Reçu" />}
-                  </li>
-                ))}
-                <li><ShowMore more={morePayments} /></li>
-              </ul>
-            ))}
-
-            {tab === 'demandes' && (requests.length === 0 ? <Empty title="Aucune demande" hint="Vos demandes de devis faites sur le site apparaîtront ici." /> : (
-              <ul className="surface-card divide-y divide-slate-100">
-                <li className="px-5 py-3"><ExportButtons title="Mes demandes" columns={PORTAL_REQUEST_COLUMNS} rows={requests} /></li>
-                {moreRequests.visible.map((r) => (
-                  <li key={r.reference} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                    <span className="font-mono text-xs font-semibold">{r.reference}</span>
-                    <span className="text-sm text-slate-700">{r.projectTitle ?? r.objective ?? 'Demande de devis'}</span>
-                    <span className="text-xs text-slate-500">{fdatetime(r.submittedAt)}</span>
-                    <span className="ml-auto"><Badge label={r.statusLabel} tone="blue" /></span>
-                  </li>
-                ))}
-                <li><ShowMore more={moreRequests} /></li>
-              </ul>
-            ))}
-
-            {tab === 'messages' && (
-              <section className="rounded-lg shadow-sm animate-fade-in">
-                <MessageThread
-                  messages={messages}
-                  viewer="CLIENT"
-                  emptyHint="Posez votre question : votre commercial GTV vous répond ici."
-                  onSend={async (body) => {
-                    const { data } = await portalApi.postMessage(body);
-                    setMessages((current) => appendMessage(current, data));
-                  }}
-                />
-              </section>
-            )}
-
-            {tab === 'mot-de-passe' && me && (
-              <PortalPasswordForm hasPassword={me.hasPassword} onChanged={() => setMe((current) => current && { ...current, hasPassword: true })} />
-            )}
-
-            {tab === 'entreprise' && company && (
-              <form onSubmit={saveCompany} className="surface-card space-y-5 p-5">
-                <p className="text-sm text-slate-500">Complétez vos informations : elles sont transmises directement à GTV et figurent sur vos prochaines factures (les factures déjà émises ne changent pas).</p>
-                <BillingFieldsForm value={company} onChange={setCompany} />
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                  J’accepte de recevoir les offres commerciales de GTV Media Sales
-                </label>
-                <div className="flex justify-end"><button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button></div>
-              </form>
-            )}
-          </>
-        )}
-      </main>
+              {tab === 'mot-de-passe' && (
+                <>
+                  <PortalHeading eyebrow="Mon compte" title={me.hasPassword ? 'Mot de passe' : 'Créer mon mot de passe'}>
+                    {me.hasPassword ? 'Modifiez le mot de passe de connexion à votre espace client.' : 'Définissez un mot de passe pour vous connecter sans lien par e-mail.'}
+                  </PortalHeading>
+                  <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+                    <PortalPasswordForm hasPassword={me.hasPassword} onChanged={() => setMe((current) => current && { ...current, hasPassword: true })} />
+                    <aside className="surface-card space-y-2 p-5 text-xs text-slate-600">
+                      <p className="text-sm font-semibold text-slate-900">Conseils</p>
+                      <ul className="list-inside list-disc space-y-1 text-slate-500">
+                        <li>10 caractères minimum.</li>
+                        <li>Évitez les mots courants et les suites de chiffres.</li>
+                        <li>N’utilisez pas le même mot de passe ailleurs.</li>
+                        <li>Vous pouvez toujours vous connecter par lien reçu par e-mail.</li>
+                      </ul>
+                    </aside>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </main>
+      </div>
 
       {paying && (
         <Modal title="Déclarer un paiement" eyebrow={paying.reference}

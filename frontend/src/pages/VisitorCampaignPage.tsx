@@ -613,7 +613,7 @@ export function VisitorCampaignPage() {
                 <input className="form-control" required data-kind="fullname" minLength={8} maxLength={150} value={contact.fullName} onChange={(event) => setContact({ ...contact, fullName: event.target.value })} autoComplete="name" placeholder="8 caractères minimum" />
               </Field>
               <Field label="Adresse e-mail" required>
-                <input className="form-control" type="email" required maxLength={150} value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} autoComplete="email" />
+                <input autoCapitalize="none" autoCorrect="off" spellCheck={false} className="form-control" type="email" required maxLength={150} value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} autoComplete="email" />
               </Field>
               <Field label="Téléphone" optional>
                 <PhoneInput value={contact.phone} onChange={(phone) => setContact((current) => ({ ...current, phone }))} />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../components/ui/AppShell';
+import { availabilityHref, rundownHref } from '../components/planning/PlanningLinks';
 import { Modal } from '../components/ui/Modal';
 import { Alert, Field, Loading, PdfLink, QuoteStatusBadge, SectionTitle, Totals } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
@@ -267,7 +268,19 @@ export function QuoteDetailPage() {
                               </button>
                             )}
                           </div>
-                        ) : l.startDate && <div className="text-2xs text-slate-500">{periodLabel(l.startDate, l.endDate)}</div>}
+                        ) : l.startDate ? (
+                          <div className="flex flex-wrap items-center gap-x-2 text-2xs text-slate-500">
+                            {periodLabel(l.startDate, l.endDate)}
+                            {l.channel && (
+                              <>
+                                <Link to={rundownHref(l.startDate, l.channel)} className="font-semibold text-brand-600 hover:underline">Conducteur</Link>
+                                <Link to={availabilityHref(l.startDate, l.channel)} className="font-semibold text-brand-600 hover:underline">Disponibilités</Link>
+                              </>
+                            )}
+                          </div>
+                        ) : quote.status === 'ACCEPTED' && l.channel && (
+                          <div className="text-2xs font-semibold text-warning-700">À programmer : absente du conducteur</div>
+                        )}
                         {planning && e?.keep && l.channel && l.formatId ? (
                           <AdBreakSelect staff excludeQuote={quote.id} className="mt-2 max-w-sm" channel={l.channel} daypart={l.daypart ?? ''}
                             formatId={l.formatId} quantity={e.quantity} start={e.startDate} end={e.endDate} value={e.adBreakId}

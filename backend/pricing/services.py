@@ -1,5 +1,5 @@
 # backend/pricing/services.py
-"""Règles métier des grilles tarifaires (partie J) : grille par défaut, activation."""
+"""Règles métier des grilles tarifaires (partie J) : grille par défaut, activation, duplication."""
 
 import uuid
 
@@ -11,7 +11,7 @@ from django.utils import timezone
 from core.audit import write_audit
 from core.errors import AppError
 
-from .models import RateCard
+from .models import Coefficient, DiscountRule, RateCard, RateCardLine
 
 
 def get_default_rate_card() -> RateCard:
@@ -86,3 +86,41 @@ def activate_rate_card(card_id: uuid.UUID, *, user, request) -> RateCard:
             },
         )
     return card
+
+
+def _copy_rows(model, rows, rate_card: RateCard) -> None:
+    """Recopie des lignes rattachées à une grille (toutes les colonnes sauf l'id et la grille)."""
+    fields = [f.name for f in model._meta.concrete_fields if f.name not in ("id", "rate_card")]
+    model.objects.bulk_create(
+        model(rate_card=rate_card, **{name: getattr(row, name) for name in fields}) for row in rows
+    )
+
+
+def duplicate_rate_card(card_id: uuid.UUID, *, user, request) -> RateCard:
+    """Crée un BROUILLON identique à une grille (publiée ou non) pour en préparer une nouvelle version.
+
+    Les grilles publiées restant immuables, c'est la façon de « modifier » des tarifs : on duplique,
+    on ajuste le brouillon, puis on l'active (l'ancienne grille est alors archivée).
+    """
+    with transaction.atomic():
+        source = get_object_or_404(RateCard, pk=card_id)
+        today = timezone.localdate()
+        copy = RateCard.objects.create(
+            name=f"{source.name} (copie)"[:150],
+            valid_from=today,
+            valid_to=source.valid_to if source.valid_to and source.valid_to > today else None,
+            status=RateCard.Status.DRAFT,
+            created_by=user,
+        )
+        _copy_rows(RateCardLine, source.lines.all(), copy)
+        _copy_rows(DiscountRule, source.discount_rules.all(), copy)
+        _copy_rows(Coefficient, source.coefficients.all(), copy)
+        write_audit(
+            "RATE_CARD_DUPLICATED",
+            entity="rate_card",
+            entity_id=copy.id,
+            user=user,
+            request=request,
+            after={"name": copy.name, "source_id": str(source.id), "lines": copy.lines.count()},
+        )
+    return copy

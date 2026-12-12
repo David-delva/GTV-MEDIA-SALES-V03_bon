@@ -1,5 +1,6 @@
 """CRM (D1 à D3) — SQL 001, 003, 006."""
 
+from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -43,6 +44,11 @@ class Client(UUIDModel):
     password_hash = models.CharField(max_length=200, blank=True, default="")
     pending_password_hash = models.CharField(max_length=200, blank=True, default="")
     pending_password_expires_at = models.DateTimeField(null=True, blank=True)
+    # Portefeuille : commercial responsable de la relation (voir ``crm.assignment``).
+    account_manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="managed_clients"
+    )
+    account_manager_since = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["is_active", "name"], name="client_active_name_idx")]
@@ -89,3 +95,32 @@ class Contact(UUIDModel, SoftDeleteModel):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class ClientAssignment(UUIDModel):
+    """Historique des changements de commercial responsable d'un client."""
+
+    class Source(models.TextChoices):
+        MANUAL = "MANUAL", "Attribution"
+        CLAIM = "CLAIM", "Prise en charge"
+        AUTO = "AUTO", "Automatique"
+        BULK = "BULK", "Réaffectation groupée"
+        BACKFILL = "BACKFILL", "Reprise de l'existant"
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="assignments")
+    previous = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    new = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    source = models.CharField(max_length=20, choices=Source.choices)
+    reason = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["client", "-created_at"], name="client_assignment_idx")]

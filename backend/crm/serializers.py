@@ -9,21 +9,41 @@ BILLING_FIELDS = ("legal_name", "tax_id", "rccm", "address", "city", "country", 
                   "full_name", "civility", "client_type", "postal_code", "vat_number", "legal_form")
 
 
+class AccountManagerField(serializers.Field):
+    """Commercial responsable : ``{id, name}`` ou ``null``."""
+
+    def __init__(self, **kwargs):
+        super().__init__(read_only=True, **kwargs)
+
+    def to_representation(self, user):
+        return {"id": str(user.id), "name": user.name} if user else None
+
+    def get_attribute(self, instance):
+        return instance.account_manager
+
+
+MANAGER_FIELDS = ("account_manager", "account_manager_since")
+
+
 class ClientSerializer(serializers.ModelSerializer):
-    """``ClientDto`` du frontend : ``{id, name, sector}``."""
+    """``ClientDto`` du frontend : ``{id, name, sector, accountManager}``."""
+
+    account_manager = AccountManagerField()
 
     class Meta:
         model = Client
-        fields = ("id", "name", "sector")
+        fields = ("id", "name", "sector", "account_manager")
         read_only_fields = fields
 
 
 class AdminClientSerializer(serializers.ModelSerializer):
     project_count = serializers.IntegerField(read_only=True)
+    account_manager = AccountManagerField()
 
     class Meta:
         model = Client
-        fields = ("id", "name", "sector", "is_active", "created_at", "project_count", *BILLING_FIELDS)
+        fields = ("id", "name", "sector", "is_active", "created_at", "project_count", *BILLING_FIELDS,
+                  *MANAGER_FIELDS)
         read_only_fields = fields
 
 
@@ -31,11 +51,12 @@ class ClientDetailSerializer(serializers.ModelSerializer):
     """Fiche entreprise complète (facturation + consentement)."""
 
     billing_missing = serializers.SerializerMethodField()
+    account_manager = AccountManagerField()
 
     class Meta:
         model = Client
         fields = ("id", "name", "sector", "is_active", "created_at", "updated_at", *BILLING_FIELDS,
-                  "consent_marketing", "billing_missing")
+                  "consent_marketing", "billing_missing", *MANAGER_FIELDS)
         read_only_fields = fields
 
     def get_billing_missing(self, client):
@@ -114,3 +135,33 @@ class ClientContactCreateSerializer(serializers.Serializer):
 
     def validate_phone(self, value):
         return validators.gabon_phone(value)
+
+
+class ClientAssignmentSerializer(serializers.Serializer):
+    """Ligne d'historique du responsable d'un client."""
+
+    id = serializers.UUIDField()
+    created_at = serializers.DateTimeField()
+    source = serializers.CharField()
+    source_label = serializers.CharField(source="get_source_display")
+    reason = serializers.CharField()
+
+    def to_representation(self, row):
+        data = super().to_representation(row)
+        person = lambda u: {"id": str(u.id), "name": u.name} if u else None  # noqa: E731
+        data["previous"] = person(row.previous)
+        data["new"] = person(row.new)
+        data["assigned_by"] = person(row.assigned_by)
+        return data
+
+
+class AssignClientSerializer(serializers.Serializer):
+    user_id = serializers.UUIDField(allow_null=True)
+    reason = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+
+
+class ReassignClientsSerializer(serializers.Serializer):
+    from_user_id = serializers.UUIDField()
+    to_user_id = serializers.UUIDField()
+    client_ids = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=False)
+    reason = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")

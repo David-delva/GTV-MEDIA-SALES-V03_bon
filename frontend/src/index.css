@@ -452,7 +452,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--gtv-blue); }
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
 }
-.segmented > button {
+.segmented > button, .segmented > a {
   padding: 0.3125rem 0.75rem;
   border-radius: var(--radius-md);
   font-size: 0.75rem;
@@ -463,9 +463,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--gtv-blue); }
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-.segmented > button:hover { color: var(--ink-900); }
+.segmented > button:hover, .segmented > a:hover { color: var(--ink-900); }
 .segmented > button[aria-pressed="true"],
-.segmented > button.active {
+.segmented > button.active,
+.segmented > a.active {
   background: #fff;
   color: var(--ink-900);
   font-weight: 600;

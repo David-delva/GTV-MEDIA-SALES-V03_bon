@@ -347,7 +347,15 @@ def calendar(start: date, days: int) -> dict:
     dates = [start + timedelta(days=i) for i in range(days)]
     capacities = {(c.channel, c.daypart): c.spots_per_day for c in SlotCapacity.objects.all()}
     breaks = list(AdBreak.objects.filter(is_active=True).order_by("channel", "air_time", "label"))
-    keys = sorted(set(capacities) | {(b.channel, b.daypart) for b in breaks})
+    # Tranches vendues sur la période, même sans capacité : les ventes restent visibles en planification.
+    sold = set(
+        holding_lines(dates[0], dates[-1])
+        .filter(channel__isnull=False, daypart__isnull=False)
+        .exclude(channel="").exclude(daypart="")
+        .values_list("channel", "daypart")
+        .distinct()
+    )
+    keys = sorted(set(capacities) | {(b.channel, b.daypart) for b in breaks} | sold)
     used = occupancy(set(keys), dates[0], dates[-1])
     used_s = break_occupancy({b.pk for b in breaks}, dates[0], dates[-1])
     slots = []

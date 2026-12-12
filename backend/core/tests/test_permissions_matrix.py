@@ -71,6 +71,7 @@ POLICY: dict[str, str | dict[str, str]] = {
     "rate-card-detail": {"get": AUTHENTICATED, "patch": ADMIN, "delete": ADMIN},
     "rate-cards-create": ADMIN,
     "rate-cards-activate": ADMIN,
+    "rate-cards-duplicate": ADMIN,
     "admin-rate-cards": ADMIN,
     "admin-rate-card-lines": ADMIN,
     "admin-rate-card-line": ADMIN,
@@ -86,6 +87,11 @@ POLICY: dict[str, str | dict[str, str]] = {
     # clients, projets, administration (partie K)
     "clients": {"get": AUTHENTICATED, "post": WRITERS},
     "admin-clients": ADMIN,
+    "admin-clients-reassign": ADMIN,
+    "account-managers": AUTHENTICATED,
+    "client-assign": ADMIN,
+    "client-claim": WRITERS,
+    "client-assignments": AUTHENTICATED,
     "admin-client-detail": ADMIN,
     "admin-client-active": ADMIN,
     "projects": {"get": AUTHENTICATED, "post": WRITERS},
@@ -209,6 +215,10 @@ def url_for(name: str) -> str:
     some_uuid = uuid.UUID(int=1)
     kwargs = {
         "rate-cards-activate": {"card_id": some_uuid},
+        "rate-cards-duplicate": {"card_id": some_uuid},
+        "client-assign": {"client_id": some_uuid},
+        "client-claim": {"client_id": some_uuid},
+        "client-assignments": {"client_id": some_uuid},
         "admin-rate-card-lines": {"card_id": some_uuid},
         "admin-rate-card-line": {"card_id": some_uuid, "line_id": some_uuid},
         "assistant-offers": {"card_id": some_uuid},

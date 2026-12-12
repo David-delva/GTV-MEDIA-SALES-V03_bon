@@ -187,8 +187,12 @@ def _summary(client: Client) -> dict:
 
 class PortalMeView(PortalView):
     def get(self, request):
+        manager = self.client.account_manager
+        contact = ({"name": manager.name, "email": manager.email}
+                   if manager is not None and manager.is_active else None)
         return Response({"client": ClientDetailSerializer(self.client).data, "summary": _summary(self.client),
-                         "has_password": bool(self.client.password_hash), "preview": self.request.user.preview})
+                         "has_password": bool(self.client.password_hash), "preview": self.request.user.preview,
+                         "account_manager": contact})
 
 
 class PortalUpdatesView(PortalView):

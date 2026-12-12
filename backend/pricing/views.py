@@ -10,6 +10,7 @@
     PATCH  /api/admin/rate-cards/:id/lines/:lineId         modifie une ligne (ADMIN, brouillon)
     DELETE /api/admin/rate-cards/:id/lines/:lineId         supprime une ligne (ADMIN, brouillon)
     PATCH  /api/rate-cards/:id/activate                    active le brouillon (ADMIN)
+    POST   /api/rate-cards/:id/duplicate                   copie une grille en BROUILLON (ADMIN)
     POST   /api/rate-cards/:id/offers                      crée un Assistant de campagne (ADMIN, brouillon)
     PATCH  /api/rate-cards/:id/offers/:lineId              le modifie (ADMIN, brouillon)
     DELETE /api/rate-cards/:id/offers/:lineId              le met à la corbeille (ADMIN, brouillon)
@@ -44,7 +45,7 @@ from .serializers import (
     RateCardLineInputSerializer,
     RateCardLineSerializer,
 )
-from .services import activate_rate_card, ensure_draft, get_default_rate_card
+from .services import activate_rate_card, duplicate_rate_card, ensure_draft, get_default_rate_card
 
 LINES_PREFETCH = Prefetch(
     "lines", queryset=RateCardLine.objects.order_by("format__code", "daypart", "channel", "id")
@@ -266,6 +267,14 @@ class AssistantOfferListView(RateCardLinesView):
 
 class AssistantOfferDetailView(RateCardLineDetailView):
     pass
+
+
+class RateCardDuplicateView(APIView):
+    permission_classes = [HasRole("ADMIN")]
+
+    def post(self, request, card_id):
+        card = duplicate_rate_card(card_id, user=request.user, request=request)
+        return Response({"id": card.id, "name": card.name}, status=201)
 
 
 class RateCardActivateView(APIView):

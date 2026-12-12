@@ -6,6 +6,7 @@ import type { BillingForm } from '../components/sales/BillingFieldsForm';
 import { MessageThread } from '../components/sales/MessageThread';
 import { Alert, Field, InvoiceStatusBadge, Loading, PaymentStatusBadge, PdfLink, QuoteStatusBadge, Badge } from '../components/sales/SalesUi';
 import { ExportButtons } from '../components/ui/TableTools';
+import { ClientManagerCard } from '../components/clients/AccountManager';
 import { ShowMore, useShowMore } from '../components/ui/ShowMore';
 import { INVOICE_COLUMNS, PAYMENT_COLUMNS, QUOTE_COLUMNS } from '../utils/exportColumns';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -116,6 +117,9 @@ export function ClientDetailPage() {
             </div>
           ))}
         </div>
+
+        <ClientManagerCard client={client} onError={setError}
+          onChanged={(message) => { setNotice(message); void load(); }} />
 
         {client.billingMissing.length > 0 && (
           <Alert kind="warning">Fiche incomplète pour facturer : {client.billingMissing.join(', ')}.</Alert>

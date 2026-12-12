@@ -47,7 +47,8 @@ def _send(api, quote, **payload):
 def _cell(ctx, day):
     r = ctx["api"].get(f"/api/availability?start={day.isoformat()}&days=1")
     assert r.status_code == 200, r.content
-    cell = r.json()["data"]["slots"][0]["cells"][0]
+    slot = next(s for s in r.json()["data"]["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "PRIME"))
+    cell = slot["cells"][0]
     return cell["optioned"], cell["booked"]
 
 
@@ -68,6 +69,25 @@ def test_la_periode_de_campagne_est_reprise_et_option_puis_ferme(ctx):
     ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
     assert _cell(ctx, ctx["start"]) == (0, 2)
 
+
+
+def test_une_vente_sur_tranche_illimitee_apparait_dans_les_disponibilites(ctx):
+    line = {"formatId": str(ctx["fmt_b"].id), "daypart": "DAY", "channel": "GTV1", "quantity": 2,
+            "startDate": ctx["start"].isoformat(), "endDate": ctx["start"].isoformat()}
+    r = ctx["api"].post("/api/quotes", {"clientId": str(ctx["client"].id), "subject": "Promo", "lines": [line]})
+    assert r.status_code == 201, r.content
+    quote = r.json()["data"]
+    day = ctx["start"].isoformat()
+
+    def slot():
+        data = ctx["api"].get(f"/api/availability?start={day}&days=1").json()["data"]
+        return next((s for s in data["slots"] if (s["channel"], s["daypart"]) == ("GTV1", "DAY")), None)
+
+    assert slot() is None  # un brouillon ne réserve rien
+    assert _send(ctx["api"], quote).status_code == 200
+    assert slot()["capacity"] is None and slot()["cells"][0]["optioned"] == 2
+    ctx["api"].post(f"/api/quotes/{quote['id']}/decision", {"decision": "ACCEPT"})
+    assert slot()["cells"][0]["booked"] == 2
 
 def test_creneau_complet_refuse_l_envoi_meme_avec_un_motif(ctx):
     first = _direct(ctx, 4, ctx["start"], ctx["end"])

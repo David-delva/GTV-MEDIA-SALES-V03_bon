@@ -12,6 +12,7 @@ Le mot de passe n'est jamais renvoyé ni journalisé. Désactiver un compte inva
 """
 
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -25,6 +26,8 @@ from .admin_serializers import (
     AdminUserSerializer,
     AdminUserUpdateSerializer,
 )
+from crm.assignment import MANAGER_ROLES, managed_client_count
+
 from .models import User
 
 
@@ -32,11 +35,19 @@ def _email_taken() -> AppError:
     return AppError(409, "EMAIL_ALREADY_USED", "Un compte existe déjà avec cette adresse e-mail.")
 
 
+def _ensure_no_clients(user, action: str) -> None:
+    """Un responsable de clients ne peut pas quitter le portefeuille sans réaffectation."""
+    count = managed_client_count(user)
+    if count:
+        raise AppError(409, "USER_HAS_CLIENTS",
+                       f"{user.name} est responsable de {count} client(s) : réaffectez-les avant de {action}.")
+
+
 class AdminUserListCreateView(APIView):
     permission_classes = [HasRole("ADMIN")]
 
     def get(self, request):
-        users = User.objects.order_by("name", "email")
+        users = User.objects.annotate(managed_client_count=Count("managed_clients")).order_by("name", "email")
         return Response(AdminUserSerializer(users, many=True).data)
 
     def post(self, request):
@@ -80,6 +91,8 @@ class AdminUserDetailView(APIView):
                     user.name = new_name
                     fields.append("name")
             if "role" in data and data["role"] != user.role:
+                if data["role"] not in MANAGER_ROLES:
+                    _ensure_no_clients(user, "changer ce rôle")
                 user.role = data["role"]
                 fields.append("role")
             if "password" in data:  # invalide les sessions ouvertes de ce compte
@@ -114,6 +127,8 @@ class AdminUserActiveView(APIView):
         with transaction.atomic():
             user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
             if user.is_active != flag:
+                if not flag:
+                    _ensure_no_clients(user, "désactiver ce compte")
                 user.is_active = flag
                 user.save(update_fields=["is_active"])  # LastAdminError (409) si dernier ADMIN actif
                 write_audit(

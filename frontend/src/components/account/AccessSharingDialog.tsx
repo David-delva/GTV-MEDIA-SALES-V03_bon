@@ -91,7 +91,7 @@ export function AccessSharingDialog({ onClose }: { onClose: () => void }) {
             <span><strong>Autoriser la modification</strong><span className="block text-xs text-slate-500">Sinon, votre collègue peut seulement consulter.</span></span>
           </label>
           <label className="block text-sm font-semibold text-slate-700">Confirmez avec votre mot de passe
-            <input required type="password" autoComplete="current-password" maxLength={128} value={password}
+            <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" autoComplete="current-password" maxLength={128} value={password}
               onChange={(e) => setPassword(e.target.value)} className="form-control mt-1.5" />
           </label>
           <div className="flex justify-end">

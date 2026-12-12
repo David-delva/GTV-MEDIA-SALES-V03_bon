@@ -6,6 +6,7 @@ import { HBarList, KpiTile, SERIES } from '../components/charts/Charts';
 import { DonutChart, FunnelChart, TrendChart } from '../components/charts/InteractiveCharts';
 import { Alert, Loading, SectionTitle } from '../components/sales/SalesUi';
 import { useAuthStore } from '../store/authStore';
+import { PortfolioOverview } from '../components/clients/AccountManager';
 import { dashboardApi } from '../services/salesApi';
 import type { DashboardDto, DashboardPeriod, SalesGroup, SalesPoint } from '../services/salesApi';
 import { errorMessage, fcfa, fdate, fdatetime, pct } from '../utils/salesFormat';
@@ -247,6 +248,7 @@ export function DashboardPage() {
                   <Card title="Ventes par chaîne (HT)"><DonutChart items={data.byChannel.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" /></Card>
                   <Card title="Ventes par tranche horaire (HT)"><DonutChart items={data.byDaypart.map((c) => ({ label: c.label, value: c.amount }))} centerLabel="HT" /></Card>
                 </div>
+                {role !== 'COMMERCIAL' && <PortfolioOverview />}
                 <Card title="Activité récente">
                   {data.recentActivity.length === 0 ? <p className="text-sm text-slate-500">Aucune activité.</p> : (
                     <ul className="divide-y divide-slate-100 text-sm">

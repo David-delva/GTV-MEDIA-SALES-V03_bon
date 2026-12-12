@@ -41,6 +41,10 @@ NEW_MESSAGE = "portal_new_message"
 STAFF_QUOTE_DECISION = "staff_quote_decision"
 STAFF_NEW_MESSAGE = "staff_new_message"
 STAFF_CLIENT_PAYMENT = "staff_client_payment"
+# Portefeuille clients (crm.assignment)
+STAFF_CLIENT_ASSIGNED = "staff_client_assigned"
+STAFF_CLIENTS_REASSIGNED = "staff_clients_reassigned"
+STAFF_FOREIGN_PROJECT = "staff_foreign_project"
 
 SIGNATURE = ["", "L'équipe GTV Media Sales"]
 
@@ -186,6 +190,24 @@ def render(template_code: str, payload: dict[str, Any], extra: dict[str, Any]) -
                  f"référence {payload.get('transaction_ref', '')}.",
                  "Vérifiez la réception des fonds ; à défaut, un administrateur peut annuler ce paiement."]
         return f"Paiement déclaré par {company} — facture {ref}", "\n".join(lines)
+    if template_code == STAFF_CLIENT_ASSIGNED:
+        lines = [f"{payload.get('by', 'GTV')} vous a confié le suivi du client {company}.",
+                 "Vous en êtes désormais le commercial responsable : ses messages vous sont adressés."]
+        if extra.get("client_url"):
+            lines += ["", f"Fiche client : {extra['client_url']}"]
+        return f"Nouveau client dans votre portefeuille : {company}", "\n".join(lines)
+    if template_code == STAFF_CLIENTS_REASSIGNED:
+        count = payload.get("count", 0)
+        lines = [f"{payload.get('by', 'GTV')} vous a transféré {count} client(s) suivi(s) jusqu'ici par "
+                 f"{payload.get('from', 'un collègue')}.",
+                 "Retrouvez-les dans Clients, filtre « Mes clients »."]
+        return f"{count} client(s) ajouté(s) à votre portefeuille", "\n".join(lines)
+    if template_code == STAFF_FOREIGN_PROJECT:
+        lines = [f"{payload.get('by', 'Un collègue')} a ouvert le dossier {ref} « {payload.get('title', '')} »"
+                 f" pour {company}, dont vous êtes le commercial responsable."]
+        if extra.get("client_url"):
+            lines += ["", f"Fiche client : {extra['client_url']}"]
+        return f"Nouveau dossier chez votre client {company}", "\n".join(lines)
     raise ValueError(f"Modèle de notification inconnu : {template_code}")
 
 

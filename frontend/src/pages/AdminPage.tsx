@@ -7,8 +7,10 @@ import { BillingSettingsPanel } from '../components/admin/BillingSettingsPanel';
 import { UserEditDialog } from '../components/admin/UserEditDialog';
 import { CapacitiesPanel } from '../components/admin/CapacitiesPanel';
 import { AdBreaksPanel } from '../components/admin/AdBreaksPanel';
+import { ReassignPortfolioDialog, useAccountManagers } from '../components/clients/AccountManager';
 import {
   adminUsersApi,
+  ApiError,
   formatsApi,
   rateCardsApi,
   type AdminRateCardDto,
@@ -154,6 +156,7 @@ function RateCardsPanel({
   const [isNegotiable, setIsNegotiable] = useState(true);
   const [savingLine, setSavingLine] = useState(false);
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [deletingLineId, setDeletingLineId] = useState<string | null>(null);
 
@@ -284,6 +287,22 @@ function RateCardsPanel({
     }
   };
 
+  // Les grilles publiées sont immuables : on en fait un brouillon, on l'ajuste, puis on l'active.
+  const duplicate = async (card: AdminRateCardDto) => {
+    onError(null);
+    setDuplicatingId(card.id);
+    try {
+      const { data } = await rateCardsApi.duplicate(card.id);
+      await onChanged(`Brouillon « ${data.name} » créé avec ${card.lines.length} ligne(s) : modifiez les tarifs puis activez-le.`);
+      setEditingLineId(null);
+      setSelectedId(data.id);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Impossible de dupliquer cette grille.');
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   const activate = async (card: AdminRateCardDto) => {
     if (!window.confirm(`Activer « ${card.name} » ? La grille actuellement active sera archivée.`)) return;
     onError(null);
@@ -339,6 +358,14 @@ function RateCardsPanel({
                 </button>
                 <StatusBadge status={card.status} />
               </div>
+              {card.status !== 'DRAFT' && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <button type="button" disabled={duplicatingId !== null} onClick={() => void duplicate(card)} className="btn-secondary !py-1.5 text-xs">
+                    {duplicatingId === card.id ? 'Duplication…' : 'Dupliquer en brouillon'}
+                  </button>
+                  <span className="text-2xs text-slate-500">Grille publiée : non modifiable. Dupliquez-la pour changer les tarifs.</span>
+                </div>
+              )}
               {card.status === 'DRAFT' && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <button
@@ -493,6 +520,9 @@ function UsersPanel({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  /** Compte dont on transfère le portefeuille (départ d'un commercial). */
+  const [reassigning, setReassigning] = useState<AdminUserDto | null>(null);
+  const { managers, reload: reloadManagers } = useAccountManagers();
   const [editing, setEditing] = useState<AdminUserDto | null>(null);
   const currentUserId = useAuthStore((state) => state.user?.id);
 
@@ -525,6 +555,13 @@ function UsersPanel({
       onChanged(users.map((item) => item.id === user.id ? { ...item, isActive: !user.isActive } : item),
         user.isActive ? `Le compte ${user.email} a été désactivé.` : `Le compte ${user.email} a été réactivé.`);
     } catch (error) {
+      // Un commercial qui suit encore des clients : on propose directement la réaffectation.
+      if (error instanceof ApiError && error.code === 'USER_HAS_CLIENTS') {
+        onError(`${error.message} Choisissez son successeur ci-dessous, puis désactivez le compte.`);
+        void reloadManagers();
+        setReassigning(user);
+        return;
+      }
       onError(error instanceof Error ? error.message : 'La mise à jour du compte a échoué.');
     } finally {
       setUpdatingId(null);
@@ -542,7 +579,7 @@ function UsersPanel({
           <input required data-kind="fullname" minLength={8} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="form-control mt-1.5" autoComplete="name" />
         </label>
         <label className="block text-xs font-semibold text-slate-600">Adresse e-mail
-          <input required type="email" maxLength={150} value={email} onChange={(event) => setEmail(event.target.value)} className="form-control mt-1.5" autoComplete="email" />
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="email" maxLength={150} value={email} onChange={(event) => setEmail(event.target.value)} className="form-control mt-1.5" autoComplete="email" />
         </label>
         <label className="block text-xs font-semibold text-slate-600">Rôle
           <select value={role} onChange={(event) => setRole(event.target.value as AdminUserDto['role'])} className="form-control mt-1.5">
@@ -550,11 +587,11 @@ function UsersPanel({
           </select>
         </label>
         <label className="block text-xs font-semibold text-slate-600">Mot de passe initial
-          <input required type="password" minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
           <span className="mt-1 block font-normal text-slate-400">10 caractères minimum, ni trop courant ni uniquement numérique. Transmettez-le à la personne de façon sécurisée.</span>
         </label>
         <label className="block text-xs font-semibold text-slate-600">Confirmer le mot de passe
-          <input required type="password" minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} required type="password" minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="form-control mt-1.5" autoComplete="new-password" />
         </label>
         <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">
           {saving ? 'Création…' : 'Créer le compte'}
@@ -570,6 +607,7 @@ function UsersPanel({
         </div>
         <ExportButtons title="Comptes" rows={users} className="mt-3" columns={[
           ['Nom', (u) => u.name], ['E-mail', (u) => u.email], ['Rôle', (u) => roleLabel(u.role)],
+          ['Clients suivis', (u) => u.clientCount],
           ['Statut', (u) => (u.isActive ? 'Actif' : 'Désactivé')], ['Créé le', (u) => fdatetime(u.createdAt)],
         ]} />
         {users.length === 0 ? (
@@ -581,9 +619,18 @@ function UsersPanel({
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold text-slate-800">{user.name}</p>
                   <p className="break-all text-xs text-slate-500">{user.email} · {roleLabel(user.role)}</p>
-                  <p className="mt-1 text-2xs text-slate-400">Créé le {fdatetime(user.createdAt)}</p>
+                  <p className="mt-1 text-2xs text-slate-400">
+                    Créé le {fdatetime(user.createdAt)}
+                    {user.clientCount > 0 && <> · <span className="font-semibold text-brand-700">{user.clientCount} client{user.clientCount > 1 ? 's' : ''} suivi{user.clientCount > 1 ? 's' : ''}</span></>}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  {user.clientCount > 0 && (
+                    <button type="button" onClick={() => { void reloadManagers(); setReassigning(user); }}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                      Réaffecter
+                    </button>
+                  )}
                   <StatusBadge status={user.isActive ? 'ACTIVE' : 'INACTIVE'} />
                   <button
                     type="button"
@@ -610,6 +657,16 @@ function UsersPanel({
           La désactivation bloque immédiatement les nouvelles requêtes authentifiées de ce compte. Le dernier administrateur actif ne peut pas être désactivé.
         </p>
       </section>
+      {reassigning && (
+        <ReassignPortfolioDialog from={reassigning} managers={managers} onClose={() => setReassigning(null)}
+          onDone={(message) => {
+            const moved = reassigning.id;
+            setReassigning(null);
+            void reloadManagers();
+            onError(null);
+            onChanged(users.map((item) => (item.id === moved ? { ...item, clientCount: 0 } : item)), message);
+          }} />
+      )}
       {editing && (
         <UserEditDialog
           user={editing}
