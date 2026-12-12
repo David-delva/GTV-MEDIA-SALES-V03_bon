@@ -131,10 +131,11 @@ def test_devis_sans_projet_jusqu_a_la_facture(ctx, django_capture_on_commit_call
             .status_code
             == 200
         )
+
         # accepté : le devis quitte le tableau des devis et entre dans les commandes
-        listed = lambda scope: [
-            q["id"] for q in ctx["api"].get(f"/api/quotes{scope}").json()["data"]
-        ]  # noqa: E731
+        def listed(scope):
+            return [q["id"] for q in ctx["api"].get(f"/api/quotes{scope}").json()["data"]]
+
         assert quote["id"] not in listed("") and quote["id"] in listed("?scope=orders")
         assert quote["id"] in listed("?scope=all")
         r = ctx["api"].post(f"/api/quotes/{quote['id']}/invoice", {})

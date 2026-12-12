@@ -335,9 +335,10 @@ def test_suivi_etat_de_l_espace_client_du_demandeur(
 
     with django_capture_on_commit_callbacks(execute=True):
         ref = submit(ctx).json()["data"]
-    track = lambda: (
-        client_for().get(f"/api/public/quote-requests/{ref['trackingToken']}").json()["data"]
-    )  # noqa: E731
+
+    def track():
+        return client_for().get(f"/api/public/quote-requests/{ref['trackingToken']}").json()["data"]
+
     received = next(m for m in mailoutbox if ref["reference"] in m.subject)
     assert "invitation" in received.body  # l'accusé annonce l'ouverture de l'espace client
     assert track()["portalAccess"] == "none"
@@ -442,9 +443,10 @@ def test_boite_de_reception_contrat(ctx, inbox):
 
 def test_boite_de_reception_filtres(ctx, inbox):
     c = client_for(create_user(Role.ADMIN))
-    names = lambda qs: {
-        i["companyName"] for i in c.get(f"/api/visitor/quote-requests?{qs}").json()["data"]
-    }  # noqa: E731
+
+    def names(qs):
+        return {i["companyName"] for i in c.get(f"/api/visitor/quote-requests?{qs}").json()["data"]}
+
     assert names("status=CLOS") == {"Gamma"}
     assert names("q=beta") == {"Beta SARL"}
     assert names("q=acme@x.ga") == names("q=ACME SA") == {"ACME SA"}
